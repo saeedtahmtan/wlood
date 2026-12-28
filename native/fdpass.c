@@ -130,10 +130,32 @@ int wlood_listen_unix(const char *path, unsigned long len) {
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0)
         return -1;
-    unlink(addr.sun_path);
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        close(fd);
-        return -1;
+        if (errno != EADDRINUSE) {
+            close(fd);
+            return -1;
+        }
+        // Address in use: only steal it if nobody is listening
+        // (stale socket file from a crashed compositor). A live
+        // peer (e.g. the host compositor sharing this runtime
+        // dir) must never be unlinked — fail so the caller can
+        // try the next socket name.
+        int probe = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (probe < 0) {
+            close(fd);
+            return -1;
+        }
+        int live = connect(probe, (struct sockaddr *)&addr, sizeof(addr)) == 0;
+        close(probe);
+        if (live) {
+            close(fd);
+            return -1;
+        }
+        unlink(addr.sun_path);
+        if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+            close(fd);
+            return -1;
+        }
     }
     if (listen(fd, 16) < 0) {
         close(fd);
