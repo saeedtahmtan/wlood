@@ -47,6 +47,8 @@ pub struct Client {
     pub ptr_surface: u32,
     pub kb_surface: u32,
     pub kb_keymap_sent: bool,
+    pub out_obj: u32,
+    pub comp_ver: u32,
 }
 
 pub struct SPool {
@@ -102,6 +104,7 @@ pub struct Server {
     pub registries: u64,
     pub unhandled: u64,
     pub sync_serial: u32,
+    pub cfg_serial: u32,
     /// Session command pid (-S): compositor exits when it does.
     pub session_pid: i32,
     pub surfaces: Vec<SSurface>,
@@ -122,7 +125,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
     Server {
         wm, listen_fd: -1, socket_path: "".clone(), clients: std.Vec.new(),
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
-        unhandled: 0, sync_serial: 0, session_pid: -1,
+        unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
         next_wm_id: 1, configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
@@ -315,7 +318,11 @@ fn handle_bind(mut srv: Server, ci: u64, mut r: wlood.util.wire.Reader) needs { 
                 srv.clients[ci].objs.push((new_id, iface_str.clone()))
             }
             if iface_str == "wl_output" && new_id != 0 {
+                srv.clients[ci].out_obj = new_id
                 send_output_info(mut srv, ci, new_id)
+            }
+            if iface_str == "wl_compositor" && new_id != 0 {
+                srv.clients[ci].comp_ver = _ver
             }
             if iface_str == "wl_seat" && new_id != 0 {
                 srv.clients[ci].seat_version = _ver
@@ -400,7 +407,7 @@ pub fn accept_pending(mut srv: Server) -> bool needs { std.os.Libc, wlood.util.f
     if fd < 0 {
         return false
     }
-    srv.clients.push(Client { fd, pending: std.Vec.new(), binds: 0, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false })
+    srv.clients.push(Client { fd, pending: std.Vec.new(), binds: 0, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 })
     srv.accepted = srv.accepted + 1
     true
 }
@@ -463,7 +470,7 @@ fn drop_disconnected(mut srv: Server) needs { std.os.Libc } {
         if c.disconnected {
             std.os.close_quiet(std.os.from_raw(c.fd))
         } else {
-            out.push(Client { fd: c.fd, pending: c.pending.clone(), binds: c.binds, last_bound_iface: c.last_bound_iface.clone(), disconnected: false, fds: c.fds.clone(), objs: c.objs.clone(), seat_version: c.seat_version, ptr_obj: c.ptr_obj, kb_obj: c.kb_obj, ptr_surface: c.ptr_surface, kb_surface: c.kb_surface, kb_keymap_sent: c.kb_keymap_sent })
+            out.push(Client { fd: c.fd, pending: c.pending.clone(), binds: c.binds, last_bound_iface: c.last_bound_iface.clone(), disconnected: false, fds: c.fds.clone(), objs: c.objs.clone(), seat_version: c.seat_version, ptr_obj: c.ptr_obj, kb_obj: c.kb_obj, ptr_surface: c.ptr_surface, kb_surface: c.kb_surface, kb_keymap_sent: c.kb_keymap_sent, out_obj: c.out_obj, comp_ver: c.comp_ver })
         }
     }
     srv.clients = out
@@ -615,6 +622,14 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
             srv.surfaces[si].buf_w = buf.w
             srv.surfaces[si].buf_h = buf.h
             srv.surfaces[si].buffer = buf.id
+            srv.surfaces[si].pending_buffer = 0
+            // wl_buffer.release: pixels are copied, buffer is
+            // free for the client to reuse (GLFW waits on this
+            // before attaching its real shm buffer)
+            let rel_out: Vec<u8> = std.Vec.new()
+            let rela = wlood.util.wire.begin_msg(mut rel_out, buf.id, 0)
+            wlood.util.wire.finish_msg(mut rel_out, rela, buf.id, 0)
+            send_bytes(fd, rel_out)
         }
     }
     // resize WM window when a later commit brings new dims
@@ -632,7 +647,9 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
     }
     // map to a WM window on first committed buffer
     // (subsurfaces render inside their parent instead)
+    let just_mapped = false
     if srv.surfaces[si].wm_id == 0 && srv.surfaces[si].buffer != 0 && srv.surfaces[si].sub_parent == 0 {
+        just_mapped = true
         let wid = srv.next_wm_id
         srv.next_wm_id = wid + 1
         srv.surfaces[si].wm_id = wid
@@ -662,6 +679,35 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
         send_bytes(fd, out)
         srv.surfaces[si].configured = true
         srv.configures_sent = srv.configures_sent + 1
+    }
+    // on first map: wl_surface.enter(output) + activated
+    // toplevel configure (labwc/wlroots sends both; GLFW
+    // gates its first real buffer commit on them)
+    if just_mapped {
+        let out_obj = srv.clients[ci].out_obj
+        if out_obj != 0 && srv.clients[ci].comp_ver >= 4 {
+            let eout: Vec<u8> = std.Vec.new()
+            let ea = wlood.util.wire.begin_msg(mut eout, srv.surfaces[si].id, 0)
+            wlood.util.wire.push_u32(mut eout, out_obj)
+            wlood.util.wire.finish_msg(mut eout, ea, srv.surfaces[si].id, 0)
+            send_bytes(fd, eout)
+        }
+        if srv.surfaces[si].xdg_surface != 0 && srv.surfaces[si].toplevel != 0 && srv.surfaces[si].configured {
+            srv.cfg_serial = srv.cfg_serial + 1
+            let aout: Vec<u8> = std.Vec.new()
+            let top2 = srv.surfaces[si].toplevel
+            let a1 = wlood.util.wire.begin_msg(mut aout, top2, 0)
+            wlood.util.wire.push_i32(mut aout, 0)
+            wlood.util.wire.push_i32(mut aout, 0)
+            wlood.util.wire.push_u32(mut aout, 4)
+            wlood.util.wire.push_u32(mut aout, 4)
+            wlood.util.wire.finish_msg(mut aout, a1, top2, 0)
+            let xs2 = srv.surfaces[si].xdg_surface
+            let a2 = wlood.util.wire.begin_msg(mut aout, xs2, 0)
+            wlood.util.wire.push_u32(mut aout, srv.cfg_serial)
+            wlood.util.wire.finish_msg(mut aout, a2, xs2, 0)
+            send_bytes(fd, aout)
+        }
     }
     if srv.surfaces[si].frame_cb != 0 {
         let cb = srv.surfaces[si].frame_cb
@@ -842,7 +888,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
     if iface == "xdg_surface" && h.opcode == 4 {
         return true
     }
-    if iface == "wp_single_pixel_buffer_manager_v1" && h.opcode == 0 {
+    if iface == "wp_single_pixel_buffer_manager_v1" && h.opcode == 1 {
         // get_single_pixel_buffer(new_id, rgba u32)
         let rgba = wlood.util.wire.read_u32_at(msg.view_of(), 12)
         srv.buffers.push(SBuffer { id: a0, pool_id: 0, offset: 0, w: 1, h: 1, stride: 4, format: 0, has_single: true, single_color: rgba })
@@ -859,12 +905,12 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
         srv.buffers = out
         return true
     }
-    if iface == "wp_viewporter" && h.opcode == 0 {
+    if iface == "wp_viewporter" && h.opcode == 1 {
         // get_viewport(new_id, surface): record silently
         srv.clients[ci].objs.push((a0, "wp_viewport".clone()))
         return true
     }
-    if iface == "wp_fractional_scale_manager_v1" && h.opcode == 0 {
+    if iface == "wp_fractional_scale_manager_v1" && h.opcode == 1 {
         // get_fractional_scale(new_id, surface): reply preferred_scale(120)
         srv.clients[ci].objs.push((a0, "wp_fractional_scale_v1".clone()))
         let fd = srv.clients[ci].fd
@@ -876,7 +922,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
         let _ = fd
         return true
     }
-    if iface == "wp_cursor_shape_manager_v1" && h.opcode == 0 {
+    if iface == "wp_cursor_shape_manager_v1" && h.opcode == 1 {
         // get_pointer(new_id, wl_pointer): record device
         srv.clients[ci].objs.push((a0, "wp_cursor_shape_device_v1".clone()))
         return true
@@ -891,7 +937,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
         // set_source(1)/set_destination(2)/destroy(0): accept, no-op
         return true
     }
-    if iface == "zxdg_decoration_manager_v1" && h.opcode == 0 {
+    if iface == "zxdg_decoration_manager_v1" && h.opcode == 1 {
         // get_xdg_decoration(new_id, toplevel)
         let top_id = wlood.util.wire.read_u32_at(msg.view_of(), 12)
         srv.clients[ci].objs.push((a0, "zxdg_decoration_v1".clone()))
@@ -1215,7 +1261,9 @@ pub fn seat_keyboard_key(mut srv: Server, time_ms: u32, keycode: u32, state: u32
         return
     }
     let out: Vec<u8> = std.Vec.new()
+    let serial = seat_next_serial(mut srv)
     let a = wlood.util.wire.begin_msg(mut out, obj, 3)
+    wlood.util.wire.push_u32(mut out, serial)
     wlood.util.wire.push_u32(mut out, time_ms)
     wlood.util.wire.push_u32(mut out, keycode)
     wlood.util.wire.push_u32(mut out, state)
@@ -1402,7 +1450,7 @@ test "blooditor server: shm surface commit maps window with configure + frame do
         srv.clients.push(Client {
             fd: -1, pending: craft_client_window(), binds: 0,
             last_bound_iface: "".clone(), disconnected: false,
-            fds: staged_fds, objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false,
+            fds: staged_fds, objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0,
         })
         dispatch_client(mut srv, 0)
         assert srv.surfaces.len() == 1
@@ -1468,7 +1516,7 @@ test "blooditor server seat: capabilities, output info, pointer enter/motion/but
             fd: -1, pending: pending.clone(), binds: 0,
             last_bound_iface: "".clone(), disconnected: false,
             fds: staged_fds, objs: std.Vec.new(),
-            seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false,
+            seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0,
         })
         dispatch_client(mut srv, 0)
         assert srv.maps == 1
