@@ -1,19 +1,95 @@
-/// blooditor entry point: parses [-s startup-command],
-/// builds the WM with default config (1920x1080 work area
-/// until a real output backend/enumeration is wired),
-/// binds the first free wayland-N socket under
-/// XDG_RUNTIME_DIR, announces readiness, spawns the startup
-/// command with WAYLAND_DISPLAY set, and runs the server
-/// loop until the WM Exit action fires (e.g. keybind).
-/// Renderer selection for scanout (pixman software vs
-/// GLES2/Vulkan GPU) lands with output-backend wiring; the
-/// server/WM/input/draw-list path is live today.
+/// blooditor entry point. CLI surface mirrors labwc
+/// (src/main.c usage text + option set); config format is
+/// ours (JSON, see examples/blooditor/config.json) and
+/// rendering is Blood's UI path + GLES2 (see
+/// examples/blooditor/). -h/-v/-e/-r are handled in a
+/// pre-scan exactly like labwc's getopt loop (value-taking
+/// options consume the following argv entry). BLOODITOR_PID
+/// is set in our environment for --exit/--reconfigure
+/// (labwc sets LABWC_PID likewise).
 namespace wlood
 
 @derive(cli.Command)
-pub struct BlooditorArgs {
-    @cli.Command(short: "s", help: "Startup command to run (via /bin/sh -c)", default: "")
+pub struct Blooditor {
+    @cli.Command(short: "c", help: "Specify config file (with path)", default: "")
+    config: str,
+    @cli.Command(short: "C", help: "Specify config directory", default: "")
+    config_dir: str,
+    @cli.Command(short: "d", help: "Enable full logging, including debug information", default: "false")
+    debug: bool,
+    @cli.Command(short: "m", help: "Merge user config files/theme in all XDG Base Dirs", default: "false")
+    merge_config: bool,
+    @cli.Command(short: "s", help: "Run command on startup", default: "")
     startup: str,
+    @cli.Command(short: "S", help: "Run command on startup and terminate on exit", default: "")
+    session: str,
+    @cli.Command(help: "Specify Wayland socket name", default: "")
+    socket: str,
+    @cli.Command(short: "t", help: "Specify title to use when running in a window", default: "")
+    title: str,
+    @cli.Command(short: "V", help: "Enable more verbose logging", default: "false")
+    verbose: bool,
+}
+
+pub const VERSION: str = "0.1.0"
+
+const USAGE: str = "Usage: blooditor [options...]\n  -c, --config <file>      Specify config file (with path)\n  -C, --config-dir <dir>   Specify config directory\n  -d, --debug              Enable full logging, including debug information\n  -e, --exit               Exit the compositor\n  -h, --help               Show help message and quit\n  -m, --merge-config       Merge user config files/theme in all XDG Base Dirs\n  -r, --reconfigure        Reload the compositor configuration\n  -s, --startup <command>  Run command on startup\n  -S, --session <command>  Run command on startup and terminate on exit\n      --socket <name>      Specify Wayland socket name\n  -t, --title <fmtstr>     Specify title to use when running in a window\n  -v, --version            Show version number and quit\n  -V, --verbose            Enable more verbose logging\n"
+
+fn is_value_option(a: str) -> bool {
+    a == "-c" || a == "-C" || a == "-s" || a == "-S" || a == "-t" || a == "--config" || a == "--config-dir" || a == "--startup" || a == "--session" || a == "--title" || a == "--socket"
+}
+
+fn env_pid() -> i64 needs { std.sys.Host, std.sys.Env } {
+    let v = std.sys.Env.var("BLOODITOR_PID")
+    match v {
+        .Some(s) => {
+            let r = try { std.num.parse_i64(s)? } catch { _ => return 0 }
+            r
+        }
+        .None => 0,
+    }
+}
+
+/// labwc-style pre-scan for -h/-v/-e/-r (handled before the
+/// cli derive parse, like labwc's getopt switch). Returns
+/// (handled, exit_code).
+fn prescan(argv: [str]) -> (bool, u8) needs { std.sys.Host, std.sys.Env, std.sys.Stdio, wlood.util.fdpass.FdPass } {
+    let skip_next = false
+    let i = 0u64
+    while i < argv.len() {
+        let a = argv[i]
+        if skip_next {
+            skip_next = false
+            i = i + 1
+            continue
+        }
+        if is_value_option(a.clone()) {
+            skip_next = true
+            i = i + 1
+            continue
+        }
+        if a == "-h" || a == "--help" {
+            let _ = try { std.sys.Stdio.write_out(USAGE)? } catch { _ => {} }
+            return (true, 0)
+        }
+        if a == "-v" || a == "--version" {
+            let _ = try { std.sys.Stdio.write_out("blooditor ${VERSION}\n")? } catch { _ => {} }
+            return (true, 0)
+        }
+        if a == "-e" || a == "--exit" {
+            let pid = env_pid()
+            if pid > 0 {
+                let _rc = wlood.util.fdpass.FdPass.kill_pid(pid.to_i32(), 15)
+            }
+            return (true, 0)
+        }
+        if a == "-r" || a == "--reconfigure" {
+            let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: reconfigure (SIGHUP reload) not yet implemented\n"))? } catch { _ => {} }
+            return (true, 1)
+        }
+        i = i + 1
+    }
+    (false, 0)
 }
 
 fn runtime_dir() -> str needs { std.sys.Host, std.sys.Env } {
@@ -32,7 +108,7 @@ fn needs_runtime_fallback() -> bool needs { std.sys.Host, std.sys.Env } {
     }
 }
 
-fn config_path() -> str needs { std.sys.Host, std.sys.Env } {
+fn default_config_path() -> str needs { std.sys.Host, std.sys.Env } {
     let xdg = std.sys.Env.var("XDG_CONFIG_HOME")
     let base = match xdg {
         .Some(d) => d.clone(),
@@ -47,9 +123,15 @@ fn config_path() -> str needs { std.sys.Host, std.sys.Env } {
     "${base}/blooditor/config.json"
 }
 
-fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
+fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
     let cfg = wlood.compositor.config.default_config()
-    let cpath = config_path()
+    let cpath = if args.config != "" {
+        args.config.clone()
+    } else if args.config_dir != "" {
+        "${args.config_dir}/config.json"
+    } else {
+        default_config_path()
+    }
     let cdata = try { std.sys.Fs.read(cpath.clone())? } catch { _ => std.Vec.new() }
     if cdata.len() > 0 {
         let (parsed, _errs, ok) = wlood.compositor.config.parse_config_json(cdata.view_of())
@@ -67,20 +149,34 @@ fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdp
         let _rc = wlood.util.fdpass.FdPass.setenv("XDG_RUNTIME_DIR".clone(), "/tmp".clone())
     }
     let bound = false
-    let n = 0u64
-    while n < 16 && !bound {
-        let path = "${dir}/wayland-${n}"
+    if args.socket != "" {
+        let path = if args.socket.starts_with("/") {
+            args.socket.clone()
+        } else {
+            "${dir}/${args.socket}"
+        }
         bound = wlood.examples.blooditor.server.listen_on(mut srv, path.clone())
-        n = n + 1
+    } else {
+        let n = 0u64
+        while n < 16 && !bound {
+            let path = "${dir}/wayland-${n}"
+            bound = wlood.examples.blooditor.server.listen_on(mut srv, path.clone())
+            n = n + 1
+        }
     }
     if !bound {
         let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: failed to bind wayland socket\n"))? } catch { _ => {} }
         return 1
     }
     let sock_name = wlood.examples.blooditor.server.socket_name(srv.socket_path.clone())
+    let _pid_rc = wlood.util.fdpass.FdPass.setenv("BLOODITOR_PID".clone(), "${wlood.util.fdpass.FdPass.getpid()}")
     let app = wlood.examples.blooditor.blooditor.create_app(move srv)
-    if startup != "" {
-        app.srv.wm.spawn_cmds.push(startup.clone())
+    if args.startup != "" {
+        app.srv.wm.spawn_cmds.push(args.startup.clone())
+    }
+    if args.session != "" {
+        let spid = wlood.util.fdpass.FdPass.spawn_shell(args.session.clone(), "WAYLAND_DISPLAY".clone(), sock_name.clone())
+        app.srv.session_pid = spid
     }
     // GPU first: open the render node and init the GLES2 path;
     // falls back to pixman CPU rendering when unavailable.
@@ -94,10 +190,15 @@ fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdp
 }
 
 pub fn main() -> u8 needs { std.sys.Host, std.sys.Env, std.sys.Stdio } {
-    let args = try { cli.parse<BlooditorArgs>(std.os.args())? } catch {
-        u => return cli.report(u),
-    }
     provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
-        run_app(args.startup.clone())
+        let argv = std.os.args()
+        let (handled, code) = prescan(argv.clone())
+        if handled {
+            return code
+        }
+        let args = try { cli.parse<Blooditor>(argv)? } catch {
+            u => return cli.report(u),
+        }
+        run_app(args)
     }
 }

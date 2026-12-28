@@ -90,6 +90,8 @@ long wlood_send_fds(int fd, const void *buf, unsigned long len,
 #include <stdlib.h>
 #include <sys/un.h>
 #include <sys/stat.h>
+#include <signal.h>
+#include <sys/wait.h>
 
 static int copy_bounded(char *dst, const char *src, unsigned long len,
                         unsigned long cap) {
@@ -177,4 +179,22 @@ int wlood_setenv(const char *name, unsigned long name_len,
     if (copy_bounded(val_buf, val, val_len, sizeof(val_buf)) < 0)
         return -1;
     return setenv(name_buf, val_buf, 1) == 0 ? 0 : -1;
+}
+
+int wlood_getpid(void) {
+    return (int)getpid();
+}
+
+int wlood_kill(int pid, int sig) {
+    return kill(pid, sig) == 0 ? 0 : -1;
+}
+
+int wlood_pid_exited(int pid) {
+    int status = 0;
+    pid_t r = waitpid(pid, &status, WNOHANG);
+    if (r > 0)
+        return 1;
+    if (r == 0)
+        return 0;
+    return -1;
 }

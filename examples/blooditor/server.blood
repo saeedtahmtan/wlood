@@ -43,13 +43,15 @@ pub struct Server {
     pub registries: u64,
     pub unhandled: u64,
     pub sync_serial: u32,
+    /// Session command pid (-S): compositor exits when it does.
+    pub session_pid: i32,
 }
 
 pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
     Server {
         wm, listen_fd: -1, socket_path: "".clone(), clients: std.Vec.new(),
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
-        unhandled: 0, sync_serial: 0,
+        unhandled: 0, sync_serial: 0, session_pid: -1,
     }
 }
 
@@ -292,6 +294,12 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
     }
     drop_disconnected(mut srv)
     drain_spawn_cmds(mut srv)
+    if srv.session_pid > 0 {
+        let exited = wlood.util.fdpass.FdPass.pid_exited(srv.session_pid)
+        if exited == 1 {
+            srv.wm.exit_requested = true
+        }
+    }
     if srv.wm.exit_requested {
         srv.running = false
         return false
