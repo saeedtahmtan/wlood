@@ -50,7 +50,9 @@ pub fn ensure_pool(mut b: wlood.backend.wayland.backend.WaylandBackend, w: i64, 
     try { std.sys.Fs.truncate(file, size)? } catch { _ => {} }
     let raw = file.borrow().raw_fd()
     let map = try { std.sys.mmap_shm_rw_fd(file)? } catch { _ => std.SharedReadWriteMap.empty() }
-    std.os.close_quiet(move file)
+    // NOTE: file stays open until after create_pool flush below:
+    // the fd must be alive when SCM_RIGHTS duplicates it to
+    // the host (closing here passes an invalid fd).
     if b.pool_fd >= 0 {
         std.os.close_quiet(std.os.from_raw(b.pool_fd))
     }
@@ -64,6 +66,9 @@ pub fn ensure_pool(mut b: wlood.backend.wayland.backend.WaylandBackend, w: i64, 
     wlood.backend.wayland.backend.finish_req(mut b, at, b.shm, 0)
     b.out_fds.push(raw)
     wlood.backend.wayland.backend.flush(mut b)
+    // Host now owns its dup of the fd; our copy can close.
+    std.os.close_quiet(move file)
+    b.pool_fd = -1
     b.wl_buffer = wlood.backend.wayland.backend.alloc_id(mut b)
     let at2 = wlood.backend.wayland.backend.begin_req(mut b, b.pool, 0)
     wlood.util.wire.push_u32(mut b.out, b.wl_buffer)
@@ -145,7 +150,7 @@ pub fn present(mut b: wlood.backend.wayland.backend.WaylandBackend, pixels: [u32
 
 /// Wait for the frame callback (surface_frame_callback in C
 /// fires output frame event; here blocking poll loop).
-pub fn wait_frame(mut b: wlood.backend.wayland.backend.WaylandBackend) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn wait_frame(mut b: wlood.backend.wayland.backend.WaylandBackend) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     let guard = 0u64
     while !b.frame_done && guard < 100000 {
         let ready = std.os.term_poll(b.raw, 1, 5)

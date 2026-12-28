@@ -131,7 +131,7 @@ fn empty_backend() -> WaylandBackend needs { std.os.Libc } {
 }
 
 /// wlr_wl_backend_create equivalent: connect + registry roundtrip.
-pub fn connect(socket_path: str) -> (bool, WaylandBackend) needs { std.sys.Unix, std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn connect(socket_path: str) -> (bool, WaylandBackend) needs { std.sys.Unix, std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     let pfd = dummy_fd()
     let empty = WaylandBackend {
         fd: pfd, raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
@@ -174,7 +174,7 @@ pub fn connect(socket_path: str) -> (bool, WaylandBackend) needs { std.sys.Unix,
     (sync_done, b)
 }
 
-fn recv_into(mut b: WaylandBackend, timeout_ms: i32) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+fn recv_into(mut b: WaylandBackend, timeout_ms: i32) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     let ready = std.os.term_poll(b.raw, 1, timeout_ms)
     if ready <= 0 {
         return
@@ -184,6 +184,9 @@ fn recv_into(mut b: WaylandBackend, timeout_ms: i32) needs { std.os.Libc, wlood.
     let nfds_out = std.buf.filled(1, 0u32)
     let n = wlood.util.fdpass.FdPass.recv_fds(b.raw, mut std.buf.view_of_mut(mut buf), mut std.buf.view_of_mut(mut fd_buf), mut std.buf.view_of_mut(mut nfds_out))
     if n <= 0 {
+        if b.connected {
+            let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host connection closed\n"))? } catch { _ => {} }
+        }
         b.connected = false
         return
     }
@@ -208,7 +211,7 @@ fn recv_into(mut b: WaylandBackend, timeout_ms: i32) needs { std.os.Libc, wlood.
 /// sync_done set when wl_callback.done for sync object arrives
 /// (object 3 in our handshake; also used for frame callbacks
 /// via frame_done flag in output handling).
-pub fn dispatch_pending(mut b: WaylandBackend, mut sync_done: bool) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn dispatch_pending(mut b: WaylandBackend, mut sync_done: bool) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     let buf = std.mem.replace(mut b.pending, std.Vec.new())
     let fds_local = std.mem.replace(mut b.pending_fds, std.Vec.new())
     let at = 0u64
@@ -250,7 +253,16 @@ fn bind_global(mut b: WaylandBackend, registry: u32, name: u32, iface: str, vers
     id
 }
 
-fn dispatch_message(mut b: WaylandBackend, h: wlood.util.wire.Header, mut r: wlood.util.wire.Reader, fds: [i32], mut fd_pos: u64, mut sync_done: bool) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+fn dispatch_message(mut b: WaylandBackend, h: wlood.util.wire.Header, mut r: wlood.util.wire.Reader, fds: [i32], mut fd_pos: u64, mut sync_done: bool) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
+    if h.object == 1 && h.opcode == 1 {
+        // wl_display.error: failed object id, code, message
+        let failed = wlood.util.wire.read_u32(mut r) ?? 0
+        let code = wlood.util.wire.read_u32(mut r) ?? 0
+        let msgb = wlood.util.wire.read_string(mut r) ?? std.Vec.new()
+        let msg = str.from_utf8_lossy(msgb.view_of())
+        let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host protocol error object=${failed} code=${code}: ${msg}\n"))? } catch { _ => {} }
+        return
+    }
     if h.object == 2 {
         // wl_registry events: global=0, global_remove=1
         if h.opcode == 0 {
@@ -402,7 +414,7 @@ pub fn create_window(mut b: WaylandBackend, title: str, app_id: str) -> bool nee
 
 /// Non-blocking event poll (dispatch_events in backend.c):
 /// recv what's available, dispatch, return events drained by caller.
-pub fn poll_events(mut b: WaylandBackend) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn poll_events(mut b: WaylandBackend) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     recv_into(mut b, 0)
     let done = false
     dispatch_pending(mut b, mut done)
