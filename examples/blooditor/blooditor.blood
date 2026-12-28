@@ -1724,6 +1724,9 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
         if ev.kind == 4 {
             let was_grabbing = app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE
             pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, button_name(ev.button))
+            if app.perf_on {
+                let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor dbg button code=${ev.button} state=${ev.state} at ${app.cursor_x},${app.cursor_y} grab=${app.srv.wm.grab_mode} focused=${app.srv.wm.focused_id} nwin=${app.srv.wm.windows.len()}\n"))? } catch { _ => {} }
+            }
             if !was_grabbing && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE {
                 wlood.examples.blooditor.server.seat_pointer_button(mut app.srv, app.cursor_x, app.cursor_y, ev.time.to_u32(), ev.button, ev.state)
             }
@@ -2034,3 +2037,38 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
             destroy_app(move app)
     }
     }
+
+fn click_title_button(mut app: App, kind: i64) {
+    let win = app.srv.wm.windows[0].clone()
+    for (bk, br) in button_rects(app.srv.wm.clone(), win).view_of() {
+        if bk == kind {
+            let cx = (br.x + br.w / 2).to_f64()
+            let cy = (br.y + br.h / 2).to_f64()
+            pointer_button_bt(mut app, cx, cy, true, "Left".clone())
+            pointer_button_bt(mut app, cx, cy, false, "Left".clone())
+        }
+    }
+}
+
+test "blooditor buttons: maximize/unmaximize, minimize, close via titlebar buttons" {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = wlood.examples.blooditor.server.create_server(move wm)
+        let app = create_app(move srv)
+        wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+        click_title_button(mut app, BTN_MAXIMIZE)
+        let wi = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
+        assert app.srv.wm.windows[wi.to_u64()].maximized
+        click_title_button(mut app, BTN_MAXIMIZE)
+        assert !app.srv.wm.windows[wi.to_u64()].maximized
+        assert app.srv.wm.windows[wi.to_u64()].x == 100 && app.srv.wm.windows[wi.to_u64()].w == 400
+        click_title_button(mut app, BTN_MINIMIZE)
+        assert app.srv.wm.windows[wi.to_u64()].minimized
+        wlood.compositor.wm.focus_window(mut app.srv.wm, 1)
+        assert !app.srv.wm.windows[wi.to_u64()].minimized
+        click_title_button(mut app, BTN_CLOSE)
+        assert app.srv.wm.windows.len() == 0 && app.srv.wm.close_requests.len() == 1
+        destroy_app(move app)
+    }
+}
