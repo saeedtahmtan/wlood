@@ -199,6 +199,14 @@ pub struct DrawCmd {
     pub surf_id: u32,
 }
 
+pub struct SurfTex {
+    pub uid: u64,
+    pub gen: u64,
+    pub w: i64,
+    pub h: i64,
+    pub tex: wlood.render.gles2.texture.GlesTexture,
+}
+
 pub struct App {
     pub srv: wlood.examples.blooditor.server.Server,
     pub cursor_x: f64,
@@ -246,6 +254,7 @@ pub struct App {
     pub perf_in_ms: i64,
     pub perf_draw_ms: i64,
     pub perf_present_ms: i64,
+    pub surf_tex: Vec<SurfTex>,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -267,6 +276,7 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         face_keys: std.Vec.new(),
         dmg_x0: 0, dmg_y0: 0, dmg_x1: OUT_W, dmg_y1: OUT_H, full_redraw: true, config_path: "".clone(),
         last_srv_messages: 0, perf_on: false, perf_frames: 0, perf_in_ms: 0, perf_draw_ms: 0, perf_present_ms: 0,
+        surf_tex: std.Vec.new(),
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -930,56 +940,226 @@ fn cmds_equal(a: Vec<DrawCmd>, b: Vec<DrawCmd>) -> bool {
     true
 }
 
-fn draw_frame_cpu(mut app: App, prev: Vec<DrawCmd>) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
-    // Idle fast path: identical draw list and no new client
-    // messages (hence no new buffer commits) since last frame
-    // - skip compose and present entirely.
-    if !app.full_redraw && app.srv.messages == app.last_srv_messages && cmds_equal(prev.clone(), app.last_frame.clone()) {
-        app.dmg_x0 = 0
-        app.dmg_y0 = 0
-        app.dmg_x1 = 0
-        app.dmg_y1 = 0
-        return
+fn surf_texture(mut app: App, cmd: DrawCmd) -> (bool, wlood.render.gles2.texture.GlesTexture, i64, i64) needs { wlood.util.egl.EglShim, std.mem.Arena } {
+    let empty = wlood.render.gles2.texture.empty_texture()
+    let si = if cmd.surf_id != 0 {
+        let found_s: i64 = -1
+        let i = 0u64
+        while i < app.srv.surfaces.len() {
+            if app.srv.surfaces[i].client == cmd.surf_client && app.srv.surfaces[i].id == cmd.surf_id {
+                found_s = i.to_i64()
+            }
+            i = i + 1
+        }
+        found_s
+    } else {
+        buffer_surface_index(app.srv, cmd.win_id)
     }
-    // Damage-tracked compose (wlroots scene-damage model):
-    // the framebuffer is persistent; only the union of the
-    // previous and current window frame rects (plus splash
-    // text) is cleared to background and re-executed, and
-    // only that bbox is uploaded to the host on present.
+    if si < 0 {
+        return (false, empty, 0, 0)
+    }
+    let surf = app.srv.surfaces[si.to_u64()].clone()
+    if surf.buf_w <= 0 || surf.buf_h <= 0 || surf.pixels.len() == 0 {
+        return (false, empty, 0, 0)
+    }
+    let i = 0u64
+    while i < app.surf_tex.len() {
+        if app.surf_tex[i].uid == surf.uid && app.surf_tex[i].gen == surf.commit_gen && app.surf_tex[i].w == surf.buf_w && app.surf_tex[i].h == surf.buf_h {
+            return (true, app.surf_tex[i].tex.clone(), surf.buf_w, surf.buf_h)
+        }
+        i = i + 1
+    }
+    // upload BGRA bytes from the snapshot texels
+    let bytes: Vec<u8> = std.Vec.new()
+    for pxv in surf.pixels.view_of() {
+        bytes.push((pxv & 0xff).to_u8())
+        bytes.push(((pxv >> 8) & 0xff).to_u8())
+        bytes.push(((pxv >> 16) & 0xff).to_u8())
+        bytes.push(((pxv >> 24) & 0xff).to_u8())
+    }
+    let (ok, tex) = wlood.render.gles2.texture.create_from_pixels(app.gpu.clone(), wlood.render.drm_fourcc.XRGB8888, surf.buf_w * 4, surf.buf_w, surf.buf_h, bytes.view_of())
+    if !ok {
+        return (false, empty, 0, 0)
+    }
+    let j = 0u64
+    let replaced = false
+    while j < app.surf_tex.len() {
+        if app.surf_tex[j].uid == surf.uid {
+            let old = app.surf_tex[j].tex.clone()
+            wlood.render.gles2.texture.destroy_texture(app.gpu.clone(), old)
+            app.surf_tex[j] = SurfTex { uid: surf.uid, gen: surf.commit_gen, w: surf.buf_w, h: surf.buf_h, tex: tex.clone() }
+            replaced = true
+        }
+        j = j + 1
+    }
+    if !replaced {
+        app.surf_tex.push(SurfTex { uid: surf.uid, gen: surf.commit_gen, w: surf.buf_w, h: surf.buf_h, tex: tex.clone() })
+    }
+    (true, tex, surf.buf_w, surf.buf_h)
+}
+
+/// GPU damage compose (wlroots model): render fills + client
+/// buffer textures into the persistent FBO clipped to the
+/// damage bbox, then read the damaged rows back into the CPU
+/// framebuffer for the shm present. Text is skipped here and
+/// overlaid on CPU by the caller (real font). Returns false
+/// on any failure; the caller falls back to the CPU compose
+/// (which fully repaints the damage bbox).
+fn gpu_damage_draw(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena } {
+    if !app.gpu_ok {
+        return false
+    }
+    let bw = app.dmg_x1 - app.dmg_x0
+    let bh = app.dmg_y1 - app.dmg_y0
+    if bw <= 0 || bh <= 0 {
+        return false
+    }
+    let fbo = wlood.render.gles2.renderer.buffer_get_fbo(mut app.gb)
+    if fbo == 0 {
+        return false
+    }
+    let (pok, pass) = wlood.render.gles2.pass.begin_pass(app.gpu.clone(), mut app.gb)
+    if !pok {
+        return false
+    }
+    let clip_rect = wlood.util.region.Rect { x0: app.dmg_x0, y0: app.dmg_y0, x1: app.dmg_x1, y1: app.dmg_y1 }
+    let mkclip = wlood.util.region.add_rect(wlood.util.region.new_region(), clip_rect)
+    let bg = wlood.render.pass.RectOptions {
+        box: wlood.util.box.Box { x: 0, y: 0, width: app.out_w, height: app.out_h },
+        color: bg_color(), has_clip: true, clip: mkclip.clone(),
+        blend_mode: wlood.render.pass.BLEND_NONE,
+    }
+    let _ok0 = wlood.render.gles2.pass.add_rect(mut pass, bg)
+    for cmd in app.last_frame.clone().view_of() {
+        if cmd.kind == DRAW_TEXT {
+            continue
+        }
+        if cmd.kind == DRAW_BUFFER {
+            let (tok, tex, tw, th) = surf_texture(mut app, cmd.clone())
+            if !tok {
+                return false
+            }
+            for strip in rounded_strips(cmd.clone()).view_of() {
+                if strip.w <= 0 || strip.h <= 0 {
+                    continue
+                }
+                let wtex = wlood.render.wlr_texture.Texture {
+                    kind: wlood.render.wlr_texture.ImplKind.Gles2,
+                    width: tw, height: th,
+                    drm_format: wlood.render.drm_fourcc.XRGB8888,
+                    pixels: std.Vec.new(), stride_bytes: tw * 4,
+                }
+                let opts = wlood.render.pass.default_texture_options(move wtex)
+                opts.dst_box = wlood.util.box.Box { x: strip.x, y: strip.y, width: strip.w, height: strip.h }
+                opts.src_box = wlood.util.box.FBox {
+                    x: ((strip.x - cmd.x).to_f64() * tw.to_f64() / cmd.w.to_f64()),
+                    y: ((strip.y - cmd.y).to_f64() * th.to_f64() / cmd.h.to_f64()),
+                    width: (strip.w.to_f64() * tw.to_f64() / cmd.w.to_f64()),
+                    height: (strip.h.to_f64() * th.to_f64() / cmd.h.to_f64()),
+                }
+                opts.has_alpha = true
+                opts.alpha = 1.0
+                opts.has_clip = true
+                opts.clip = wlood.util.region.add_rect(wlood.util.region.new_region(), clip_rect)
+                opts.blend_mode = wlood.render.pass.BLEND_PREMULTIPLIED
+                opts.filter_mode = wlood.render.pass.FILTER_NEAREST
+                if !wlood.render.gles2.pass.add_texture(mut pass, tex.clone(), opts) {
+                    return false
+                }
+            }
+        } else {
+            for strip in rounded_strips(cmd.clone()).view_of() {
+                if strip.h <= 0 || strip.w <= 0 {
+                    continue
+                }
+                let opts = wlood.render.pass.RectOptions {
+                    box: wlood.util.box.Box { x: strip.x, y: strip.y, width: strip.w, height: strip.h },
+                    color: cmd_color(strip.clone()), has_clip: true,
+                    clip: wlood.util.region.add_rect(wlood.util.region.new_region(), clip_rect),
+                    blend_mode: wlood.render.pass.BLEND_NONE,
+                }
+                let _ok = wlood.render.gles2.pass.add_rect(mut pass, opts)
+            }
+        }
+    }
+    if !wlood.render.gles2.pass.submit(mut pass) {
+        return false
+    }
+    app.gpu_frames = app.gpu_frames + 1
+    // Read back damaged rows (GL origin bottom-left: row 0 of
+    // the readback is the bottom row of the bbox).
+    let (mok, saved) = wlood.render.egl.make_current(app.gpu.egl)
+    if !mok {
+        return false
+    }
+    wlood.util.egl.EglShim.gles_bind_framebuffer(wlood.util.egl.GL_FRAMEBUFFER, fbo)
+    let tmp = std.buf.filled((bw * bh * 4).to_u64(), 0u8)
+    let gy = (app.out_h - app.dmg_y1).to_i32()
+    let n = wlood.util.egl.EglShim.gles_read_pixels(app.dmg_x0.to_i32(), gy, bw.to_i32(), bh.to_i32(), wlood.util.egl.GL_RGBA, wlood.util.egl.GL_UNSIGNED_BYTE, mut std.buf.view_of_mut(mut tmp))
+    wlood.util.egl.EglShim.gles_bind_framebuffer(wlood.util.egl.GL_FRAMEBUFFER, 0)
+    let _rc = wlood.render.egl.restore_context(saved)
+    if n <= 0 {
+        return false
+    }
+    let tview = std.buf.view_of(tmp)
+    let row = 0i64
+    while row < bh {
+        let dst_y = app.dmg_y1 - 1 - row
+        let src_at = (row * bw * 4).to_u64()
+        let oat = ((dst_y * app.out_w + app.dmg_x0) * 4).to_u64()
+        let c = 0i64
+        while c < bw * 4 {
+            if src_at + c.to_u64() < tview.len() && oat < app.pixels.len() {
+                app.pixels[oat] = tview[src_at + c.to_u64()]
+                oat = oat + 1
+            }
+            c = c + 1
+        }
+        row = row + 1
+    }
+    true
+}
+
+fn compute_damage(mut app: App, prev: Vec<DrawCmd>) {
     if app.full_redraw {
         app.dmg_x0 = 0
         app.dmg_y0 = 0
         app.dmg_x1 = app.out_w
         app.dmg_y1 = app.out_h
         app.full_redraw = false
-    } else {
-        app.dmg_x0 = app.out_w
-        app.dmg_y0 = app.out_h
-        app.dmg_x1 = 0
-        app.dmg_y1 = 0
-        for c in prev.view_of() {
-            if c.kind == DRAW_FRAME || (c.kind == DRAW_TEXT && c.win_id == 0) {
-                if c.x < app.dmg_x0 { app.dmg_x0 = c.x }
-                if c.y < app.dmg_y0 { app.dmg_y0 = c.y }
-                if c.x + c.w > app.dmg_x1 { app.dmg_x1 = c.x + c.w }
-                if c.y + c.h > app.dmg_y1 { app.dmg_y1 = c.y + c.h }
-            }
-        }
-        for c in app.last_frame.view_of() {
-            if c.kind == DRAW_FRAME || (c.kind == DRAW_TEXT && c.win_id == 0) {
-                if c.x < app.dmg_x0 { app.dmg_x0 = c.x }
-                if c.y < app.dmg_y0 { app.dmg_y0 = c.y }
-                if c.x + c.w > app.dmg_x1 { app.dmg_x1 = c.x + c.w }
-                if c.y + c.h > app.dmg_y1 { app.dmg_y1 = c.y + c.h }
-            }
-        }
-        if app.dmg_x0 < 0 { app.dmg_x0 = 0 }
-        if app.dmg_y0 < 0 { app.dmg_y0 = 0 }
-        if app.dmg_x1 > app.out_w { app.dmg_x1 = app.out_w }
-        if app.dmg_y1 > app.out_h { app.dmg_y1 = app.out_h }
-        if app.dmg_x1 < app.dmg_x0 { app.dmg_x1 = app.dmg_x0 }
-        if app.dmg_y1 < app.dmg_y0 { app.dmg_y1 = app.dmg_y0 }
+        return
     }
+    app.dmg_x0 = app.out_w
+    app.dmg_y0 = app.out_h
+    app.dmg_x1 = 0
+    app.dmg_y1 = 0
+    for c in prev.view_of() {
+        if c.kind == DRAW_FRAME || (c.kind == DRAW_TEXT && c.win_id == 0) {
+            if c.x < app.dmg_x0 { app.dmg_x0 = c.x }
+            if c.y < app.dmg_y0 { app.dmg_y0 = c.y }
+            if c.x + c.w > app.dmg_x1 { app.dmg_x1 = c.x + c.w }
+            if c.y + c.h > app.dmg_y1 { app.dmg_y1 = c.y + c.h }
+        }
+    }
+    for c in app.last_frame.view_of() {
+        if c.kind == DRAW_FRAME || (c.kind == DRAW_TEXT && c.win_id == 0) {
+            if c.x < app.dmg_x0 { app.dmg_x0 = c.x }
+            if c.y < app.dmg_y0 { app.dmg_y0 = c.y }
+            if c.x + c.w > app.dmg_x1 { app.dmg_x1 = c.x + c.w }
+            if c.y + c.h > app.dmg_y1 { app.dmg_y1 = c.y + c.h }
+        }
+    }
+    if app.dmg_x0 < 0 { app.dmg_x0 = 0 }
+    if app.dmg_y0 < 0 { app.dmg_y0 = 0 }
+    if app.dmg_x1 > app.out_w { app.dmg_x1 = app.out_w }
+    if app.dmg_y1 > app.out_h { app.dmg_y1 = app.out_h }
+    if app.dmg_x1 < app.dmg_x0 { app.dmg_x1 = app.dmg_x0 }
+    if app.dmg_y1 < app.dmg_y0 { app.dmg_y1 = app.dmg_y0 }
+}
+
+fn draw_frame_cpu(mut app: App) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    // Damage already computed by compute_damage; clear the
+    // bbox to background, then execute the draw list.
     if app.dmg_x1 > app.dmg_x0 && app.dmg_y1 > app.dmg_y0 {
         fill_rect_pixels(mut app, app.dmg_x0, app.dmg_y0, app.dmg_x1 - app.dmg_x0, app.dmg_y1 - app.dmg_y0, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
     }
@@ -1302,7 +1482,7 @@ fn symbol_cmds(win_id: u64, bk: i64, br: wlood.compositor.wm.Rect) -> Vec<DrawCm
 }
 
 /// Compose one frame's draw list (back-to-front).
-pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
     let wm = app.srv.wm.clone()
     let out: Vec<DrawCmd> = std.Vec.new()
     let i = wm.windows.len()
@@ -1375,7 +1555,27 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
     let prev_frame = app.last_frame.clone()
     app.last_frame = out
     app.frames = app.frames + 1
-    draw_frame_cpu(mut app, prev_frame)
+    // Idle fast path: identical draw list and no new client
+    // messages (hence no new buffer commits) - skip entirely.
+    if !app.full_redraw && app.srv.messages == app.last_srv_messages && cmds_equal(prev_frame.clone(), app.last_frame.clone()) {
+        app.dmg_x0 = 0
+        app.dmg_y0 = 0
+        app.dmg_x1 = 0
+        app.dmg_y1 = 0
+        return
+    }
+    compute_damage(mut app, prev_frame)
+    if app.gpu_ok && gpu_damage_draw(mut app) {
+        // Real-font text is drawn on CPU over the GPU result
+        for cmd in app.last_frame.clone().view_of() {
+            if cmd.kind == DRAW_TEXT {
+                render_text_cpu(mut app, cmd.clone())
+            }
+        }
+        app.last_srv_messages = app.srv.messages
+        return
+    }
+    draw_frame_cpu(mut app)
 }
 
 /// One app tick: server loop iteration + frame composition.
@@ -1638,7 +1838,7 @@ pub fn run(mut app: App) needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.Fd
 }
 
 test "blooditor: hit zones, titlebar move grab, border resize grab, content focus, keys, draw list order/shade/minimize" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1703,7 +1903,7 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     }
 
 test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expected locations" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1766,7 +1966,7 @@ test "blooditor gpu: surfaceless EGL renderer initializes (target gated on rende
 }
 
 test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title text pixels, rounded corner cut" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
         let cfg = wlood.compositor.config.default_config()
         let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
         let srv = wlood.examples.blooditor.server.create_server(move wm)

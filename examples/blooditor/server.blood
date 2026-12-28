@@ -91,6 +91,8 @@ pub struct SSurface {
     pub configured: bool,
     pub destroyed: bool,
     pub buf_single: bool,
+    pub uid: u64,
+    pub commit_gen: u64,
     pub cfg_sent_w: i64,
     pub cfg_sent_h: i64,
     pub cfg_sent_states: i64,
@@ -115,6 +117,7 @@ pub struct Server {
     pub pools: Vec<SPool>,
     pub buffers: Vec<SBuffer>,
     pub next_wm_id: u64,
+    pub next_surf_uid: u64,
     pub configures_sent: u64,
     pub frame_dones_sent: u64,
     pub maps: u64,
@@ -131,7 +134,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
-        next_wm_id: 1, configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        next_wm_id: 1, next_surf_uid: 0, configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
@@ -632,6 +635,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
             srv.surfaces[si].buf_h = buf.h
             srv.surfaces[si].buffer = buf.id
             srv.surfaces[si].buf_single = buf.has_single
+            srv.surfaces[si].commit_gen = srv.surfaces[si].commit_gen + 1
             srv.surfaces[si].pending_buffer = 0
             // wl_buffer.release: pixels are copied, buffer is
             // free for the client to reuse (GLFW waits on this
@@ -739,11 +743,13 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
     let a0 = wlood.util.wire.read_u32_at(msg.view_of(), 8)
     if iface == "wl_compositor" && h.opcode == 0 {
         // create_surface(new_id)
+        srv.next_surf_uid = srv.next_surf_uid + 1
+        let new_uid = srv.next_surf_uid
         srv.surfaces.push(SSurface {
-            id: a0, client: ci, wm_id: 0, pending_buffer: 0, buffer: 0,
+            id: a0, client: ci, uid: new_uid, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
             xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
         srv.clients[ci].objs.push((a0, "wl_surface".clone()))
         return true
