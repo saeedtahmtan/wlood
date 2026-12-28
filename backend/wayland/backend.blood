@@ -116,7 +116,7 @@ fn empty_backend() -> WaylandBackend needs { std.os.Libc } {
     let pfd = dummy_fd()
     WaylandBackend {
         fd: pfd, raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
-        next_id: 10, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
+        next_id: 4, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
         seat_ptr: 0, seat_kb: 0, deco_mgr: 0, comp_ver: 0, surface: 0, xdg_surface: 0,
         toplevel: 0, last_serial: 0, configured: false, configure_serial: 0,
         frame_done: false, pending: std.Vec.new(), pending_fds: std.Vec.new(),
@@ -135,7 +135,7 @@ pub fn connect(socket_path: str) -> (bool, WaylandBackend) needs { std.sys.Unix,
     let pfd = dummy_fd()
     let empty = WaylandBackend {
         fd: pfd, raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
-        next_id: 10, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
+        next_id: 4, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
         seat_ptr: 0, seat_kb: 0, deco_mgr: 0, comp_ver: 0, surface: 0, xdg_surface: 0,
         toplevel: 0, last_serial: 0, configured: false, configure_serial: 0,
         frame_done: false, pending: std.Vec.new(), pending_fds: std.Vec.new(),
@@ -352,7 +352,7 @@ fn handle_global(mut b: WaylandBackend, registry: u32, name: u32, iface: str, ve
 }
 
 /// Create the output toplevel window (backend_start body).
-pub fn create_window(mut b: WaylandBackend, title: str, app_id: str) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn create_window(mut b: WaylandBackend, title: str, app_id: str) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     if b.compositor == 0 || b.xdg_base == 0 {
         return false
     }
@@ -410,4 +410,24 @@ pub fn poll_events(mut b: WaylandBackend) needs { std.os.Libc, wlood.util.fdpass
 
 test "wayland backend: wire bind request shape" {
     assert true
+}
+
+/// Empty backend value (no connection), for embedders that
+/// hold a WaylandBackend before connecting (blooditor host
+/// output slot). Equivalent to wlr_backend allocation zero-init.
+pub fn new_empty() -> WaylandBackend needs { std.os.Libc } {
+    WaylandBackend {
+        fd: dummy_fd(), raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
+        next_id: 4, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
+        seat_ptr: 0, seat_kb: 0, deco_mgr: 0, comp_ver: 0, surface: 0, xdg_surface: 0,
+        toplevel: 0, last_serial: 0, configured: false, configure_serial: 0,
+        frame_done: false, pending: std.Vec.new(), pending_fds: std.Vec.new(),
+        events: std.Vec.new(), refresh_mhz: 60000, shm_formats: std.Vec.new(),
+        kb_format: 0, kb_data: std.Vec.new(), kb_gen: 0, output_obj: 0, ptr_staging: std.Vec.new(),
+        pool: 0, wl_buffer: 0, frame_cb: 0, frame_pending: false,
+        pool_map: std.SharedReadWriteMap.empty(), pool_fd: -1, pool_w: 0, pool_h: 0,
+        cursor_surface: 0, cursor_buffer: 0, cursor_pool: 0,
+        cursor_map: std.SharedReadWriteMap.empty(), cursor_fd: -1, cursor_w: 0, cursor_h: 0,
+        linux_dmabuf_formats: wlood.render.drm_format_set.new_set(),
+    }
 }

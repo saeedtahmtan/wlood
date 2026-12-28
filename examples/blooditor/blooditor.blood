@@ -214,9 +214,13 @@ pub struct App {
     /// (measure_text); estimate fallback when not open.
     pub ui_shell: ui.Window,
     pub ui_ok: bool,
+    /// Nested host output (Wayland backend as client of the
+    /// outer compositor): blooditor's screen when connected.
+    pub host: wlood.backend.wayland.backend.WaylandBackend,
+    pub host_ok: bool,
 }
 
-pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App {
+pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
     App {
         srv, cursor_x: 0.0, cursor_y: 0.0, last_frame: std.Vec.new(), frames: 0,
         renderer_kind: RENDER_PIXMAN, gpu_ok: false,
@@ -226,7 +230,61 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App {
         pixels: wlood.util.mem.filled_vec((OUT_W * OUT_H * 4).to_u64(), 0),
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
+        host: wlood.backend.wayland.backend.new_empty(),
+        host_ok: false,
     }
+}
+
+/// Connect to the host compositor and create the nested
+/// output window (the wlroots Wayland backend path labwc
+/// uses under WSLg/X11 nested sessions).
+pub fn init_host(mut app: App, socket_path: str, title: str) -> bool needs { std.sys.Unix, std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
+    let (ok, b) = wlood.backend.wayland.backend.connect(socket_path.clone())
+    if !ok {
+        let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host connect failed ${socket_path}\n"))? } catch { _ => {} }
+        wlood.backend.wayland.backend.destroy_client(move b)
+        return false
+    }
+    let bb = b
+    let _dbg = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host connected comp=${bb.compositor} xdg=${bb.xdg_base} shm=${bb.shm} seat=${bb.seat}\n"))? } catch { _ => {} }
+    let t = if title != "" { title.clone() } else { "blooditor".clone() }
+    if !wlood.backend.wayland.backend.create_window(mut bb, t, "blooditor".clone()) {
+        let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host create_window failed\n"))? } catch { _ => {} }
+        wlood.backend.wayland.backend.destroy_client(move bb)
+        return false
+    }
+    let old_host = move app.host
+    wlood.backend.wayland.backend.destroy_client(move old_host)
+    app.host = bb
+    app.host_ok = true
+    true
+}
+
+pub fn pixels_u32(pixels: [u8]) -> Vec<u32> {
+    let out: Vec<u32> = std.Vec.new()
+    let n = pixels.len() / 4
+    let i = 0u64
+    while i < n {
+        let at = i * 4
+        out.push(pixels[at].to_u32() | (pixels[at + 1].to_u32() << 8) | (pixels[at + 2].to_u32() << 16) | (pixels[at + 3].to_u32() << 24))
+        i = i + 1
+    }
+    out
+}
+
+/// Present the composed CPU framebuffer to the host window
+/// (attach+damage+frame callback+commit, then wait frame).
+pub fn present_frame(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Host, std.sys.Signals, std.sys.Net, std.Unsafe, wlood.util.fdpass.FdPass } {
+    if !app.host_ok {
+        return false
+    }
+    let px = pixels_u32(app.pixels.view_of())
+    let damage = wlood.util.region.Rect { x0: 0, y0: 0, x1: OUT_W, y1: OUT_H }
+    let ok = wlood.backend.wayland.output.present(mut app.host, px.view_of(), OUT_W, OUT_H, damage)
+    if ok {
+        let _done = wlood.backend.wayland.output.wait_frame(mut app.host)
+    }
+    ok
 }
 
 /// Open a real (headless-mode) ui shell so measure_text
@@ -293,17 +351,11 @@ pub fn truncate_title(shell: ui.Window, ui_ok: bool, cfg: wlood.compositor.confi
 /// or GBM-platform renderer via drm_fd, plus a GBM dmabuf
 /// render target whose EGLImage backs the GLES2 FBO. On any
 /// failure the pixman CPU path remains active.
-fn gpu_log(msg: str) needs { std.sys.Stdio } {
-    let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor gpu: ${msg}\n"))? } catch { _ => {} }
-}
-
-pub fn init_gpu(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio } {
+pub fn init_gpu(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim } {
     let (rok, r) = wlood.render.gles2.renderer.create_with_drm_fd(drm_fd, true)
     if !rok {
-        gpu_log("egl create_with_drm_fd failed, retrying surfaceless")
         let (rok2, r2) = wlood.render.gles2.renderer.create_with_drm_fd(-1, true)
         if !rok2 {
-            gpu_log("surfaceless egl also failed, staying on pixman")
             return false
         }
         app.gpu = r2
@@ -328,10 +380,9 @@ pub fn init_gpu(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShi
 /// GBM/EGLImage import is unavailable): allocates a texture,
 /// attaches it to a fresh FBO, and stores it as gb so
 /// begin_pass renders into it directly.
-pub fn init_gpu_texture_target(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, std.sys.Stdio } {
+pub fn init_gpu_texture_target(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena } {
     let (mok, saved) = wlood.render.egl.make_current(app.gpu.egl)
     if !mok {
-        gpu_log("texture target: make_current failed")
         return false
     }
     let tex = wlood.util.egl.EglShim.gles_gen_texture()
@@ -349,28 +400,24 @@ pub fn init_gpu_texture_target(mut app: App) -> bool needs { wlood.util.egl.EglS
     wlood.util.egl.EglShim.gles_bind_texture(wlood.util.egl.GL_TEXTURE_2D, 0)
     let _rc = wlood.render.egl.restore_context(saved)
     if status != wlood.util.egl.GL_FRAMEBUFFER_COMPLETE {
-        gpu_log("texture target: framebuffer incomplete")
         return false
     }
     app.gb = wlood.render.gles2.renderer.GlesBuffer { buffer_id: 424242, width: OUT_W, height: OUT_H, image: 0, fbo, rbo: 0, tex, external_only: false }
     app.gpu_ok = true
     app.renderer_kind = RENDER_GLES2
-    gpu_log("gles2 texture target ready")
     true
 }
 
-fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio } {
+fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim } {
     let r = app.gpu.clone()
     let (gok, alloc) = wlood.render.allocator.gbm.create_allocator(drm_fd)
     if !gok {
-        gpu_log("gbm device create failed, using texture target")
         app.gpu = r
         return init_gpu_texture_target(mut app)
     }
     let fmt = wlood.render.drm_format_set.format_init(wlood.render.drm_fourcc.XRGB8888)
     let (bok, buf) = wlood.render.allocator.gbm.create_buffer(mut alloc.clone(), OUT_W, OUT_H, fmt)
     if !bok {
-        gpu_log("gbm buffer create failed, using texture target")
         wlood.render.allocator.gbm.destroy_allocator(mut alloc)
         app.gpu = r
         return init_gpu_texture_target(mut app)
@@ -378,7 +425,6 @@ fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.Egl
     let rr = r
     let (tok, gb) = wlood.render.gles2.renderer.buffer_get_or_create(mut rr, buf)
     if !tok {
-        gpu_log("egl image from dmabuf failed")
         wlood.render.allocator.gbm.destroy_allocator(mut alloc)
         wlood.render.gles2.renderer.destroy(rr)
         return false
@@ -388,7 +434,6 @@ fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.Egl
     app.gbm_device = alloc.device
     app.gpu_ok = true
     app.renderer_kind = RENDER_GLES2
-    gpu_log("gles2 target ready")
     true
 }
 
@@ -905,21 +950,32 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
 
 /// One app tick: server loop iteration + frame composition.
 /// Returns false when the server should stop.
-pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost } {
+pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe } {
     let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
     draw_frame(mut app)
     let _gpu = draw_frame_gpu(mut app)
+    let _presented = present_frame(mut app)
     alive
 }
 
-pub fn run(mut app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost } {
+pub fn init_gpu_hosted(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim } {
+    init_gpu(mut app, drm_fd)
+}
+
+pub fn destroy_app(move app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let srv = move app.srv
+    wlood.examples.blooditor.server.shutdown(mut srv)
+    wlood.backend.wayland.backend.destroy_client(move app.host)
+}
+
+pub fn run(mut app: App) needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe } {
     while tick(mut app, 100) {
     }
     wlood.examples.blooditor.server.shutdown(mut app.srv)
 }
 
 test "blooditor: hit zones, titlebar move grab, border resize grab, content focus, keys, draw list order/shade/minimize" {
-    provide { ui.WindowHost } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -979,10 +1035,12 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     assert found_shaded
     let _ = cur_focus
 
-    }}
+            destroy_app(move app)
+    }
+    }
 
 test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expected locations" {
-    provide { ui.WindowHost } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1000,16 +1058,17 @@ test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expec
     let at2 = ((200 * OUT_W + 300) * 4).to_u64()
     assert app.pixels[at2] == 35 && app.pixels[at2 + 1] == 30 && app.pixels[at2 + 2] == 30
 
-    }}
+            destroy_app(move app)
+    }
+    }
 
 test "blooditor gpu: surfaceless EGL renderer initializes (target gated on render node)" {
-    provide { ui.WindowHost } {
-    provide { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio.Capture } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio.Capture } {
         let cfg = wlood.compositor.config.default_config()
         let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
         let srv = wlood.examples.blooditor.server.create_server(move wm)
         let app = create_app(move srv)
-        let ok = init_gpu(mut app, -1)
+        let ok = init_gpu_hosted(mut app, -1)
         // surfaceless renderer + plain texture target should
         // succeed in this environment (llvmpipe); when it does,
         // a drawn frame must land on the GPU target.
@@ -1039,12 +1098,12 @@ test "blooditor gpu: surfaceless EGL renderer initializes (target gated on rende
             assert !app.gpu_ok
             assert !draw_frame_gpu(mut app)
         }
+        destroy_app(move app)
     }
-
-    }}
+}
 
 test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title text pixels, rounded corner cut" {
-    provide { ui.WindowHost } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass } {
         let cfg = wlood.compositor.config.default_config()
         let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
         let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1096,5 +1155,6 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
         // ui measure path (estimate fallback allowed when host absent)
         let w_est = measure_title(app.ui_shell, app.ui_ok, app.srv.wm.cfg.clone(), "hello".clone(), true)
         assert w_est > 0.0
+            destroy_app(move app)
     }
-}
+    }

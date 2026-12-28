@@ -123,7 +123,40 @@ fn default_config_path() -> str needs { std.sys.Host, std.sys.Env } {
     "${base}/blooditor/config.json"
 }
 
-fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
+fn init_host_output(mut app: wlood.examples.blooditor.blooditor.App, title: str) -> bool needs { std.sys.Host, std.sys.Env, std.sys.Unix, std.os.Libc, wlood.util.fdpass.FdPass } {
+    let no_host = std.sys.Env.var("BLOODITOR_NO_HOST")
+    match no_host {
+        .Some(_) => return false,
+        .None => {}
+    }
+    let wd = std.sys.Env.var("WAYLAND_DISPLAY")
+    let candidates: Vec<str> = std.Vec.new()
+    match wd {
+        .Some(v) => {
+            if v.starts_with("/") {
+                candidates.push(v.clone())
+            } else {
+                candidates.push("${runtime_dir()}/${v}")
+                candidates.push("/mnt/wslg/runtime-dir/${v}")
+            }
+        }
+        .None => {}
+    }
+    candidates.push("/mnt/wslg/runtime-dir/wayland-0".clone())
+    let idx = 0u64
+    while idx < candidates.len() {
+        let path = candidates[idx].clone()
+        if path != app.srv.socket_path {
+            if wlood.examples.blooditor.blooditor.init_host(mut app, path.clone(), title.clone()) {
+                return true
+            }
+        }
+        idx = idx + 1
+    }
+    false
+}
+
+fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe } {
     let cfg = wlood.compositor.config.default_config()
     let cpath = if args.config != "" {
         args.config.clone()
@@ -183,14 +216,19 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     let drm_fd = try { std.os.Libc.open("/dev/dri/renderD128", 2, 0u32)? } catch { _ => -1 }
     let _ui_started = wlood.examples.blooditor.blooditor.init_ui(mut app)
     let gpu_started = wlood.examples.blooditor.blooditor.init_gpu(mut app, drm_fd)
+    // Nested host output: connect to the outer compositor
+    // (WAYLAND_DISPLAY / WSLg socket) and present there.
+    let host_ok = init_host_output(mut app, args.title.clone())
+    let _host_log = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host output ${if host_ok { "connected" } else { "unavailable (headless)" }}\n"))? } catch { _ => {} }
     let renderer_name = if gpu_started { "gles2" } else { "pixman" }
     let _ready = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("Running Wayland compositor on WAYLAND_DISPLAY=${sock_name} (renderer: ${renderer_name})\n"))? } catch { _ => {} }
     wlood.examples.blooditor.blooditor.run(mut app)
+    wlood.examples.blooditor.blooditor.destroy_app(move app)
     0
 }
 
-pub fn main() -> u8 needs { std.sys.Host, std.sys.Env, std.sys.Stdio } {
-    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
+pub fn main() -> u8 needs { std.sys.Host, std.sys.Env, std.sys.Stdio, std.sys.Dns } {
+    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe } {
         let argv = std.os.args()
         let (handled, code) = prescan(argv.clone())
         if handled {
