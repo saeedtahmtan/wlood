@@ -979,7 +979,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
 /// 16x16 arrow cursor bitmap ('.' transparent, '#' black
 /// outline, 'W' white fill), hotspot at the tip (0,0).
 pub fn cursor_pixels() -> Vec<u32> {
-    let rows = "##..............#W#.............#WW.............#WWW............#WWWW...........#WWWWW..........#WWWWWW.........#WWWWWWW........#WWWWWWWW.......#WWWWWWWWW......#WWWWWWWWWW.....#WWWWW..........#WW#WW..........#W#.#WW.........##..#WW.........##....#W........."
+    let rows = "##..............#W#.............#WW.............#WWW............#WWWW...........#WWWWW..........#WWWWWW.........#WWWWWWW........#WWWWWWWW.......#WWWWWWWWW......#WWWWWWWWWW.....#WWWWW..........#WW#WW..........#W#.#WW.........##..#WW.........##....#W........"
     let bytes: [u8] = rows
     let out: Vec<u32> = std.Vec.new()
     let i = 0u64
