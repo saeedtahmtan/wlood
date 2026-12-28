@@ -54,12 +54,14 @@ pub struct Client {
 
 pub struct SPool {
     pub id: u32,
+    pub client: u64,
     pub fd: i32,
     pub size: i64,
 }
 
 pub struct SBuffer {
     pub id: u32,
+    pub client: u64,
     pub pool_id: u32,
     pub offset: i64,
     pub w: i64,
@@ -94,9 +96,37 @@ pub struct SSurface {
     pub buf_single: bool,
     pub uid: u64,
     pub commit_gen: u64,
+    pub is_popup: bool,
+    pub popup_obj: u32,
+    pub popup_parent: u32,
+    pub pop_w: i64,
+    pub pop_h: i64,
+    pub pop_ax: i64,
+    pub pop_ay: i64,
+    pub pop_aw: i64,
+    pub pop_ah: i64,
+    pub pop_anchor: i64,
+    pub pop_gravity: i64,
+    pub pop_offx: i64,
+    pub pop_offy: i64,
     pub cfg_sent_w: i64,
     pub cfg_sent_h: i64,
     pub cfg_sent_states: i64,
+}
+
+pub struct PosRec {
+    pub client: u64,
+    pub obj: u32,
+    pub w: i64,
+    pub h: i64,
+    pub ax: i64,
+    pub ay: i64,
+    pub aw: i64,
+    pub ah: i64,
+    pub anchor: i64,
+    pub gravity: i64,
+    pub offx: i64,
+    pub offy: i64,
 }
 
 pub struct Server {
@@ -124,6 +154,7 @@ pub struct Server {
     pub cur_hot_x: i64,
     pub cur_hot_y: i64,
     pub act_counter: u64,
+    pub pos_list: Vec<PosRec>,
     pub configures_sent: u64,
     pub frame_dones_sent: u64,
     pub maps: u64,
@@ -140,7 +171,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
-        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
@@ -452,6 +483,15 @@ fn drain_spawn_cmds(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
     }
 }
 
+fn is_dead_client(dead: Vec<u64>, ci2: u64) -> bool {
+    for d in dead.view_of() {
+        if d == ci2 {
+            return true
+        }
+    }
+    false
+}
+
 fn drop_disconnected(mut srv: Server) needs { std.os.Libc } {
     // clean up surfaces/windows of disconnecting clients first
     let ci = 0u64
@@ -478,6 +518,68 @@ fn drop_disconnected(mut srv: Server) needs { std.os.Libc } {
         }
     }
     srv.surfaces = out_surf
+    // Purge per-client resources of disconnected clients and
+    // remap surviving surface client indices (clients vec is
+    // rebuilt below without the disconnected entries).
+    let dead: Vec<u64> = std.Vec.new()
+    let remap: Vec<i64> = std.Vec.new()
+    let nci = 0u64
+    while nci < srv.clients.len() {
+        if srv.clients[nci].disconnected {
+            dead.push(nci)
+            remap.push(-1)
+        } else {
+            remap.push(0)
+        }
+        nci = nci + 1
+    }
+    let next_idx: i64 = 0
+    let ri = 0u64
+    while ri < remap.len() {
+        if remap[ri] >= 0 {
+            remap[ri] = next_idx
+            next_idx = next_idx + 1
+        }
+        ri = ri + 1
+    }
+    let keep_pools: Vec<SPool> = std.Vec.new()
+    for pl in srv.pools.view_of() {
+        if !is_dead_client(dead.clone(), pl.client) {
+            keep_pools.push(pl.clone())
+        }
+    }
+    srv.pools = keep_pools
+    let keep_bufs: Vec<SBuffer> = std.Vec.new()
+    for bf in srv.buffers.view_of() {
+        if !is_dead_client(dead.clone(), bf.client) {
+            keep_bufs.push(bf.clone())
+        }
+    }
+    srv.buffers = keep_bufs
+    let keep_pos: Vec<PosRec> = std.Vec.new()
+    for pr in srv.pos_list.view_of() {
+        if !is_dead_client(dead.clone(), pr.client) {
+            keep_pos.push(pr.clone())
+        }
+    }
+    srv.pos_list = keep_pos
+    let si2 = 0u64
+    while si2 < srv.surfaces.len() {
+        let oc = srv.surfaces[si2].client
+        if oc < remap.len() && remap[oc] >= 0 {
+            srv.surfaces[si2].client = remap[oc].to_u64()
+        }
+        si2 = si2 + 1
+    }
+    if srv.cur_client >= 0 {
+        let co = srv.cur_client.to_u64()
+        if co < remap.len() && remap[co] >= 0 {
+            srv.cur_client = remap[co]
+        } else {
+            srv.cur_client = -1
+            srv.cur_surf = 0
+        }
+    }
     let out: Vec<Client> = std.Vec.new()
     for c in srv.clients.view_of() {
         if c.disconnected {
@@ -514,6 +616,7 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
     drop_disconnected(mut srv)
     drain_spawn_cmds(mut srv)
     seat_sync_configures(mut srv)
+    popup_sync(mut srv)
     if srv.session_pid > 0 {
         let exited = wlood.util.fdpass.FdPass.pid_exited(srv.session_pid)
         if exited == 1 {
@@ -533,6 +636,182 @@ pub fn run(mut srv: Server) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.s
     }
 }
 
+
+
+fn pos_index(srv: Server, client: u64, obj: u32) -> i64 {
+    let i = 0u64
+    while i < srv.pos_list.len() {
+        if srv.pos_list[i].client == client && srv.pos_list[i].obj == obj {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+fn popup_parent_origin(srv: Server, si: u64) -> (i64, i64) {
+    let sf = srv.surfaces[si].clone()
+    let pi = surface_index(srv.clone(), sf.client, sf.popup_parent)
+    if pi < 0 {
+        return (0, 0)
+    }
+    let wid = srv.surfaces[pi.to_u64()].wm_id
+    if wid == 0 {
+        return (0, 0)
+    }
+    let wi = wlood.compositor.wm.window_index(srv.wm.windows.clone(), wid)
+    if wi < 0 {
+        return (0, 0)
+    }
+    let win = srv.wm.windows[wi.to_u64()].clone()
+    let cr = wlood.compositor.wm.content_rect(srv.wm.clone(), win)
+    (cr.x, cr.y)
+}
+
+/// Popup placement in layout coords (simplified wlroots
+/// xdg_popup positioning: anchor point on the anchor rect,
+/// gravity direction, offset, then clamp into the work area).
+/// (0,0,0,0) when the parent or its window is gone.
+pub fn popup_geometry(srv: Server, si: u64) -> (i64, i64, i64, i64) {
+    if si >= srv.surfaces.len() {
+        return (0, 0, 0, 0)
+    }
+    let sf = srv.surfaces[si].clone()
+    if !sf.is_popup {
+        return (0, 0, 0, 0)
+    }
+    let (pcx, pcy) = popup_parent_origin(srv.clone(), si)
+    let pi = surface_index(srv.clone(), sf.client, sf.popup_parent)
+    if pi < 0 {
+        return (0, 0, 0, 0)
+    }
+    let wid = srv.surfaces[pi.to_u64()].wm_id
+    if wid == 0 {
+        return (0, 0, 0, 0)
+    }
+    let pw = if sf.pop_w > 0 { sf.pop_w } else { sf.buf_w }
+    let ph = if sf.pop_h > 0 { sf.pop_h } else { sf.buf_h }
+    if pw <= 0 || ph <= 0 {
+        return (0, 0, 0, 0)
+    }
+    let rect_x = pcx + sf.pop_ax
+    let rect_y = pcy + sf.pop_ay
+    let anchor_x = if (sf.pop_anchor & 8) != 0 {
+        rect_x + sf.pop_aw
+    } else if (sf.pop_anchor & 4) != 0 {
+        rect_x
+    } else {
+        rect_x + sf.pop_aw / 2
+    }
+    let anchor_y = if (sf.pop_anchor & 2) != 0 {
+        rect_y + sf.pop_ah
+    } else if (sf.pop_anchor & 1) != 0 {
+        rect_y
+    } else {
+        rect_y + sf.pop_ah / 2
+    }
+    let gx = anchor_x + sf.pop_offx
+    if (sf.pop_gravity & 4) != 0 {
+        gx = anchor_x - pw + sf.pop_offx
+    } else if (sf.pop_gravity & 8) == 0 {
+        gx = anchor_x - pw / 2 + sf.pop_offx
+    }
+    let gy = anchor_y + sf.pop_offy
+    if (sf.pop_gravity & 2) != 0 {
+        gy = anchor_y - ph + sf.pop_offy
+    } else if (sf.pop_gravity & 1) == 0 {
+        gy = anchor_y - ph / 2 + sf.pop_offy
+    }
+    // clamp into the work area (shift back when overflowing)
+    let ax = srv.wm.area_x
+    let ay = srv.wm.area_y
+    let aw = srv.wm.area_w
+    let ah = srv.wm.area_h
+    if gx < ax {
+        gx = ax
+    }
+    if gy < ay {
+        gy = ay
+    }
+    if gx + pw > ax + aw {
+        gx = ax + aw - pw
+    }
+    if gy + ph > ay + ah {
+        gy = ay + ah - ph
+    }
+    if gx < ax {
+        gx = ax
+    }
+    if gy < ay {
+        gy = ay
+    }
+    (gx, gy, pw, ph)
+}
+
+pub fn has_popups(srv: Server) -> bool {
+    let i = 0u64
+    while i < srv.surfaces.len() {
+        if srv.surfaces[i].is_popup && !srv.surfaces[i].destroyed && srv.surfaces[i].popup_obj != 0 {
+            return true
+        }
+        i = i + 1
+    }
+    false
+}
+
+fn send_popup_done(mut srv: Server, si: u64) needs { wlood.util.fdpass.FdPass } {
+    let sf = srv.surfaces[si].clone()
+    if sf.popup_obj == 0 || sf.client >= srv.clients.len() {
+        return
+    }
+    let ci = sf.client
+    let out: Vec<u8> = std.Vec.new()
+    let a = wlood.util.wire.begin_msg(mut out, sf.popup_obj, 1)
+    wlood.util.wire.finish_msg(mut out, a, sf.popup_obj, 1)
+    send_bytes_srv(mut srv, ci, out)
+}
+
+/// Dismiss all open popups (popup_done + destroy records).
+pub fn dismiss_popups(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    let i = 0u64
+    while i < srv.surfaces.len() {
+        if srv.surfaces[i].is_popup && !srv.surfaces[i].destroyed {
+            send_popup_done(mut srv, i)
+            srv.surfaces[i].destroyed = true
+        }
+        i = i + 1
+    }
+    let out: Vec<SSurface> = std.Vec.new()
+    for sf in srv.surfaces.view_of() {
+        if !sf.destroyed {
+            out.push(sf.clone())
+        }
+    }
+    srv.surfaces = out
+}
+
+/// Per-tick popup validation: parent surface/window gone
+/// dismisses the popup (popup_done).
+pub fn popup_sync(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    let i = 0u64
+    while i < srv.surfaces.len() {
+        if srv.surfaces[i].is_popup && !srv.surfaces[i].destroyed {
+            let (gx, gy, gw, gh) = popup_geometry(srv.clone(), i)
+            if gw <= 0 || gh <= 0 {
+                send_popup_done(mut srv, i)
+                srv.surfaces[i].destroyed = true
+            }
+        }
+        i = i + 1
+    }
+    let out: Vec<SSurface> = std.Vec.new()
+    for sf in srv.surfaces.view_of() {
+        if !sf.destroyed {
+            out.push(sf.clone())
+        }
+    }
+    srv.surfaces = out
+}
 
 fn obj_iface(srv: Server, ci: u64, object: u32) -> str {
     for (id, iface) in srv.clients[ci].objs.view_of() {
@@ -554,10 +833,10 @@ fn surface_index(srv: Server, client: u64, id: u32) -> i64 {
     -1
 }
 
-fn pool_index(srv: Server, id: u32) -> i64 {
+fn pool_index(srv: Server, client: u64, id: u32) -> i64 {
     let i = 0u64
     while i < srv.pools.len() {
-        if srv.pools[i].id == id {
+        if srv.pools[i].client == client && srv.pools[i].id == id {
             return i.to_i64()
         }
         i = i + 1
@@ -565,10 +844,10 @@ fn pool_index(srv: Server, id: u32) -> i64 {
     -1
 }
 
-fn buffer_index(srv: Server, id: u32) -> i64 {
+fn buffer_index(srv: Server, client: u64, id: u32) -> i64 {
     let i = 0u64
     while i < srv.buffers.len() {
-        if srv.buffers[i].id == id {
+        if srv.buffers[i].client == client && srv.buffers[i].id == id {
             return i.to_i64()
         }
         i = i + 1
@@ -590,7 +869,7 @@ fn snapshot_buffer(srv: Server, buf: SBuffer) -> Vec<u32> needs { wlood.util.fdp
     let out: Vec<u8> = std.Vec.new()
     let out_px: Vec<u32> = std.Vec.new()
     let _ = out
-    let pi = pool_index(srv, buf.pool_id)
+    let pi = pool_index(srv, buf.client, buf.pool_id)
     if pi < 0 || buf.w <= 0 || buf.h <= 0 {
         return out_px
     }
@@ -632,7 +911,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
     let fd = srv.clients[ci].fd
     let surf = srv.surfaces[si].clone()
     if surf.pending_buffer != 0 {
-        let bi = buffer_index(srv, surf.pending_buffer)
+        let bi = buffer_index(srv, surf.client, surf.pending_buffer)
         if bi >= 0 {
             let buf = srv.buffers[bi.to_u64()].clone()
             let px = snapshot_buffer(srv, buf.clone())
@@ -668,7 +947,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
     // map to a WM window on first committed buffer
     // (subsurfaces render inside their parent instead)
     let just_mapped = false
-    if srv.surfaces[si].wm_id == 0 && srv.surfaces[si].buffer != 0 && srv.surfaces[si].sub_parent == 0 && srv.surfaces[si].xdg_surface != 0 {
+    if srv.surfaces[si].wm_id == 0 && srv.surfaces[si].buffer != 0 && srv.surfaces[si].sub_parent == 0 && srv.surfaces[si].xdg_surface != 0 && !srv.surfaces[si].is_popup {
         just_mapped = true
         let wid = srv.next_wm_id
         srv.next_wm_id = wid + 1
@@ -680,6 +959,22 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
         let (cx, cy) = wlood.compositor.wm.cascade_position(mut srv.wm, bw, bh)
         wlood.compositor.wm.add_window(mut srv.wm, wid, title, app_id, cx, cy, bw, bh)
         srv.maps = srv.maps + 1
+    }
+    // xdg_popup.configure(x, y, w, h) relative to the parent
+    // surface, sent before the xdg_surface.configure below
+    if srv.surfaces[si].is_popup && !srv.surfaces[si].configured && srv.surfaces[si].popup_obj != 0 {
+        let (gx, gy, gw, gh) = popup_geometry(srv.clone(), si)
+        if gw > 0 && gh > 0 {
+            let (pcx, pcy) = popup_parent_origin(srv.clone(), si)
+            let pout: Vec<u8> = std.Vec.new()
+            let pa = wlood.util.wire.begin_msg(mut pout, srv.surfaces[si].popup_obj, 0)
+            wlood.util.wire.push_i32(mut pout, (gx - pcx).to_i32())
+            wlood.util.wire.push_i32(mut pout, (gy - pcy).to_i32())
+            wlood.util.wire.push_i32(mut pout, gw.to_i32())
+            wlood.util.wire.push_i32(mut pout, gh.to_i32())
+            wlood.util.wire.finish_msg(mut pout, pa, srv.surfaces[si].popup_obj, 0)
+            send_bytes(fd, pout)
+        }
     }
     // initial configure for xdg surfaces
     if srv.surfaces[si].xdg_surface != 0 && !srv.surfaces[si].configured {
@@ -755,7 +1050,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
             id: a0, client: ci, uid: new_uid, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
             xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
         srv.clients[ci].objs.push((a0, "wl_surface".clone()))
         return true
@@ -817,7 +1112,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
             }
             srv.clients[ci].fds = rest
         }
-        srv.pools.push(SPool { id: a0, fd, size })
+        srv.pools.push(SPool { id: a0, client: ci, fd, size })
         srv.clients[ci].objs.push((a0, "wl_shm_pool".clone()))
         return true
     }
@@ -829,7 +1124,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
             let hh = wlood.util.wire.read_i32_at(msg.view_of(), 20).to_i64()
             let stride = wlood.util.wire.read_i32_at(msg.view_of(), 24).to_i64()
             let format = wlood.util.wire.read_u32_at(msg.view_of(), 28)
-            srv.buffers.push(SBuffer { id: a0, pool_id: h.object, offset, w, h: hh, stride, format, has_single: false, single_color: 0 })
+            srv.buffers.push(SBuffer { id: a0, client: ci, pool_id: h.object, offset, w, h: hh, stride, format, has_single: false, single_color: 0 })
             srv.clients[ci].objs.push((a0, "wl_buffer".clone()))
             return true
         }
@@ -918,14 +1213,14 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
     if iface == "wp_single_pixel_buffer_manager_v1" && h.opcode == 1 {
         // get_single_pixel_buffer(new_id, rgba u32)
         let rgba = wlood.util.wire.read_u32_at(msg.view_of(), 12)
-        srv.buffers.push(SBuffer { id: a0, pool_id: 0, offset: 0, w: 1, h: 1, stride: 4, format: 0, has_single: true, single_color: rgba })
+        srv.buffers.push(SBuffer { id: a0, client: ci, pool_id: 0, offset: 0, w: 1, h: 1, stride: 4, format: 0, has_single: true, single_color: rgba })
         srv.clients[ci].objs.push((a0, "wl_buffer".clone()))
         return true
     }
     if iface == "wl_buffer" && h.opcode == 0 {
         let out: Vec<SBuffer> = std.Vec.new()
         for b in srv.buffers.view_of() {
-            if b.id != h.object {
+            if !(b.client == ci && b.id == h.object) {
                 out.push(b.clone())
             }
         }
@@ -1083,6 +1378,111 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
                 wlood.compositor.wm.focus_window(mut srv.wm, wid)
             }
         }
+        return true
+    }
+    if iface == "xdg_wm_base" && h.opcode == 1 {
+        // create_positioner(new_id)
+        srv.pos_list.push(PosRec { client: ci, obj: a0, w: 0, h: 0, ax: 0, ay: 0, aw: 0, ah: 0, anchor: 0, gravity: 0, offx: 0, offy: 0 })
+        srv.clients[ci].objs.push((a0, "xdg_positioner".clone()))
+        return true
+    }
+    if iface == "xdg_positioner" {
+        let pi = pos_index(srv.clone(), ci, h.object)
+        if pi >= 0 {
+            let piu = pi.to_u64()
+            if h.opcode == 1 {
+                srv.pos_list[piu].w = wlood.util.wire.read_i32_at(msg.view_of(), 8).to_i64()
+                srv.pos_list[piu].h = wlood.util.wire.read_i32_at(msg.view_of(), 12).to_i64()
+            }
+            if h.opcode == 2 {
+                srv.pos_list[piu].ax = wlood.util.wire.read_i32_at(msg.view_of(), 8).to_i64()
+                srv.pos_list[piu].ay = wlood.util.wire.read_i32_at(msg.view_of(), 12).to_i64()
+                srv.pos_list[piu].aw = wlood.util.wire.read_i32_at(msg.view_of(), 16).to_i64()
+                srv.pos_list[piu].ah = wlood.util.wire.read_i32_at(msg.view_of(), 20).to_i64()
+            }
+            if h.opcode == 3 {
+                srv.pos_list[piu].anchor = wlood.util.wire.read_u32_at(msg.view_of(), 8).to_i64()
+            }
+            if h.opcode == 4 {
+                srv.pos_list[piu].gravity = wlood.util.wire.read_u32_at(msg.view_of(), 8).to_i64()
+            }
+            if h.opcode == 6 {
+                srv.pos_list[piu].offx = wlood.util.wire.read_i32_at(msg.view_of(), 8).to_i64()
+                srv.pos_list[piu].offy = wlood.util.wire.read_i32_at(msg.view_of(), 12).to_i64()
+            }
+        }
+        return true
+    }
+    if iface == "xdg_surface" && h.opcode == 2 {
+        // get_popup(new_id, parent xdg_surface, positioner)
+        let parent_xdg = wlood.util.wire.read_u32_at(msg.view_of(), 12)
+        let positioner = wlood.util.wire.read_u32_at(msg.view_of(), 16)
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].xdg_surface == h.object {
+                srv.surfaces[i].is_popup = true
+                srv.surfaces[i].popup_obj = a0
+                let j = 0u64
+                while j < srv.surfaces.len() {
+                    if srv.surfaces[j].client == ci && srv.surfaces[j].xdg_surface == parent_xdg {
+                        srv.surfaces[i].popup_parent = srv.surfaces[j].id
+                    }
+                    j = j + 1
+                }
+                let pi = pos_index(srv.clone(), ci, positioner)
+                if pi >= 0 {
+                    let pr = srv.pos_list[pi.to_u64()].clone()
+                    srv.surfaces[i].pop_w = pr.w
+                    srv.surfaces[i].pop_h = pr.h
+                    srv.surfaces[i].pop_ax = pr.ax
+                    srv.surfaces[i].pop_ay = pr.ay
+                    srv.surfaces[i].pop_aw = pr.aw
+                    srv.surfaces[i].pop_ah = pr.ah
+                    srv.surfaces[i].pop_anchor = pr.anchor
+                    srv.surfaces[i].pop_gravity = pr.gravity
+                    srv.surfaces[i].pop_offx = pr.offx
+                    srv.surfaces[i].pop_offy = pr.offy
+                }
+                srv.clients[ci].objs.push((a0, "xdg_popup".clone()))
+                return true
+            }
+            i = i + 1
+        }
+        return false
+    }
+    if iface == "xdg_popup" && h.opcode == 2 {
+        // reposition(positioner, token): adopt new geometry
+        let positioner = wlood.util.wire.read_u32_at(msg.view_of(), 8)
+        let token = wlood.util.wire.read_u32_at(msg.view_of(), 12)
+        let pi = pos_index(srv.clone(), ci, positioner)
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].popup_obj == h.object {
+                if pi >= 0 {
+                    let pr = srv.pos_list[pi.to_u64()].clone()
+                    srv.surfaces[i].pop_w = pr.w
+                    srv.surfaces[i].pop_h = pr.h
+                    srv.surfaces[i].pop_ax = pr.ax
+                    srv.surfaces[i].pop_ay = pr.ay
+                    srv.surfaces[i].pop_aw = pr.aw
+                    srv.surfaces[i].pop_ah = pr.ah
+                    srv.surfaces[i].pop_anchor = pr.anchor
+                    srv.surfaces[i].pop_gravity = pr.gravity
+                    srv.surfaces[i].pop_offx = pr.offx
+                    srv.surfaces[i].pop_offy = pr.offy
+                }
+            }
+            i = i + 1
+        }
+        let out: Vec<u8> = std.Vec.new()
+        let a = wlood.util.wire.begin_msg(mut out, h.object, 2)
+        wlood.util.wire.push_u32(mut out, token)
+        wlood.util.wire.finish_msg(mut out, a, h.object, 2)
+        send_bytes_srv(mut srv, ci, out)
+        return true
+    }
+    if iface == "xdg_popup" {
+        // grab/destroy: accepted (dismissal is press-driven)
         return true
     }
     false
@@ -1632,19 +2032,99 @@ test "blooditor server: shm surface commit maps window with configure + frame do
         // xdg_toplevel.configure + xdg_surface.configure
         srv.out_log = std.Vec.new()
         seat_sync_configures(mut srv)
+    popup_sync(mut srv)
         assert out_has(srv.clone(), 24, 0) && out_has(srv.clone(), 23, 0)
         assert srv.configures_sent == 2
         srv.out_log = std.Vec.new()
         seat_sync_configures(mut srv)
+    popup_sync(mut srv)
         assert srv.out_log.len() == 0 && srv.configures_sent == 2
         srv.wm.windows[0].w = 100
         srv.wm.windows[0].h = 50
         seat_sync_configures(mut srv)
+    popup_sync(mut srv)
         assert out_has(srv.clone(), 24, 0) && srv.configures_sent == 3
         srv.out_log = std.Vec.new()
         wlood.compositor.wm.toggle_maximize(mut srv.wm, srv.wm.windows[0].id)
         seat_sync_configures(mut srv)
+    popup_sync(mut srv)
         assert out_has(srv.clone(), 24, 0) && srv.configures_sent == 4
+        std.os.close_quiet(std.os.from_raw(fd))
+    }
+}
+
+test "blooditor server: xdg popup positioner, geometry, dismiss" {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio.Capture } {
+        let path = "/tmp/blooditor-test-pool3"
+        let fd = try { std.os.Libc.open(path, 66, 420u32)? } catch { _ => return }
+        let bytes: Vec<u8> = std.Vec.new()
+        for b in [10u8, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255] {
+            bytes.push(b)
+        }
+        let _nw = wlood.util.fdpass.FdPass.pwrite(fd, bytes.view_of(), 0)
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = create_server(move wm)
+        let pending = craft_client_window()
+        // create_positioner(40) on xdg_wm_base(11) opcode 1
+        let at = wlood.util.wire.begin_msg(mut pending, 11, 1)
+        wlood.util.wire.push_u32(mut pending, 40)
+        wlood.util.wire.finish_msg(mut pending, at, 11, 1)
+        // set_size(4,4) opcode 1 on positioner
+        let at = wlood.util.wire.begin_msg(mut pending, 40, 1)
+        wlood.util.wire.push_i32(mut pending, 4)
+        wlood.util.wire.push_i32(mut pending, 4)
+        wlood.util.wire.finish_msg(mut pending, at, 40, 1)
+        // set_anchor_rect(10,10,0,0) opcode 2
+        let at = wlood.util.wire.begin_msg(mut pending, 40, 2)
+        wlood.util.wire.push_i32(mut pending, 10)
+        wlood.util.wire.push_i32(mut pending, 10)
+        wlood.util.wire.push_i32(mut pending, 0)
+        wlood.util.wire.push_i32(mut pending, 0)
+        wlood.util.wire.finish_msg(mut pending, at, 40, 2)
+        // create_surface(30) on compositor(10)
+        let at = wlood.util.wire.begin_msg(mut pending, 10, 0)
+        wlood.util.wire.push_u32(mut pending, 30)
+        wlood.util.wire.finish_msg(mut pending, at, 10, 0)
+        // get_xdg_surface(32, 30) opcode 2 on base(11)
+        let at = wlood.util.wire.begin_msg(mut pending, 11, 2)
+        wlood.util.wire.push_u32(mut pending, 32)
+        wlood.util.wire.push_u32(mut pending, 30)
+        wlood.util.wire.finish_msg(mut pending, at, 11, 2)
+        // get_popup(33, parent 23, positioner 40) opcode 2 on xdg_surface(32)
+        let at = wlood.util.wire.begin_msg(mut pending, 32, 2)
+        wlood.util.wire.push_u32(mut pending, 33)
+        wlood.util.wire.push_u32(mut pending, 23)
+        wlood.util.wire.push_u32(mut pending, 40)
+        wlood.util.wire.finish_msg(mut pending, at, 32, 2)
+        // attach buffer22 + commit on surface 30
+        let at = wlood.util.wire.begin_msg(mut pending, 30, 1)
+        wlood.util.wire.push_u32(mut pending, 22)
+        wlood.util.wire.push_i32(mut pending, 0)
+        wlood.util.wire.push_i32(mut pending, 0)
+        wlood.util.wire.finish_msg(mut pending, at, 30, 1)
+        let at = wlood.util.wire.begin_msg(mut pending, 30, 6)
+        wlood.util.wire.finish_msg(mut pending, at, 30, 6)
+        let staged_fds: Vec<i32> = std.Vec.new()
+        staged_fds.push(fd)
+        srv.clients.push(Client {
+            fd: -1, pending: pending.clone(), binds: 0,
+            last_bound_iface: "".clone(), disconnected: false,
+            fds: staged_fds, objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0,
+        })
+        dispatch_client(mut srv, 0)
+        assert srv.maps == 1
+        assert has_popups(srv.clone())
+        let pi = surface_index(srv.clone(), 0, 30)
+        assert pi >= 0 && srv.surfaces[pi.to_u64()].is_popup && srv.surfaces[pi.to_u64()].popup_parent == 20
+        // parent content origin (1,29); anchor center (11,39);
+        // gravity 0 centers the 4x4 popup on the anchor point
+        let (gx, gy, gw, gh) = popup_geometry(srv.clone(), pi.to_u64())
+        assert gw == 4 && gh == 4 && gx == 9 && gy == 37
+        srv.out_log = std.Vec.new()
+        dismiss_popups(mut srv)
+        assert out_has(srv.clone(), 33, 1)
+        assert !has_popups(srv.clone())
         std.os.close_quiet(std.os.from_raw(fd))
     }
 }

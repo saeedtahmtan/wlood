@@ -1369,11 +1369,11 @@ pub fn button_name(code: u32) -> str {
     }
 }
 
-pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
+pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) needs { wlood.util.fdpass.FdPass } {
     pointer_button_bt(mut app, lx, ly, pressed, "Left".clone(), 0)
 }
 
-pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str, time_ms: u64) {
+pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str, time_ms: u64) needs { wlood.util.fdpass.FdPass } {
     app.cursor_x = lx
     app.cursor_y = ly
     app.srv.wm.cursor_x = lx
@@ -1384,6 +1384,25 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
         return
     }
     app.button_down = true
+    // Popup grab dismissal: a press outside every open popup
+    // dismisses them (popup_done) and is swallowed.
+    if wlood.examples.blooditor.server.has_popups(app.srv.clone()) {
+        let inside_any = false
+        let ppi = 0u64
+        while ppi < app.srv.surfaces.len() {
+            if app.srv.surfaces[ppi].is_popup && !app.srv.surfaces[ppi].destroyed {
+                let (gx, gy, gw, gh) = wlood.examples.blooditor.server.popup_geometry(app.srv.clone(), ppi)
+                if gw > 0 && lx >= gx.to_f64() && lx < (gx + gw).to_f64() && ly >= gy.to_f64() && ly < (gy + gh).to_f64() {
+                    inside_any = true
+                }
+            }
+            ppi = ppi + 1
+        }
+        if !inside_any {
+            wlood.examples.blooditor.server.dismiss_popups(mut app.srv)
+            return
+        }
+    }
     let (found, id, zone, edges) = hit_test(app.srv.wm.clone(), lx, ly)
     if !found {
         let rmb = find_mousebind(app.srv.wm.cfg.clone(), "Root", btn_name.clone(), "Press")
@@ -1645,6 +1664,21 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
                 ri = ri + 1
             }
         }
+    }
+    // xdg popups: drawn above all windows at their computed
+    // geometry (frame backdrop + client buffer).
+    let psi = 0u64
+    while psi < app.srv.surfaces.len() {
+        let psf = app.srv.surfaces[psi].clone()
+        if psf.is_popup && !psf.destroyed && psf.buffer != 0 {
+            let (gx, gy, gw, gh) = wlood.examples.blooditor.server.popup_geometry(app.srv.clone(), psi)
+            if gw > 0 && gh > 0 {
+                let (br3, bg3, bb3) = rgb_of(wm.cfg.border_color)
+                out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: gx, y: gy, w: gw, h: gh, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: br3, g: bg3, b: bb3 , surf_client: 0, surf_id: 0 })
+                out.push(DrawCmd { kind: DRAW_BUFFER, win_id: 0, x: gx, y: gy, w: gw, h: gh, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0 , surf_client: psf.client, surf_id: psf.id })
+            }
+        }
+        psi = psi + 1
     }
     // Empty desktop treatment (like labwc's bare background,
     // with a centered label so an empty nested session is
@@ -1941,7 +1975,10 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
             let consumed = false
             let kname = key_name(ev.key)
             if ev.state == 1 {
-                if kname != "" {
+                if kname == "Escape" && wlood.examples.blooditor.server.has_popups(app.srv.clone()) {
+                    wlood.examples.blooditor.server.dismiss_popups(mut app.srv)
+                    consumed = true
+                } else if kname != "" {
                     consumed = wlood.compositor.wm.handle_key(mut app.srv.wm, wm_mods(app.kb_mods), kname.clone())
                 }
             }
@@ -2275,7 +2312,7 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
     }
     }
 
-fn click_title_button(mut app: App, kind: i64) {
+fn click_title_button(mut app: App, kind: i64) needs { wlood.util.fdpass.FdPass } {
     let win = app.srv.wm.windows[0].clone()
     for (bk, br) in button_rects(app.srv.wm.clone(), win).view_of() {
         if bk == kind {
