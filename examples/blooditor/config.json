@@ -1,0 +1,41 @@
+{
+  "core": { "gap": 0 },
+  "theme": {
+    "cornerRadius": 8,
+    "borderWidth": 4,
+    "borderColor": "#aaaaaa",
+    "titlebar": {
+      "height": 28,
+      "layout": "icon:iconify,max,close",
+      "activeBg": "#e1dedb",
+      "inactiveBg": "#f6f5f4",
+      "activeText": "#000000",
+      "inactiveText": "#000000"
+    }
+  },
+  "fonts": {
+    "ActiveWindow": { "name": "sans", "size": 10, "slant": "normal", "weight": "bold" },
+    "InactiveWindow": { "name": "sans", "size": 10, "slant": "normal", "weight": "normal" },
+    "MenuItem": { "name": "sans", "size": 10, "slant": "normal", "weight": "normal" },
+    "OnScreenDisplay": { "name": "sans", "size": 14, "slant": "normal", "weight": "normal" }
+  },
+  "desktops": { "names": ["1", "2", "3", "4"] },
+  "placement": { "policy": "cascade", "cascadeOffset": { "x": 32, "y": 32 } },
+  "keyboard": [
+    { "key": "A-Tab", "actions": [{ "name": "NextWindow" }] },
+    { "key": "A-q", "actions": [{ "name": "Close" }] },
+    { "key": "W-Return", "actions": [{ "name": "Execute", "command": "foot" }] },
+    { "key": "W-1", "actions": [{ "name": "GoToDesktop", "desktop": 1 }] },
+    { "key": "W-2", "actions": [{ "name": "GoToDesktop", "desktop": 2 }] }
+  ],
+  "mouse": [
+    { "context": "TitleBar", "button": "Left", "action": "Press", "actions": [{ "name": "Move" }] },
+    { "context": "TitleBar", "button": "Left", "action": "DoubleClick", "actions": [{ "name": "ToggleMaximize" }] },
+    { "context": "Frame", "button": "Left", "action": "Drag", "actions": [{ "name": "Resize" }] },
+    { "context": "Client", "button": "Left", "action": "Press", "actions": [{ "name": "Focus" }] },
+    { "context": "Root", "button": "Right", "action": "Press", "actions": [{ "name": "ShowMenu", "menu": "root-menu" }] }
+  ],
+  "rules": [
+    { "app_id": "firefox", "desktop": 2 }
+  ]
+}

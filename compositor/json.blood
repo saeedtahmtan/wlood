@@ -1,0 +1,309 @@
+/// Minimal JSON parser for blooditor's configuration
+/// (our config style; contents mirror labwc's rc.xml/themerc
+/// semantics). Byte-level recursive descent threading
+/// (data, pos) through returns — no parser struct needed.
+/// Objects preserve key order, numbers via std.num.parse_f64,
+/// strings support standard escapes (\\u above ASCII decodes
+/// as '?', documented limitation). Failures return ok=false.
+namespace wlood.compositor.json
+
+pub const KIND_NULL: i64 = 0
+pub const KIND_BOOL: i64 = 1
+pub const KIND_NUM: i64 = 2
+pub const KIND_STR: i64 = 3
+pub const KIND_ARR: i64 = 4
+pub const KIND_OBJ: i64 = 5
+
+pub struct Value {
+    pub kind: i64,
+    pub b: bool,
+    pub n: f64,
+    pub s: str,
+    pub arr: Vec<Value>,
+    pub keys: Vec<str>,
+    pub vals: Vec<Value>,
+}
+
+fn bare(kind: i64) -> Value {
+    Value { kind, b: false, n: 0.0, s: "".clone(), arr: std.Vec.new(), keys: std.Vec.new(), vals: std.Vec.new() }
+}
+
+fn skip_ws(data: [u8], pos0: u64) -> u64 {
+    let pos = pos0
+    while pos < data.len() {
+        let c = data[pos]
+        if c == 32 || c == 9 || c == 10 || c == 13 {
+            pos = pos + 1
+        } else {
+            return pos
+        }
+    }
+    pos
+}
+
+fn peek(data: [u8], pos: u64) -> u8 {
+    if pos < data.len() {
+        data[pos]
+    } else {
+        0
+    }
+}
+
+fn parse_string(data: Vec<u8>, pos0: u64) -> (u64, str, bool) {
+    let pos = pos0 + 1
+    let out: Vec<u8> = std.Vec.new()
+    while pos < data.len() {
+        let c = data[pos]
+        pos = pos + 1
+        if c == 34 {
+            return (pos, str.from_utf8_lossy(out.view_of()), true)
+        }
+        if c == 92 {
+            if pos >= data.len() {
+                return (pos, "".clone(), false)
+            }
+            let e = data[pos]
+            pos = pos + 1
+            match e {
+                34 => out.push(34),
+                92 => out.push(92),
+                47 => out.push(47),
+                110 => out.push(10),
+                116 => out.push(9),
+                114 => out.push(13),
+                98 => out.push(8),
+                102 => out.push(12),
+                117 => {
+                    let code = 0i64
+                    let k = 0u64
+                    while k < 4 && pos < data.len() {
+                        let h = data[pos]
+                        pos = pos + 1
+                        let d = if h >= 48 && h <= 57 { h.to_i64() - 48 } else if h >= 97 && h <= 102 { h.to_i64() - 87 } else if h >= 65 && h <= 70 { h.to_i64() - 55 } else { 0 }
+                        code = code * 16 + d
+                        k = k + 1
+                    }
+                    if code < 128 && code > 0 {
+                        out.push(code.to_u8())
+                    } else {
+                        out.push(63)
+                    }
+                }
+                _ => return (pos, "".clone(), false),
+            }
+        } else {
+            out.push(c)
+        }
+    }
+    (pos, "".clone(), false)
+}
+
+fn parse_number(data: Vec<u8>, pos0: u64) -> (u64, Value, bool) {
+    let start = pos0
+    let pos = pos0
+    while pos < data.len() {
+        let c = data[pos]
+        if (c >= 48 && c <= 57) || c == 45 || c == 43 || c == 46 || c == 101 || c == 69 {
+            pos = pos + 1
+        } else {
+            break
+        }
+    }
+    if pos == start {
+        return (pos, bare(KIND_NULL), false)
+    }
+    let text = str.from_utf8_lossy(data.view_of()[start .. pos])
+    let v = try { std.num.parse_f64(text)? } catch { _ => return (pos, bare(KIND_NULL), false) }
+    let out = bare(KIND_NUM)
+    out.n = v
+    (pos, out, true)
+}
+
+fn parse_value(data: Vec<u8>, pos0: u64) -> (u64, Value, bool) {
+    let pos = skip_ws(data.view_of(), pos0)
+    let c = peek(data.view_of(), pos)
+    if c == 123 {
+        return parse_object(data, pos)
+    }
+    if c == 91 {
+        return parse_array(data, pos)
+    }
+    if c == 34 {
+        let (p2, s, ok) = parse_string(data.clone(), pos)
+        let out = bare(KIND_STR)
+        out.s = s.clone()
+        return (p2, out, ok)
+    }
+    if c == 116 {
+        let out = bare(KIND_BOOL)
+        out.b = true
+        return (pos + 4, out, true)
+    }
+    if c == 102 {
+        return (pos + 5, bare(KIND_BOOL), true)
+    }
+    if c == 110 {
+        return (pos + 4, bare(KIND_NULL), true)
+    }
+    parse_number(data, pos)
+}
+
+fn parse_array(data: Vec<u8>, pos0: u64) -> (u64, Value, bool) {
+    let pos = skip_ws(data.view_of(), pos0 + 1)
+    let out = bare(KIND_ARR)
+    if peek(data.view_of(), pos) == 93 {
+        return (pos + 1, out, true)
+    }
+    while pos < data.len() {
+        let (p2, elem, ok) = parse_value(data.clone(), pos)
+        if !ok {
+            return (p2, out, false)
+        }
+        pos = p2
+        out.arr.push(elem)
+        pos = skip_ws(data.view_of(), pos)
+        if peek(data.view_of(), pos) == 44 {
+            pos = skip_ws(data.view_of(), pos + 1)
+            continue
+        }
+        if peek(data.view_of(), pos) == 93 {
+            return (pos + 1, out, true)
+        }
+        return (pos, out, false)
+    }
+    (pos, out, false)
+}
+
+fn parse_object(data: Vec<u8>, pos0: u64) -> (u64, Value, bool) {
+    let pos = skip_ws(data.view_of(), pos0 + 1)
+    let out = bare(KIND_OBJ)
+    if peek(data.view_of(), pos) == 125 {
+        return (pos + 1, out, true)
+    }
+    while pos < data.len() {
+        pos = skip_ws(data.view_of(), pos)
+        if peek(data.view_of(), pos) != 34 {
+            return (pos, out, false)
+        }
+        let (p2, key, ok) = parse_string(data.clone(), pos)
+        if !ok {
+            return (p2, out, false)
+        }
+        pos = skip_ws(data.view_of(), p2)
+        if peek(data.view_of(), pos) != 58 {
+            return (pos, out, false)
+        }
+        let (p3, val, ok2) = parse_value(data.clone(), pos + 1)
+        if !ok2 {
+            return (p3, out, false)
+        }
+        pos = p3
+        out.keys.push(key)
+        out.vals.push(val)
+        pos = skip_ws(data.view_of(), pos)
+        if peek(data.view_of(), pos) == 44 {
+            pos = pos + 1
+            continue
+        }
+        if peek(data.view_of(), pos) == 125 {
+            return (pos + 1, out, true)
+        }
+        return (pos, out, false)
+    }
+    (pos, out, false)
+}
+
+/// Parse a whole JSON document. Returns (ok, value).
+pub fn parse(data: [u8]) -> (bool, Value) {
+    let bytes: Vec<u8> = std.Vec.new()
+    for b in data {
+        bytes.push(b)
+    }
+    let (pos, v, ok) = parse_value(bytes.clone(), 0)
+    let end = skip_ws(bytes.view_of(), pos)
+    (ok && end >= bytes.len(), v)
+}
+
+// -- accessors (defaults on type mismatch) --
+
+pub fn get(obj: Value, key: str) -> Value {
+    if obj.kind != KIND_OBJ {
+        return bare(KIND_NULL)
+    }
+    let i = 0u64
+    while i < obj.keys.len() {
+        if obj.keys[i] == key {
+            return obj.vals[i].clone()
+        }
+        i = i + 1
+    }
+    bare(KIND_NULL)
+}
+
+pub fn has(obj: Value, key: str) -> bool {
+    if obj.kind != KIND_OBJ {
+        return false
+    }
+    let i = 0u64
+    while i < obj.keys.len() {
+        if obj.keys[i] == key {
+            return true
+        }
+        i = i + 1
+    }
+    false
+}
+
+pub fn as_str(v: Value) -> str {
+    if v.kind == KIND_STR {
+        v.s.clone()
+    } else {
+        "".clone()
+    }
+}
+
+pub fn as_i64(v: Value) -> i64 {
+    if v.kind == KIND_NUM {
+        v.n.to_i64()
+    } else if v.kind == KIND_STR {
+        let r = try { std.num.parse_i64(v.s.clone())? } catch { _ => return 0 }
+        r
+    } else {
+        0
+    }
+}
+
+pub fn as_f64(v: Value) -> f64 {
+    if v.kind == KIND_NUM {
+        v.n
+    } else {
+        0.0
+    }
+}
+
+pub fn as_bool(v: Value) -> bool {
+    if v.kind == KIND_BOOL {
+        v.b
+    } else if v.kind == KIND_STR {
+        v.s == "true" || v.s == "yes" || v.s == "on"
+    } else {
+        false
+    }
+}
+
+test "json: values, nesting, escapes, errors" {
+    let (ok, v) = parse(b"{\"a\": 1, \"b\": [true, null, \"x\\n\\\"y\"], \"c\": {\"d\": -2.5}}")
+    assert ok && v.kind == KIND_OBJ
+    assert as_i64(get(v.clone(), "a")) == 1
+    let b = get(v.clone(), "b")
+    assert b.arr.len() == 3 && b.arr[0].b && b.arr[1].kind == KIND_NULL
+    assert as_str(b.arr[2].clone()) == "x\n\"y"
+    assert as_f64(get(get(v.clone(), "c"), "d")) == -2.5
+    assert !has(v.clone(), "zzz")
+    let (ok2, _) = parse(b"{bad json")
+    assert !ok2
+    let (ok3, arr) = parse(b"[1,2,3]")
+    assert ok3 && arr.arr.len() == 3
+    let (ok4, s) = parse("\"\\u0041\\u00e9\"")
+    assert ok4 && as_str(s) == "A?"
+}

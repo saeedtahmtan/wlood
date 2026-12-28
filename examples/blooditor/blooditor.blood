@@ -17,6 +17,123 @@ pub const ZONE_CONTENT: i64 = 3
 pub const DRAW_FRAME: i64 = 0
 pub const DRAW_TITLEBAR: i64 = 1
 pub const DRAW_CONTENT: i64 = 2
+pub const DRAW_ICON: i64 = 3
+pub const DRAW_TEXT: i64 = 4
+pub const DRAW_BUTTON: i64 = 5
+pub const DRAW_SYMBOL: i64 = 6
+
+pub const ZONE_BUTTON: i64 = 4
+pub const BTN_MINIMIZE: i64 = 1
+pub const BTN_MAXIMIZE: i64 = 2
+pub const BTN_CLOSE: i64 = 3
+
+/// Our palette (RGB 0-255). Focused titlebar text is bright,
+/// unfocused dimmer, like classic stackers but our own colors.
+pub const RGB_BG: (i64, i64, i64) = (12, 12, 20)
+pub const RGB_FRAME: (i64, i64, i64) = (63, 63, 76)
+pub const RGB_TITLEBAR: (i64, i64, i64) = (89, 91, 107)
+pub const RGB_TITLEBAR_INACTIVE: (i64, i64, i64) = (66, 68, 80)
+pub const RGB_CONTENT: (i64, i64, i64) = (30, 30, 35)
+pub const RGB_TEXT_FOCUSED: (i64, i64, i64) = (240, 240, 245)
+pub const RGB_TEXT_UNFOCUSED: (i64, i64, i64) = (168, 170, 178)
+pub const RGB_BUTTON: (i64, i64, i64) = (52, 54, 66)
+pub const RGB_SYMBOL: (i64, i64, i64) = (225, 227, 235)
+
+/// Deterministic app icon color from app_id hash.
+pub fn app_color(app_id: str) -> (i64, i64, i64) {
+    let bytes: [u8] = app_id
+    let h: i64 = 7
+    let i = 0u64
+    while i < bytes.len() {
+        h = h * 31 + bytes[i].to_i64()
+        i = i + 1
+    }
+    if h < 0 {
+        h = -h
+    }
+    (80 + (h % 140), 80 + ((h / 3) % 140), 80 + ((h / 7) % 140))
+}
+
+/// Mini 8x8 bitmap font (our own, no Cairo/Pango): rows are
+/// bitmasks, MSB = leftmost pixel. Lowercase maps to
+/// uppercase shapes; unknown glyphs render as a hollow box.
+pub fn glyph_rows(ch: u8) -> [u8; 8] {
+    let c = if ch >= 97 && ch <= 122 { ch - 32 } else { ch }
+    match c {
+        32 => [0, 0, 0, 0, 0, 0, 0, 0],
+        33 => [0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x18, 0x00],
+        34 => [0x42, 0x42, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00],
+        35 => [0x66, 0x66, 0xFF, 0x66, 0xFF, 0x66, 0x66, 0x00],
+        37 => [0xC3, 0x66, 0x0C, 0x18, 0x30, 0x60, 0xC6, 0xC3],
+        39 => [0x18, 0x18, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00],
+        40 => [0x0C, 0x18, 0x30, 0x30, 0x30, 0x30, 0x18, 0x0C],
+        41 => [0x30, 0x18, 0x0C, 0x0C, 0x0C, 0x0C, 0x18, 0x30],
+        42 => [0x00, 0x18, 0x3C, 0x7E, 0x3C, 0x18, 0x00, 0x00],
+        43 => [0x00, 0x18, 0x18, 0x7E, 0x18, 0x18, 0x00, 0x00],
+        44 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x00],
+        45 => [0x00, 0x00, 0x00, 0x3C, 0x3C, 0x00, 0x00, 0x00],
+        46 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18],
+        47 => [0x02, 0x06, 0x0C, 0x18, 0x30, 0x60, 0xC0, 0x80],
+        48 => [0x3C, 0x66, 0xCE, 0xDB, 0xE3, 0xC3, 0x66, 0x3C],
+        49 => [0x18, 0x38, 0x18, 0x18, 0x18, 0x18, 0x18, 0x7E],
+        50 => [0x3C, 0x66, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x7E],
+        51 => [0x3C, 0x66, 0x06, 0x1C, 0x06, 0x66, 0x3C, 0x7E],
+        52 => [0x0C, 0x1C, 0x3C, 0x6C, 0xCC, 0xFF, 0x0C, 0x0C],
+        53 => [0xFF, 0x78, 0x60, 0x7C, 0x06, 0x06, 0x66, 0x3C],
+        54 => [0x3C, 0x66, 0x60, 0x7C, 0xC6, 0xC3, 0x66, 0x3C],
+        55 => [0xFF, 0x06, 0x0C, 0x18, 0x18, 0x18, 0x18, 0x18],
+        56 => [0x3C, 0x66, 0x66, 0x3C, 0x66, 0x66, 0x66, 0x3C],
+        57 => [0x3C, 0x66, 0xC3, 0xC3, 0x3F, 0x06, 0x66, 0x3C],
+        58 => [0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x00, 0x00],
+        59 => [0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x18, 0x00],
+        60 => [0x0C, 0x18, 0x30, 0x60, 0x30, 0x18, 0x0C, 0x00],
+        61 => [0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0x00, 0x00],
+        62 => [0x30, 0x18, 0x0C, 0x06, 0x0C, 0x18, 0x30, 0x00],
+        63 => [0x3C, 0x66, 0x06, 0x0C, 0x18, 0x00, 0x18, 0x00],
+        64 => [0x3C, 0x66, 0xC3, 0xDB, 0xC3, 0x60, 0x3C, 0x00],
+        65 => [0x3C, 0x66, 0xC3, 0xC3, 0xFF, 0xC3, 0xC3, 0xC3],
+        66 => [0xFC, 0x66, 0x66, 0x7C, 0x66, 0x66, 0x66, 0xFC],
+        67 => [0x3C, 0x66, 0xC3, 0xC0, 0xC0, 0xC3, 0x66, 0x3C],
+        68 => [0xF8, 0xCC, 0xC6, 0xC3, 0xC3, 0xC6, 0xCC, 0xF8],
+        69 => [0xFE, 0x7C, 0x60, 0x7C, 0x60, 0x60, 0x7C, 0xFE],
+        70 => [0xFF, 0x7E, 0x60, 0x7C, 0x60, 0x60, 0x60, 0x60],
+        71 => [0x3C, 0x66, 0xC3, 0xC3, 0xCF, 0xC3, 0x66, 0x3C],
+        72 => [0xC3, 0xC3, 0xC3, 0xFF, 0xC3, 0xC3, 0xC3, 0xC3],
+        73 => [0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x7E],
+        74 => [0x07, 0x06, 0x06, 0x06, 0x06, 0xC6, 0xC6, 0x7C],
+        75 => [0xC3, 0xC6, 0xCC, 0xF8, 0xCC, 0xC6, 0xC3, 0xC3],
+        76 => [0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xFF],
+        77 => [0xC3, 0xE7, 0xFF, 0xDB, 0xC3, 0xC3, 0xC3, 0xC3],
+        78 => [0xC3, 0xC3, 0xCB, 0xDB, 0xE3, 0xC3, 0xC3, 0xC3],
+        79 => [0x3C, 0x7E, 0xC3, 0xC3, 0xC3, 0xC3, 0x7E, 0x3C],
+        80 => [0xFC, 0x66, 0x66, 0x7C, 0x60, 0x60, 0x60, 0x60],
+        81 => [0x3C, 0x66, 0xC3, 0xC3, 0xCB, 0xDB, 0x66, 0x3C],
+        82 => [0xFC, 0x66, 0x66, 0x7C, 0x6C, 0x66, 0x66, 0xC3],
+        83 => [0x3C, 0x66, 0x60, 0x3C, 0x06, 0xC6, 0x66, 0x3C],
+        84 => [0xFF, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18],
+        85 => [0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0x66, 0x3C],
+        86 => [0xC3, 0xC3, 0xC3, 0xC3, 0xC3, 0x66, 0x66, 0x3C],
+        87 => [0xC3, 0xC3, 0xC3, 0xC3, 0xDB, 0xFF, 0xE7, 0xC3],
+        88 => [0xC3, 0x66, 0x3C, 0x18, 0x18, 0x3C, 0x66, 0xC3],
+        89 => [0xC3, 0xC3, 0xC3, 0x66, 0x3C, 0x18, 0x18, 0x18],
+        90 => [0xFF, 0x06, 0x0C, 0x18, 0x30, 0x60, 0xC0, 0xFF],
+        91 => [0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C],
+        93 => [0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C],
+        95 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF],
+        _ => [0xFF, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0xFF],
+    }
+}
+
+/// Text scale: glyph pixel = 2x2 output pixels.
+pub const TEXT_SCALE: i64 = 2
+
+pub fn text_width(text: str) -> i64 {
+    let bytes: [u8] = text
+    if bytes.len() == 0 {
+        return 0
+    }
+    (bytes.len().to_i64() * 9 - 1) * TEXT_SCALE + 0
+}
 
 pub const RENDER_PIXMAN: i64 = 0
 pub const RENDER_GLES2: i64 = 1
@@ -34,7 +151,11 @@ fn color_for(kind: i64) -> wlood.render.pass.RenderColor {
 }
 
 fn bg_color() -> wlood.render.pass.RenderColor {
-    wlood.render.pass.RenderColor { r: 0.05, g: 0.05, b: 0.08, a: 1.0 }
+    wlood.render.pass.RenderColor { r: RGB_BG.0.to_f64() / 255.0, g: RGB_BG.1.to_f64() / 255.0, b: RGB_BG.2.to_f64() / 255.0, a: 1.0 }
+}
+
+fn cmd_color(cmd: DrawCmd) -> wlood.render.pass.RenderColor {
+    wlood.render.pass.RenderColor { r: cmd.r.to_f64() / 255.0, g: cmd.g.to_f64() / 255.0, b: cmd.b.to_f64() / 255.0, a: 1.0 }
 }
 
 fn empty_gpu_renderer() -> wlood.render.gles2.renderer.Gles2Renderer {
@@ -62,6 +183,15 @@ pub struct DrawCmd {
     pub w: i64,
     pub h: i64,
     pub radius: i64,
+    /// CORNER_* mask: which corners the radius applies to.
+    pub corners: i64,
+    /// Title text for DRAW_TEXT ("" otherwise).
+    pub text: str,
+    /// Fill color RGB 0-255 (icon/button/symbol/text colors;
+    /// frame/title/content also carry their palette color).
+    pub r: i64,
+    pub g: i64,
+    pub b: i64,
 }
 
 pub struct App {
@@ -80,6 +210,10 @@ pub struct App {
     /// CPU shadow framebuffer (ARGB8888 bytes, OUT_W x OUT_H):
     /// the pixman-path execution of the draw list.
     pub pixels: Vec<u8>,
+    /// pkg/ui headless shell for real font metrics
+    /// (measure_text); estimate fallback when not open.
+    pub ui_shell: ui.Window,
+    pub ui_ok: bool,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App {
@@ -90,7 +224,69 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App {
         gb: wlood.render.gles2.renderer.empty_buffer(0),
         gbm_device: 0, gpu_frames: 0,
         pixels: wlood.util.mem.filled_vec((OUT_W * OUT_H * 4).to_u64(), 0),
+        ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
+        ui_ok: false,
     }
+}
+
+/// Open a real (headless-mode) ui shell so measure_text
+/// returns host font metrics; no-op when host caps absent.
+pub fn init_ui(mut app: App) -> bool needs { ui.WindowHost } {
+    if ui.host_capabilities().is_empty() {
+        return false
+    }
+    let sh = ui.Window.open(320.0, 80.0, "blooditor-text", .Dark, .Headless {})
+    if !sh.is_open() {
+        return false
+    }
+    app.ui_shell = sh
+    app.ui_ok = true
+    true
+}
+
+fn face_for(font: wlood.compositor.config.FontCfg) -> u8 {
+    if font.weight == "bold" {
+        ui.FACE_BOLD
+    } else {
+        ui.FACE_REGULAR
+    }
+}
+
+fn estimate_width(text: str, size: f64) -> f64 {
+    let bytes: [u8] = text
+    bytes.len().to_f64() * size * 0.62
+}
+
+/// Real text width via pkg/ui host metrics (labwc font
+/// config: place/size/weight/family), estimate fallback.
+pub fn measure_title(shell: ui.Window, ui_ok: bool, cfg: wlood.compositor.config.Config, text: str, focused: bool) -> f64 needs { ui.WindowHost } {
+    let place = if focused { "ActiveWindow" } else { "InactiveWindow" }
+    let font = wlood.compositor.config.font_for(cfg, place.clone())
+    if ui_ok {
+        let w = shell.measure_text(text.clone(), font.size.to_f32(), face_for(font.clone()), font.name.clone())
+        if w > 0.0 {
+            return w.to_f64()
+        }
+    }
+    estimate_width(text.clone(), font.size)
+}
+
+/// Truncate with "..." until the ui-measured width fits.
+pub fn truncate_title(shell: ui.Window, ui_ok: bool, cfg: wlood.compositor.config.Config, text: str, focused: bool, avail: i64) -> str needs { ui.WindowHost } {
+    if measure_title(shell, ui_ok, cfg.clone(), text.clone(), focused) <= avail.to_f64() {
+        return text.clone()
+    }
+    let bytes: [u8] = text
+    let n = bytes.len()
+    while n > 3 {
+        n = n - 1
+        let prefix = str.from_utf8_lossy(bytes[0 .. n])
+        let cand = "${prefix}..."
+        if measure_title(shell, ui_ok, cfg.clone(), cand.clone(), focused) <= avail.to_f64() {
+            return cand
+        }
+    }
+    "...".clone()
 }
 
 /// Initialize the GPU path first (preferred): EGL surfaceless
@@ -196,6 +392,41 @@ fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.Egl
     true
 }
 
+/// Decompose a rounded rect into axis-aligned strips the
+/// quad pipeline can draw: full-width middle band plus
+/// per-row corner bands inset by the plain-circle test.
+/// Strip cmds carry radius 0 (already rounded silhouette).
+pub fn rounded_strips(cmd: DrawCmd) -> Vec<DrawCmd> {
+    let out: Vec<DrawCmd> = std.Vec.new()
+    if cmd.radius <= 0 || cmd.w <= 0 || cmd.h <= 0 {
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        return out
+    }
+    let r = cmd.radius
+    if r > cmd.w / 2 {
+        r = cmd.w / 2
+    }
+    if r > cmd.h / 2 {
+        r = cmd.h / 2
+    }
+    // top + bottom corner bands (1px rows)
+    let dy = 0i64
+    while dy < r {
+        let li = if (cmd.corners & wlood.compositor.wm.CORNER_TL) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
+        let ri = if (cmd.corners & wlood.compositor.wm.CORNER_TR) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x + li, y: cmd.y + dy, w: cmd.w - li - ri, h: 1, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        let bli = if (cmd.corners & wlood.compositor.wm.CORNER_BL) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
+        let bri = if (cmd.corners & wlood.compositor.wm.CORNER_BR) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x + bli, y: cmd.y + cmd.h - 1 - dy, w: cmd.w - bli - bri, h: 1, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        dy = dy + 1
+    }
+    // middle band
+    if cmd.h > 2 * r {
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x, y: cmd.y + r, w: cmd.w, h: cmd.h - 2 * r, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+    }
+    out
+}
+
 /// Execute the draw list on the GPU: clear to bg, one quad
 /// per SSD rect (frame/titlebar/content colors), submit.
 pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena } {
@@ -217,13 +448,44 @@ pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.
     }
     let _ok0 = wlood.render.gles2.pass.add_rect(mut pass, bg)
     for cmd in app.last_frame.view_of() {
-        if cmd.h > 0 && cmd.w > 0 {
-            let opts = wlood.render.pass.RectOptions {
-                box: wlood.util.box.Box { x: cmd.x, y: cmd.y, width: cmd.w, height: cmd.h },
-                color: color_for(cmd.kind), has_clip: false,
-                clip: wlood.util.region.new_region(), blend_mode: wlood.render.pass.BLEND_NONE,
+        if cmd.kind == DRAW_TEXT {
+            let bytes: [u8] = cmd.text.clone()
+            let ci = 0u64
+            while ci < bytes.len() {
+                let rows = glyph_rows(bytes[ci])
+                let row = 0i64
+                while row < 8 {
+                    let col = 0i64
+                    while col < 8 {
+                        if (rows[row.to_u64()] >> (7 - col).to_u8()) & 1 == 1 {
+                            let gx = cmd.x + ((ci.to_i64() * 9 + col) * TEXT_SCALE)
+                            let gy = cmd.y + row * TEXT_SCALE
+                            if gx < cmd.x + cmd.w {
+                                let opts = wlood.render.pass.RectOptions {
+                                    box: wlood.util.box.Box { x: gx, y: gy, width: TEXT_SCALE, height: TEXT_SCALE },
+                                    color: cmd_color(cmd.clone()), has_clip: false,
+                                    clip: wlood.util.region.new_region(), blend_mode: wlood.render.pass.BLEND_NONE,
+                                }
+                                let _ok = wlood.render.gles2.pass.add_rect(mut pass, opts)
+                            }
+                        }
+                        col = col + 1
+                    }
+                    row = row + 1
+                }
+                ci = ci + 1
             }
-            let _ok = wlood.render.gles2.pass.add_rect(mut pass, opts)
+        } else {
+            for strip in rounded_strips(cmd.clone()).view_of() {
+                if strip.h > 0 && strip.w > 0 {
+                    let opts = wlood.render.pass.RectOptions {
+                        box: wlood.util.box.Box { x: strip.x, y: strip.y, width: strip.w, height: strip.h },
+                        color: cmd_color(strip.clone()), has_clip: false,
+                        clip: wlood.util.region.new_region(), blend_mode: wlood.render.pass.BLEND_NONE,
+                    }
+                    let _ok = wlood.render.gles2.pass.add_rect(mut pass, opts)
+                }
+            }
         }
     }
     let submitted = wlood.render.gles2.pass.submit(mut pass)
@@ -233,17 +495,34 @@ pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.
     submitted
 }
 
-fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, kind: i64) {
-    let c = color_for(kind)
-    let (bb, gg, rr) = ((c.b * 255.0).to_u8(), (c.g * 255.0).to_u8(), (c.r * 255.0).to_u8())
+fn set_px(mut app: App, x: i64, y: i64, r: i64, g: i64, b: i64) {
+    if x < 0 || y < 0 || x >= OUT_W || y >= OUT_H {
+        return
+    }
+    let at = ((y * OUT_W + x) * 4).to_u64()
+    if at + 3 < app.pixels.len() {
+        app.pixels[at] = b.to_u8()
+        app.pixels[at + 1] = g.to_u8()
+        app.pixels[at + 2] = r.to_u8()
+        app.pixels[at + 3] = 255
+    }
+}
+
+fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg: i64, pb: i64, radius: i64, corners: i64) {
+    let (bb, gg, rr) = (pb.to_u8(), pg.to_u8(), pr.to_u8())
     let xa = if x0 < 0 { 0 } else { x0 }
     let ya = if y0 < 0 { 0 } else { y0 }
     let xb = if x0 + w > OUT_W { OUT_W } else { x0 + w }
     let yb = if y0 + h > OUT_H { OUT_H } else { y0 + h }
+    let rect = wlood.compositor.wm.Rect { x: x0, y: y0, w, h }
     let yy = ya
     while yy < yb {
         let xx = xa
         while xx < xb {
+            if !wlood.compositor.wm.rounded_contains_rect(radius, corners, rect, xx.to_f64() + 0.5, yy.to_f64() + 0.5) {
+                xx = xx + 1
+                continue
+            }
             let at = ((yy * OUT_W + xx) * 4).to_u64()
             if at + 3 < app.pixels.len() {
                 app.pixels[at] = bb
@@ -257,22 +536,159 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, kind: i64) {
     }
 }
 
+fn render_text_cpu(mut app: App, cmd: DrawCmd) {
+    let bytes: [u8] = cmd.text.clone()
+    let ci = 0u64
+    while ci < bytes.len() {
+        let rows = glyph_rows(bytes[ci])
+        let row = 0i64
+        while row < 8 {
+            let col = 0i64
+            while col < 8 {
+                if (rows[row.to_u64()] >> (7 - col).to_u8()) & 1 == 1 {
+                    let gx = cmd.x + ((ci.to_i64() * 9 + col) * TEXT_SCALE)
+                    let gy = cmd.y + row * TEXT_SCALE
+                    if gx < cmd.x + cmd.w {
+                        set_px(mut app, gx, gy, cmd.r, cmd.g, cmd.b)
+                        set_px(mut app, gx + 1, gy, cmd.r, cmd.g, cmd.b)
+                        set_px(mut app, gx, gy + 1, cmd.r, cmd.g, cmd.b)
+                        set_px(mut app, gx + 1, gy + 1, cmd.r, cmd.g, cmd.b)
+                    }
+                }
+                col = col + 1
+            }
+            row = row + 1
+        }
+        ci = ci + 1
+    }
+}
+
 fn draw_frame_cpu(mut app: App) {
     // background clear (pixman path executes the same list)
-    fill_rect_pixels(mut app, 0, 0, OUT_W, OUT_H, DRAW_CONTENT)
+    fill_rect_pixels(mut app, 0, 0, OUT_W, OUT_H, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
     let i = 0u64
     while i < app.last_frame.len() {
-        let cmd = app.last_frame[i]
-        if cmd.h > 0 && cmd.w > 0 {
-            fill_rect_pixels(mut app, cmd.x, cmd.y, cmd.w, cmd.h, cmd.kind)
+        let cmd = app.last_frame[i].clone()
+        if cmd.kind == DRAW_TEXT {
+            render_text_cpu(mut app, cmd)
+        } else if cmd.h > 0 && cmd.w > 0 {
+            fill_rect_pixels(mut app, cmd.x, cmd.y, cmd.w, cmd.h, cmd.r, cmd.g, cmd.b, cmd.radius, cmd.corners)
         }
         i = i + 1
     }
 }
 
+fn rgb_of(hex: u32) -> (i64, i64, i64) {
+    (((hex >> 16) & 0xff).to_i64(), ((hex >> 8) & 0xff).to_i64(), (hex & 0xff).to_i64())
+}
+
+fn rect_rgb(r: i64, g: i64, b: i64) -> (i64, i64, i64) {
+    (r, g, b)
+}
+
+/// Titlebar button kinds in layout order (labwc layout
+/// string "icon:iconify,max,close" -> [BTN_MINIMIZE,
+/// BTN_MAXIMIZE, BTN_CLOSE] left-to-right).
+pub fn layout_buttons(layout: str) -> Vec<i64> {
+    let out: Vec<i64> = std.Vec.new()
+    let bytes: [u8] = layout
+    // tokens after ':' split on ','
+    let lo = 0u64
+    let i = 0u64
+    let colon: i64 = -1
+    while i < bytes.len() {
+        if bytes[i] == 58 {
+            colon = i.to_i64()
+            break
+        }
+        i = i + 1
+    }
+    if colon >= 0 {
+        lo = colon.to_u64() + 1
+    }
+    let j = lo
+    while j <= bytes.len() {
+        if j == bytes.len() || bytes[j] == 44 {
+            let tok = str.from_utf8_lossy(bytes[lo .. j])
+            if tok == "iconify" || tok == "minimize" {
+                out.push(BTN_MINIMIZE)
+            }
+            if tok == "max" || tok == "maximize" {
+                out.push(BTN_MAXIMIZE)
+            }
+            if tok == "close" {
+                out.push(BTN_CLOSE)
+            }
+            lo = j + 1
+        }
+        j = j + 1
+    }
+    out
+}
+
+pub fn has_icon(layout: str) -> bool {
+    let bytes: [u8] = layout
+    contains_sub(bytes, "icon")
+}
+
+fn contains_sub(hay: [u8], needle: str) -> bool {
+    let n: [u8] = needle
+    if n.len() == 0 || n.len() > hay.len() {
+        return false
+    }
+    let i = 0u64
+    let found = false
+    while i + n.len() <= hay.len() {
+        let ok = true
+        let j = 0u64
+        while j < n.len() {
+            if hay[i + j] != n[j] {
+                ok = false
+            }
+            j = j + 1
+        }
+        if ok {
+            found = true
+        }
+        i = i + 1
+    }
+    found
+}
+
+/// Button rects (kind, rect) left-to-right per layout.
+/// Square buttons of titlebar height - 2*border, 4px gaps,
+/// anchored to the frame's right edge inside the border.
+pub fn button_rects(wm: wlood.compositor.wm.Wm, t: wlood.compositor.wm.Window) -> Vec<(i64, wlood.compositor.wm.Rect)> {
+    let out: Vec<(i64, wlood.compositor.wm.Rect)> = std.Vec.new()
+    if !t.decorations || t.fullscreen {
+        return out
+    }
+    let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
+    let bw = wm.cfg.border_width
+    let btn = wm.cfg.titlebar_height - 2 * bw
+    if btn <= 0 {
+        return out
+    }
+    let kinds = layout_buttons(wm.cfg.titlebar_layout.clone())
+    let total = kinds.len().to_i64() * btn + (kinds.len().to_i64() - 1) * 4
+    let x = f.x + f.w - bw - 2 - total
+    let y = f.y + bw + 2
+    for k in kinds.view_of() {
+        out.push((k, wlood.compositor.wm.Rect { x, y, w: btn, h: btn }))
+        x = x + btn + 4
+    }
+    out
+}
+
+pub fn icon_rect(wm: wlood.compositor.wm.Wm, t: wlood.compositor.wm.Window) -> wlood.compositor.wm.Rect {
+    let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
+    let bw = wm.cfg.border_width
+    let size = wm.cfg.titlebar_height - 2 * bw
+    wlood.compositor.wm.Rect { x: f.x + bw + 2, y: f.y + bw + 2, w: size, h: size }
+}
+
 /// Hit-test (front-first): returns (found, win_id, zone, edges).
-pub fn hit_test(app: App, lx: f64, ly: f64) -> (bool, u64, i64, i64) {
-    let wm = app.srv.wm.clone()
+pub fn hit_test(wm: wlood.compositor.wm.Wm, lx: f64, ly: f64) -> (bool, u64, i64, i64) {
     let bw = wm.cfg.border_width
     let th = wm.cfg.titlebar_height
     let i = 0u64
@@ -280,7 +696,7 @@ pub fn hit_test(app: App, lx: f64, ly: f64) -> (bool, u64, i64, i64) {
         let t = wm.windows[i]
         if !t.minimized {
             let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
-            if lx >= f.x.to_f64() && lx < (f.x + f.w).to_f64() && ly >= f.y.to_f64() && ly < (f.y + f.h).to_f64() {
+            if lx >= f.x.to_f64() && lx < (f.x + f.w).to_f64() && ly >= f.y.to_f64() && ly < (f.y + f.h).to_f64() && wlood.compositor.wm.rounded_contains_rect(wm.cfg.corner_radius, wlood.compositor.wm.CORNERS_ALL, f, lx, ly) {
                 let edges = 0i64
                 if lx < (f.x + bw).to_f64() {
                     edges = edges | wlood.compositor.wm.EDGE_LEFT
@@ -298,6 +714,11 @@ pub fn hit_test(app: App, lx: f64, ly: f64) -> (bool, u64, i64, i64) {
                     return (true, t.id, ZONE_BORDER, edges)
                 }
                 if ly < t.y.to_f64() {
+                    for (bk, br) in button_rects(wm.clone(), t).view_of() {
+                        if lx >= br.x.to_f64() && lx < (br.x + br.w).to_f64() && ly >= br.y.to_f64() && ly < (br.y + br.h).to_f64() {
+                            return (true, t.id, ZONE_BUTTON, bk)
+                        }
+                    }
                     let _ = th
                     return (true, t.id, ZONE_TITLEBAR, 0)
                 }
@@ -309,6 +730,18 @@ pub fn hit_test(app: App, lx: f64, ly: f64) -> (bool, u64, i64, i64) {
     (false, 0, ZONE_NONE, 0)
 }
 
+pub fn find_mousebind(cfg: wlood.compositor.config.Config, context: str, button: str, action: str) -> i64 {
+    let i = 0u64
+    while i < cfg.mousebinds.len() {
+        let mb = cfg.mousebinds[i]
+        if mb.context == context && mb.button == button && mb.action == action {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
 /// Pointer button: press focuses (+ starts move/resize grab
 /// by zone), release ends any grab.
 pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
@@ -318,11 +751,60 @@ pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
         wlood.compositor.wm.end_grab(mut app.srv.wm)
         return
     }
-    let (found, id, zone, edges) = hit_test(app.clone(), lx, ly)
+    let (found, id, zone, edges) = hit_test(app.srv.wm.clone(), lx, ly)
     if !found {
+        let rmb = find_mousebind(app.srv.wm.cfg.clone(), "Root", "Left", "Press")
+        if rmb >= 0 {
+            for a in app.srv.wm.cfg.mousebinds[rmb.to_u64()].actions.view_of() {
+                wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
+            }
+        }
         return
     }
+    // Mousebind layer (labwc contexts): TitleBar/Frame/Client
+    // Left+Press binds override the built-in zone behavior.
+    let ctx = if zone == ZONE_TITLEBAR { "TitleBar" } else if zone == ZONE_BORDER { "Frame" } else { "Client" }
+    let mb = find_mousebind(app.srv.wm.cfg.clone(), ctx, "Left", "Press")
+    if mb >= 0 {
+        let acts = app.srv.wm.cfg.mousebinds[mb.to_u64()].actions.clone()
+        let handled = false
+        for a in acts.view_of() {
+            if a.kind is wlood.compositor.config.ActionKind.Move {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, id)
+                wlood.compositor.wm.begin_move(mut app.srv.wm, id, lx, ly)
+                handled = true
+            }
+            if a.kind is wlood.compositor.config.ActionKind.Resize {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, id)
+                wlood.compositor.wm.begin_resize(mut app.srv.wm, id, edges, lx, ly)
+                handled = true
+            }
+            if a.kind is wlood.compositor.config.ActionKind.Focus {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, id)
+                handled = true
+            }
+            if !handled || (a.kind is wlood.compositor.config.ActionKind.ShowMenu) || (a.kind is wlood.compositor.config.ActionKind.ToggleMaximize) || (a.kind is wlood.compositor.config.ActionKind.ToggleShade) || (a.kind is wlood.compositor.config.ActionKind.CloseWindow) {
+                wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
+                handled = true
+            }
+        }
+        if handled && zone != ZONE_BUTTON {
+            return
+        }
+    }
     wlood.compositor.wm.focus_window(mut app.srv.wm, id)
+    if zone == ZONE_BUTTON {
+        if edges == BTN_CLOSE {
+            wlood.compositor.wm.close_window(mut app.srv.wm, id)
+        }
+        if edges == BTN_MAXIMIZE {
+            wlood.compositor.wm.toggle_maximize(mut app.srv.wm, id)
+        }
+        if edges == BTN_MINIMIZE {
+            wlood.compositor.wm.set_minimized(mut app.srv.wm, id, true)
+        }
+        return
+    }
     if zone == ZONE_TITLEBAR {
         wlood.compositor.wm.begin_move(mut app.srv.wm, id, lx, ly)
     }
@@ -344,8 +826,36 @@ pub fn key(mut app: App, mods: u32, key_name: str) -> bool {
     wlood.compositor.wm.handle_key(mut app.srv.wm, mods, key_name.clone())
 }
 
+fn mk_symbol(win_id: u64, x: i64, y: i64, w: i64, h: i64) -> DrawCmd {
+    DrawCmd { kind: DRAW_SYMBOL, win_id, x, y, w, h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_SYMBOL.0, g: RGB_SYMBOL.1, b: RGB_SYMBOL.2 }
+}
+
+fn symbol_cmds(win_id: u64, bk: i64, br: wlood.compositor.wm.Rect) -> Vec<DrawCmd> {
+    let out: Vec<DrawCmd> = std.Vec.new()
+    let mkx = 0i64
+    let _ = mkx
+    if bk == BTN_CLOSE {
+        let i = 0i64
+        while i < 6 {
+            out.push(mk_symbol(win_id, br.x + 5 + i * 3, br.y + 5 + i * 3, 3, 3))
+            out.push(mk_symbol(win_id, br.x + 5 + (5 - i) * 3, br.y + 5 + i * 3, 3, 3))
+            i = i + 1
+        }
+    }
+    if bk == BTN_MAXIMIZE {
+        out.push(mk_symbol(win_id, br.x + 6, br.y + 5, br.w - 12, 3))
+        out.push(mk_symbol(win_id, br.x + 6, br.y + br.h - 8, br.w - 12, 3))
+        out.push(mk_symbol(win_id, br.x + 6, br.y + 5, 3, br.h - 10))
+        out.push(mk_symbol(win_id, br.x + br.w - 9, br.y + 5, 3, br.h - 10))
+    }
+    if bk == BTN_MINIMIZE {
+        out.push(mk_symbol(win_id, br.x + 6, br.y + br.h / 2 - 1, br.w - 12, 3))
+    }
+    out
+}
+
 /// Compose one frame's draw list (back-to-front).
-pub fn draw_frame(mut app: App) {
+pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
     let wm = app.srv.wm.clone()
     let out: Vec<DrawCmd> = std.Vec.new()
     let i = wm.windows.len()
@@ -356,9 +866,36 @@ pub fn draw_frame(mut app: App) {
             let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
             let tb = wlood.compositor.wm.titlebar_rect(wm.clone(), t)
             let cr = wlood.compositor.wm.content_rect(wm.clone(), t)
-            out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: wm.cfg.corner_radius })
-            out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: wm.cfg.corner_radius })
-            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: wm.cfg.corner_radius })
+            let rad = if t.decorations { wm.cfg.corner_radius } else { 0 }
+            let focused = t.id == wm.focused_id
+            let (fr, fg, fb2) = rgb_of(if focused { wm.cfg.border_color } else { wm.cfg.border_color_inactive })
+            let (tr, tg, tb2) = rgb_of(if focused { wm.cfg.titlebar_active_bg } else { wm.cfg.titlebar_inactive_bg })
+            out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: rad, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: fr, g: fg, b: fb2 })
+            out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: rad, corners: wlood.compositor.wm.CORNER_TL | wlood.compositor.wm.CORNER_TR, text: "".clone(), r: tr, g: tg, b: tb2 })
+            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 })
+            if t.decorations && !t.fullscreen {
+                let btns = button_rects(wm.clone(), t)
+                let icon_r = icon_rect(wm.clone(), t)
+                let show_icon = has_icon(wm.cfg.titlebar_layout.clone())
+                if show_icon {
+                    let (ir, ig, ib) = app_color(t.app_id.clone())
+                    out.push(DrawCmd { kind: DRAW_ICON, win_id: t.id, x: icon_r.x, y: icon_r.y, w: icon_r.w, h: icon_r.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: ir, g: ig, b: ib })
+                }
+                let text_x = if show_icon { icon_r.x + icon_r.w + 6 } else { f.x + wm.cfg.border_width + 6 }
+                let btns_x = if btns.len() > 0 { btns[0].1.x } else { f.x + f.w - wm.cfg.border_width }
+                let avail = btns_x - 6 - text_x
+                if avail > 8 {
+                    let (txr, txg, txb) = rgb_of(if focused { wm.cfg.titlebar_active_text } else { wm.cfg.titlebar_inactive_text })
+                    let shown = truncate_title(app.ui_shell, app.ui_ok, wm.cfg.clone(), t.title.clone(), focused, avail)
+                    out.push(DrawCmd { kind: DRAW_TEXT, win_id: t.id, x: text_x, y: tb.y + (tb.h - 16) / 2, w: avail, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown, r: txr, g: txg, b: txb })
+                }
+                for (bk, br) in btns.view_of() {
+                    out.push(DrawCmd { kind: DRAW_BUTTON, win_id: t.id, x: br.x, y: br.y, w: br.w, h: br.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_BUTTON.0, g: RGB_BUTTON.1, b: RGB_BUTTON.2 })
+                    for sc in symbol_cmds(t.id, bk, br).view_of() {
+                        out.push(sc.clone())
+                    }
+                }
+            }
         }
     }
     app.last_frame = out
@@ -368,20 +905,21 @@ pub fn draw_frame(mut app: App) {
 
 /// One app tick: server loop iteration + frame composition.
 /// Returns false when the server should stop.
-pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena } {
+pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost } {
     let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
     draw_frame(mut app)
     let _gpu = draw_frame_gpu(mut app)
     alive
 }
 
-pub fn run(mut app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena } {
+pub fn run(mut app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost } {
     while tick(mut app, 100) {
     }
     wlood.examples.blooditor.server.shutdown(mut app.srv)
 }
 
 test "blooditor: hit zones, titlebar move grab, border resize grab, content focus, keys, draw list order/shade/minimize" {
+    provide { ui.WindowHost } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -394,7 +932,7 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     assert app.srv.wm.focused_id == 2 && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE
     pointer_button(mut app, 700.0, 200.0, false)
     // titlebar of win1 (y=45 is in titlebar band 28..60, x=200 content-x range)
-    let (found, hid, zone, _e) = hit_test(app.clone(), 200.0, 45.0)
+    let (found, hid, zone, _e) = hit_test(app.srv.wm.clone(), 200.0, 45.0)
     assert found && hid == 1 && zone == ZONE_TITLEBAR
     pointer_button(mut app, 200.0, 45.0, true)
     assert app.srv.wm.focused_id == 1 && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_MOVE
@@ -403,7 +941,7 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     let w1 = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
     assert app.srv.wm.windows[w1.to_u64()].x == 150 && app.srv.wm.windows[w1.to_u64()].y == 110
     // right border of win1 now: frame x=146 w=408 -> right edge x in [550,554)
-    let (f2, _id2, z2, edges2) = hit_test(app.clone(), 552.0, 200.0)
+    let (f2, _id2, z2, edges2) = hit_test(app.srv.wm.clone(), 552.0, 200.0)
     assert f2 && z2 == ZONE_BORDER && (edges2 & wlood.compositor.wm.EDGE_RIGHT) != 0
     pointer_button(mut app, 552.0, 200.0, true)
     assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE
@@ -411,7 +949,7 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     pointer_button(mut app, 602.0, 200.0, false)
     assert app.srv.wm.windows[w1.to_u64()].w == 450
     // miss
-    let (f3, _i3, z3, _e3) = hit_test(app.clone(), 1900.0, 1000.0)
+    let (f3, _i3, z3, _e3) = hit_test(app.srv.wm.clone(), 1900.0, 1000.0)
     assert !f3 && z3 == ZONE_NONE
     // keybinds via default config: Alt-Tab cycles, Super-Return spawns foot
     assert key(mut app, wlood.compositor.config.MOD_ALT, "Tab".clone())
@@ -420,19 +958,31 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     assert app.srv.wm.spawn_cmds.len() == 1 && app.srv.wm.spawn_cmds[0] == "foot"
     // draw list: back-to-front, 3 cmds per visible window, radius from cfg
     draw_frame(mut app)
-    assert app.last_frame.len() == 6 && app.frames == 1
+    // 2 windows x (frame+titlebar+content+icon+text+3 buttons+symbols)
+    assert app.last_frame.len() >= 12 && app.frames == 1
     assert app.last_frame[0].kind == DRAW_FRAME && app.last_frame[0].radius == 8
     // shade win2 -> content h=0 but cmds still emitted; minimize win1 -> skipped
     let cur_focus = app.srv.wm.focused_id
     wlood.compositor.wm.toggle_shade(mut app.srv.wm, 2)
     wlood.compositor.wm.toggle_minimize(mut app.srv.wm, 1)
     draw_frame(mut app)
-    assert app.last_frame.len() == 3
-    assert app.last_frame[2].win_id == 2 && app.last_frame[2].h == 0
+    // win1 minimized: only win2 cmds remain; its content cmd has h=0 (shaded)
+    let found_shaded = false
+    for c in app.last_frame.view_of() {
+        if c.win_id == 2 && c.kind == DRAW_CONTENT && c.h == 0 {
+            found_shaded = true
+        }
+        if c.win_id == 1 {
+            assert false
+        }
+    }
+    assert found_shaded
     let _ = cur_focus
-}
+
+    }}
 
 test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expected locations" {
+    provide { ui.WindowHost } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -445,13 +995,15 @@ test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expec
     assert app.pixels[corner + 3] == 255
     // titlebar pixel: win1 frame x=96,y=28, titlebar center (300, 45): color (0.35,0.36,0.42)
     let at = ((45 * OUT_W + 300) * 4).to_u64()
-    assert app.pixels[at] == 107 && app.pixels[at + 1] == 91 && app.pixels[at + 2] == 89
+    assert app.pixels[at] == 219 && app.pixels[at + 1] == 222 && app.pixels[at + 2] == 225
     // content pixel (300,200): (0.12,0.12,0.14) -> b=35,g=30,r=30
     let at2 = ((200 * OUT_W + 300) * 4).to_u64()
     assert app.pixels[at2] == 35 && app.pixels[at2 + 1] == 30 && app.pixels[at2 + 2] == 30
-}
+
+    }}
 
 test "blooditor gpu: surfaceless EGL renderer initializes (target gated on render node)" {
+    provide { ui.WindowHost } {
     provide { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio.Capture } {
         let cfg = wlood.compositor.config.default_config()
         let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
@@ -487,5 +1039,62 @@ test "blooditor gpu: surfaceless EGL renderer initializes (target gated on rende
             assert !app.gpu_ok
             assert !draw_frame_gpu(mut app)
         }
+    }
+
+    }}
+
+test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title text pixels, rounded corner cut" {
+    provide { ui.WindowHost } {
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = wlood.examples.blooditor.server.create_server(move wm)
+        let app = create_app(move srv)
+        wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "app-one".clone(), 100, 60, 400, 300)
+        draw_frame(mut app)
+        // find icon/text/button cmds
+        let seen_icon = false
+        let seen_text = false
+        let seen_buttons = 0u64
+        let text_x = 0i64
+        let text_y = 0i64
+        for c in app.last_frame.view_of() {
+            if c.kind == DRAW_ICON { seen_icon = true }
+            if c.kind == DRAW_TEXT { seen_text = true; text_x = c.x; text_y = c.y }
+            if c.kind == DRAW_BUTTON { seen_buttons = seen_buttons + 1 }
+        }
+        assert seen_icon && seen_text && seen_buttons == 3
+        // glyph 'O' row0 = 0x3C (00111100): col3 set at scale2 -> pixel (text_x+6, text_y) is text color (active #000000 on #e1dedb titlebar)
+        let at = ((text_y * OUT_W + text_x + 6) * 4).to_u64()
+        assert app.pixels[at + 2] == 0
+        assert app.pixels[at + 1] == 0
+        assert app.pixels[at] == 0
+        assert app.pixels[at + 3] == 255
+        // rounded corner cut: frame corner pixel (96,28) stays background
+        let corner_at = ((28 * OUT_W + 96) * 4).to_u64()
+        assert app.pixels[corner_at] == 20
+        assert app.pixels[corner_at + 1] == 12
+        assert app.pixels[corner_at + 2] == 12
+        // frame bottom-left inside-circle pixel: border active #aaaaaa
+        let kept_at = ((357 * OUT_W + 98) * 4).to_u64()
+        assert app.pixels[kept_at] == 170 && app.pixels[kept_at + 1] == 170 && app.pixels[kept_at + 2] == 170
+        // hit test: corner cut misses, just inside hits titlebar
+        let (hitc, _idc, _zc, _ec) = hit_test(app.srv.wm.clone(), 596.5, 28.5)
+        assert !hitc
+        // buttons: close (rightmost) -> window closed on press
+        let win = app.srv.wm.windows[0].clone()
+        let btns = button_rects(app.srv.wm.clone(), win)
+        assert btns.len() == 3 && btns[2].0 == BTN_CLOSE && btns[0].0 == BTN_MINIMIZE
+        let close_r = btns[2].1
+        let (found, hid, zone, bk) = hit_test(app.srv.wm.clone(), (close_r.x + close_r.w / 2).to_f64(), (close_r.y + close_r.h / 2).to_f64())
+        assert found && hid == 1 && zone == ZONE_BUTTON && bk == BTN_CLOSE
+        pointer_button(mut app, (close_r.x + close_r.w / 2).to_f64(), (close_r.y + close_r.h / 2).to_f64(), true)
+        assert app.srv.wm.close_requests.len() == 1 && app.srv.wm.windows.len() == 0
+        // layout parsing mirror
+        assert layout_buttons("icon:iconify,max,close".clone()).len() == 3
+        assert has_icon("icon:iconify,max,close".clone())
+        assert !has_icon("max,close".clone())
+        // ui measure path (estimate fallback allowed when host absent)
+        let w_est = measure_title(app.ui_shell, app.ui_ok, app.srv.wm.cfg.clone(), "hello".clone(), true)
+        assert w_est > 0.0
     }
 }

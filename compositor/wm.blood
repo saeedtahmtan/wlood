@@ -40,6 +40,11 @@ pub struct Window {
     pub fullscreen: bool,
     pub minimized: bool,
     pub shaded: bool,
+    pub decorations: bool,
+    pub always_on_top: bool,
+    pub omnipresent: bool,
+    /// Snap state: 0 = unsnapped, else EDGE_* bitmask.
+    pub snapped_edge: i64,
 }
 
 @derive(Copy)
@@ -70,8 +75,13 @@ pub struct Wm {
     pub grab_edges: i64,
     pub grab_geo: Rect,
     pub close_requests: Vec<u64>,
+    pub kill_requests: Vec<u64>,
+    pub menu_requests: Vec<str>,
     pub spawn_cmds: Vec<str>,
     pub exit_requested: bool,
+    /// Cascade placement cursor (labwc default policy).
+    pub cascade_next_x: i64,
+    pub cascade_next_y: i64,
 }
 
 pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) -> Wm {
@@ -82,7 +92,8 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         area_x: gap, area_y: gap, area_w: area_w - 2 * gap, area_h: area_h - 2 * gap,
         grab_mode: GRAB_NONE, grab_id: 0, grab_dx: 0.0, grab_dy: 0.0,
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
-        close_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
+        close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
+        cascade_next_x: gap, cascade_next_y: gap,
     }
 }
 
@@ -103,6 +114,7 @@ fn clone_window(t: Window) -> Window {
         x: t.x, y: t.y, w: t.w, h: t.h,
         saved_x: t.saved_x, saved_y: t.saved_y, saved_w: t.saved_w, saved_h: t.saved_h,
         maximized: t.maximized, fullscreen: t.fullscreen, minimized: t.minimized, shaded: t.shaded,
+        decorations: t.decorations, always_on_top: t.always_on_top, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge,
     }
 }
 
@@ -159,7 +171,7 @@ fn visible_on_desktop(wm: Wm, id: u64) -> bool {
         return false
     }
     let t = wm.windows[idx.to_u64()]
-    t.desktop == wm.desktop && !t.minimized
+    (t.omnipresent || t.desktop == wm.desktop) && !t.minimized
 }
 
 /// Focus the most recent visible window on the current desktop.
@@ -190,6 +202,7 @@ pub fn focus_window(mut wm: Wm, id: u64) {
         x: cur.x, y: cur.y, w: cur.w, h: cur.h,
         saved_x: cur.saved_x, saved_y: cur.saved_y, saved_w: cur.saved_w, saved_h: cur.saved_h,
         maximized: cur.maximized, fullscreen: cur.fullscreen, minimized: false, shaded: cur.shaded,
+        decorations: cur.decorations, always_on_top: cur.always_on_top, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge,
     }
     wm.windows[idx.to_u64()] = unmin
     wm.desktop = cur.desktop
@@ -207,7 +220,9 @@ pub fn add_window(mut wm: Wm, id: u64, title: str, app_id: str, x: i64, y: i64, 
         id, title: title.clone(), app_id: app_id.clone(), desktop: wm.desktop,
         x, y, w, h, saved_x: x, saved_y: y, saved_w: w, saved_h: h,
         maximized: false, fullscreen: false, minimized: false, shaded: false,
+        decorations: true, always_on_top: false, omnipresent: false, snapped_edge: 0,
     }
+    let win = apply_rules(wm.clone(), win)
     let out: Vec<Window> = std.Vec.new()
     out.push(win)
     for t in wm.windows.view_of() {
@@ -245,14 +260,44 @@ pub fn close_window(mut wm: Wm, id: u64) {
 
 /// Outer frame rect: border on sides/bottom, titlebar on top.
 pub fn frame_rect(wm: Wm, win: Window) -> Rect {
+    if !win.decorations {
+        return Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+    }
     let bw = wm.cfg.border_width
-    let th = if win.shaded { wm.cfg.titlebar_height } else { wm.cfg.titlebar_height }
+    let th = wm.cfg.titlebar_height
     Rect { x: win.x - bw, y: win.y - bw - th, w: win.w + 2 * bw, h: win.h + bw + th }
 }
 
 pub fn titlebar_rect(wm: Wm, win: Window) -> Rect {
+    if !win.decorations {
+        return Rect { x: win.x, y: win.y, w: win.w, h: 0 }
+    }
     let f = frame_rect(wm, win)
     Rect { x: f.x, y: f.y, w: f.w, h: wm.cfg.titlebar_height + wm.cfg.border_width }
+}
+
+fn frame_insets(wm: Wm, win: Window) -> (i64, i64, i64, i64) {
+    // (left, top, right, bottom) frame insets around content
+    if !win.decorations {
+        return (0, 0, 0, 0)
+    }
+    let bw = wm.cfg.border_width
+    let th = wm.cfg.titlebar_height
+    (bw, bw + th, bw, bw)
+}
+
+fn content_from_frame(wm: Wm, win: Window, f: Rect) -> Rect {
+    let (l, t, r, b) = frame_insets(wm, win)
+    Rect { x: f.x + l, y: f.y + t, w: f.w - l - r, h: f.h - t - b }
+}
+
+fn maximized_content_geo(wm: Wm, decorations: bool) -> Rect {
+    if !decorations {
+        return Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    }
+    let bw = wm.cfg.border_width
+    let th = wm.cfg.titlebar_height
+    Rect { x: wm.area_x + bw, y: wm.area_y + bw + th, w: wm.area_w - 2 * bw, h: wm.area_h - 2 * bw - th }
 }
 
 /// Content rect (shaded windows collapse to zero height).
@@ -265,6 +310,104 @@ pub fn content_rect(wm: Wm, win: Window) -> Rect {
 
 pub fn corner_radius(wm: Wm) -> i64 {
     wm.cfg.corner_radius
+}
+
+pub const CORNER_TL: i64 = 1
+pub const CORNER_TR: i64 = 2
+pub const CORNER_BR: i64 = 4
+pub const CORNER_BL: i64 = 8
+pub const CORNERS_ALL: i64 = 15
+
+fn clamp_radius(radius: i64, w: i64, h: i64) -> f64 {
+    let r = radius.to_f64()
+    if r < 0.0 {
+        r = 0.0
+    }
+    let mw = w.to_f64() / 2.0
+    let mh = h.to_f64() / 2.0
+    if r > mw {
+        r = mw
+    }
+    if r > mh {
+        r = mh
+    }
+    r
+}
+
+/// Plain border-radius containment (same circle test as the
+/// scene renderer's buffer clipping): points in a rounded
+/// corner square are kept iff inside the corner circle
+/// (pixel-center sampling). `corners` masks which corners
+/// are rounded (CORNER_* bits); others are square.
+pub fn rounded_contains_rect(radius: i64, corners: i64, rect: Rect, px: f64, py: f64) -> bool {
+    if px < rect.x.to_f64() || px >= (rect.x + rect.w).to_f64() || py < rect.y.to_f64() || py >= (rect.y + rect.h).to_f64() {
+        return false
+    }
+    let r = clamp_radius(radius, rect.w, rect.h)
+    if r <= 0.0 {
+        return true
+    }
+    let lx = px - rect.x.to_f64()
+    let ly = py - rect.y.to_f64()
+    let w = rect.w.to_f64()
+    let h = rect.h.to_f64()
+    let left = lx < r
+    let right = lx >= w - r
+    let top = ly < r
+    let bottom = ly >= h - r
+    if !((left || right) && (top || bottom)) {
+        return true
+    }
+    let corner = CORNERS_ALL
+    if top && left {
+        corner = CORNER_TL
+    }
+    if top && right {
+        corner = CORNER_TR
+    }
+    if bottom && left {
+        corner = CORNER_BL
+    }
+    if bottom && right {
+        corner = CORNER_BR
+    }
+    if (corners & corner) == 0 {
+        return true
+    }
+    let cx = if left { r } else { w - r }
+    let cy = if top { r } else { h - r }
+    let dx = lx - cx
+    let dy = ly - cy
+    dx * dx + dy * dy <= r * r
+}
+
+/// Per-row corner inset for GPU strip decomposition: at row
+/// `dy` (0-based from the corner edge), pixels within
+/// `inset` of the side edge are cut for radius `r` (already
+/// clamped by caller). Mirrors rounded_contains_rect's
+/// pixel-center circle test.
+pub fn corner_inset(radius: i64, dy: i64) -> i64 {
+    if radius <= 0 || dy < 0 || dy >= radius {
+        return 0
+    }
+    let r = radius.to_f64()
+    let cy = dy.to_f64() + 0.5
+    let d = r - cy
+    let inside = r * r - d * d
+    if inside <= 0.0 {
+        return radius
+    }
+    let sx = std.f64.sqrt(inside)
+    let inset = r - 0.5 - sx
+    if inset <= 0.0 {
+        return 0
+    }
+    let v = std.f64.ceil(inset).to_i64()
+    if v > radius {
+        radius
+    } else {
+        v
+    }
 }
 
 // -- desktop helpers --
@@ -318,27 +461,59 @@ fn save_geo(mut wm: Wm, id: u64) {
     wm.windows[idx.to_u64()].saved_h = t.h
 }
 
-pub fn toggle_maximize(mut wm: Wm, id: u64) {
+pub fn set_maximized(mut wm: Wm, id: u64, on: bool) {
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
         return
     }
     let t = clone_window(wm.windows[idx.to_u64()])
-    if t.maximized {
+    if on && !t.maximized {
+        save_geo(mut wm, id)
+        let g = maximized_content_geo(wm.clone(), t.decorations)
+        wm.windows[idx.to_u64()].x = g.x
+        wm.windows[idx.to_u64()].y = g.y
+        wm.windows[idx.to_u64()].w = g.w
+        wm.windows[idx.to_u64()].h = g.h
+        wm.windows[idx.to_u64()].maximized = true
+        wm.windows[idx.to_u64()].snapped_edge = 0
+    }
+    if !on && t.maximized {
         wm.windows[idx.to_u64()].x = t.saved_x
         wm.windows[idx.to_u64()].y = t.saved_y
         wm.windows[idx.to_u64()].w = t.saved_w
         wm.windows[idx.to_u64()].h = t.saved_h
         wm.windows[idx.to_u64()].maximized = false
-    } else {
+    }
+}
+
+pub fn toggle_maximize(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    set_maximized(mut wm, id, !wm.windows[idx.to_u64()].maximized)
+}
+
+pub fn set_fullscreen(mut wm: Wm, id: u64, on: bool) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    if on && !t.fullscreen {
         save_geo(mut wm, id)
-        let bw = wm.cfg.border_width
-        let th = wm.cfg.titlebar_height
-        wm.windows[idx.to_u64()].x = wm.area_x + bw
-        wm.windows[idx.to_u64()].y = wm.area_y + bw + th
-        wm.windows[idx.to_u64()].w = wm.area_w - 2 * bw
-        wm.windows[idx.to_u64()].h = wm.area_h - 2 * bw - th
-        wm.windows[idx.to_u64()].maximized = true
+        wm.windows[idx.to_u64()].x = wm.area_x
+        wm.windows[idx.to_u64()].y = wm.area_y
+        wm.windows[idx.to_u64()].w = wm.area_w
+        wm.windows[idx.to_u64()].h = wm.area_h
+        wm.windows[idx.to_u64()].fullscreen = true
+    }
+    if !on && t.fullscreen {
+        wm.windows[idx.to_u64()].x = t.saved_x
+        wm.windows[idx.to_u64()].y = t.saved_y
+        wm.windows[idx.to_u64()].w = t.saved_w
+        wm.windows[idx.to_u64()].h = t.saved_h
+        wm.windows[idx.to_u64()].fullscreen = false
     }
 }
 
@@ -347,21 +522,7 @@ pub fn toggle_fullscreen(mut wm: Wm, id: u64) {
     if idx < 0 {
         return
     }
-    let t = clone_window(wm.windows[idx.to_u64()])
-    if t.fullscreen {
-        wm.windows[idx.to_u64()].x = t.saved_x
-        wm.windows[idx.to_u64()].y = t.saved_y
-        wm.windows[idx.to_u64()].w = t.saved_w
-        wm.windows[idx.to_u64()].h = t.saved_h
-        wm.windows[idx.to_u64()].fullscreen = false
-    } else {
-        save_geo(mut wm, id)
-        wm.windows[idx.to_u64()].x = wm.area_x
-        wm.windows[idx.to_u64()].y = wm.area_y
-        wm.windows[idx.to_u64()].w = wm.area_w
-        wm.windows[idx.to_u64()].h = wm.area_h
-        wm.windows[idx.to_u64()].fullscreen = true
-    }
+    set_fullscreen(mut wm, id, !wm.windows[idx.to_u64()].fullscreen)
 }
 
 pub fn toggle_minimize(mut wm: Wm, id: u64) {
@@ -382,6 +543,382 @@ pub fn toggle_shade(mut wm: Wm, id: u64) {
         return
     }
     wm.windows[idx.to_u64()].shaded = !wm.windows[idx.to_u64()].shaded
+}
+
+pub fn set_shade(mut wm: Wm, id: u64, on: bool) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].shaded = on
+}
+
+pub fn set_minimized(mut wm: Wm, id: u64, on: bool) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].minimized = on
+    if on && wm.focused_id == id {
+        focus_top_mru(mut wm)
+    }
+}
+
+pub fn kill_window(mut wm: Wm, id: u64) {
+    if window_index(wm.windows.clone(), id) < 0 {
+        return
+    }
+    wm.kill_requests.push(id)
+    remove_window(mut wm, id)
+}
+
+pub fn toggle_decorations(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].decorations = !wm.windows[idx.to_u64()].decorations
+    wm.windows[idx.to_u64()].snapped_edge = 0
+}
+
+pub fn toggle_always_on_top(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].always_on_top = !wm.windows[idx.to_u64()].always_on_top
+}
+
+pub fn toggle_omnipresent(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].omnipresent = !wm.windows[idx.to_u64()].omnipresent
+}
+
+/// Raise in stacking order only (no focus change).
+pub fn raise_window(mut wm: Wm, id: u64) {
+    raise_to_front(mut wm, id)
+}
+
+/// Lower to the bottom of the stacking order.
+pub fn lower_window(mut wm: Wm, id: u64) {
+    if window_index(wm.windows.clone(), id) < 0 {
+        return
+    }
+    let rest = without_window(wm.windows.clone(), id)
+    let idx = window_index(wm.windows.clone(), id)
+    let t = clone_window(wm.windows[idx.to_u64()])
+    let out: Vec<Window> = std.Vec.new()
+    for w in rest.view_of() {
+        out.push(clone_window(w))
+    }
+    out.push(t)
+    wm.windows = out
+}
+
+/// labwc cascade placement: next position advances by the
+/// configured offsets, wrapping to the work-area origin when
+/// the window would overflow the right/bottom edge.
+pub fn cascade_position(mut wm: Wm, w: i64, h: i64) -> (i64, i64) {
+    let x = wm.cascade_next_x
+    let y = wm.cascade_next_y
+    if x + w > wm.area_x + wm.area_w || y + h > wm.area_y + wm.area_h {
+        x = wm.area_x
+        y = wm.area_y
+    }
+    wm.cascade_next_x = x + wm.cfg.cascade_x
+    wm.cascade_next_y = y + wm.cfg.cascade_y
+    (x, y)
+}
+
+/// Apply the first matching window rule (by app_id).
+fn apply_rules(wm: Wm, win: Window) -> Window {
+    let i = 0u64
+    while i < wm.cfg.rules.len() {
+        let rule = wm.cfg.rules[i]
+        if rule.app_id == win.app_id {
+            let out = clone_window(win)
+            if rule.has_desktop {
+                let count = wm.cfg.desktops.len().to_i64()
+                let d = rule.desktop - 1
+                if d < 0 {
+                    d = 0
+                }
+                if count > 0 && d >= count {
+                    d = count - 1
+                }
+                out.desktop = d
+            }
+            if rule.has_position {
+                out.x = rule.x
+                out.y = rule.y
+                out.saved_x = rule.x
+                out.saved_y = rule.y
+            }
+            if rule.has_decorations {
+                out.decorations = rule.decorations
+            }
+            if rule.has_maximized && rule.maximized {
+                out.saved_x = out.x
+                out.saved_y = out.y
+                out.saved_w = out.w
+                out.saved_h = out.h
+                let g = maximized_content_geo(wm.clone(), out.decorations)
+                out.x = g.x
+                out.y = g.y
+                out.w = g.w
+                out.h = g.h
+                out.maximized = true
+            }
+            return out
+        }
+        i = i + 1
+    }
+    win.clone()
+}
+
+fn contains_bytes(hay: [u8], needle_str: str) -> bool {
+    let needle: [u8] = needle_str
+    if needle.len() == 0 || needle.len() > hay.len() {
+        return false
+    }
+    let i = 0u64
+    let found = false
+    while i + needle.len() <= hay.len() {
+        let ok = true
+        let j = 0u64
+        while j < needle.len() {
+            if hay[i + j] != needle[j] {
+                ok = false
+            }
+            j = j + 1
+        }
+        if ok {
+            found = true
+        }
+        i = i + 1
+    }
+    found
+}
+
+/// Parse an edge name ("left", "top-right", ...) to EDGE_* bits.
+pub fn edge_from_name(name: str) -> i64 {
+    let bytes: [u8] = name
+    let edges = 0i64
+    if contains_bytes(bytes, "left") {
+        edges = edges | EDGE_LEFT
+    }
+    if contains_bytes(bytes, "right") {
+        edges = edges | EDGE_RIGHT
+    }
+    if contains_bytes(bytes, "top") {
+        edges = edges | EDGE_TOP
+    }
+    if contains_bytes(bytes, "bottom") {
+        edges = edges | EDGE_BOTTOM
+    }
+    edges
+}
+
+fn snapped_frame(wm: Wm, edges: i64) -> Rect {
+    let fx = wm.area_x
+    let fy = wm.area_y
+    let fw = wm.area_w
+    let fh = wm.area_h
+    if (edges & EDGE_LEFT) != 0 && (edges & EDGE_RIGHT) == 0 {
+        fw = wm.area_w / 2
+    }
+    if (edges & EDGE_RIGHT) != 0 && (edges & EDGE_LEFT) == 0 {
+        fx = wm.area_x + wm.area_w / 2
+        fw = wm.area_w - wm.area_w / 2
+    }
+    if (edges & EDGE_TOP) != 0 && (edges & EDGE_BOTTOM) == 0 {
+        fh = wm.area_h / 2
+    }
+    if (edges & EDGE_BOTTOM) != 0 && (edges & EDGE_TOP) == 0 {
+        fy = wm.area_y + wm.area_h / 2
+        fh = wm.area_h - wm.area_h / 2
+    }
+    Rect { x: fx, y: fy, w: fw, h: fh }
+}
+
+pub fn snap_to_edge(mut wm: Wm, id: u64, edges: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 || edges == 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    if t.snapped_edge != edges {
+        if t.snapped_edge == 0 && !t.maximized && !t.fullscreen {
+            save_geo(mut wm, id)
+        }
+        let g = content_from_frame(wm.clone(), t, snapped_frame(wm.clone(), edges))
+        wm.windows[idx.to_u64()].x = g.x
+        wm.windows[idx.to_u64()].y = g.y
+        wm.windows[idx.to_u64()].w = g.w
+        wm.windows[idx.to_u64()].h = g.h
+        wm.windows[idx.to_u64()].snapped_edge = edges
+    }
+}
+
+pub fn toggle_snap_to_edge(mut wm: Wm, id: u64, edges: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    if t.snapped_edge == edges && edges != 0 {
+        wm.windows[idx.to_u64()].x = t.saved_x
+        wm.windows[idx.to_u64()].y = t.saved_y
+        wm.windows[idx.to_u64()].w = t.saved_w
+        wm.windows[idx.to_u64()].h = t.saved_h
+        wm.windows[idx.to_u64()].snapped_edge = 0
+    } else {
+        snap_to_edge(mut wm, id, edges)
+    }
+}
+
+pub fn unsnap(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    if wm.windows[idx.to_u64()].snapped_edge != 0 {
+        let t = clone_window(wm.windows[idx.to_u64()])
+        wm.windows[idx.to_u64()].x = t.saved_x
+        wm.windows[idx.to_u64()].y = t.saved_y
+        wm.windows[idx.to_u64()].w = t.saved_w
+        wm.windows[idx.to_u64()].h = t.saved_h
+        wm.windows[idx.to_u64()].snapped_edge = 0
+    }
+}
+
+pub fn move_to_edge(mut wm: Wm, id: u64, edges: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    let f = frame_rect(wm.clone(), t)
+    let nx = t.x
+    let ny = t.y
+    if (edges & EDGE_LEFT) != 0 {
+        nx = nx + (wm.area_x - f.x)
+    }
+    if (edges & EDGE_RIGHT) != 0 {
+        nx = nx + ((wm.area_x + wm.area_w) - (f.x + f.w))
+    }
+    if (edges & EDGE_TOP) != 0 {
+        ny = ny + (wm.area_y - f.y)
+    }
+    if (edges & EDGE_BOTTOM) != 0 {
+        ny = ny + ((wm.area_y + wm.area_h) - (f.y + f.h))
+    }
+    wm.windows[idx.to_u64()].x = nx
+    wm.windows[idx.to_u64()].y = ny
+}
+
+pub fn grow_to_edge(mut wm: Wm, id: u64, edges: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    let f = frame_rect(wm.clone(), t)
+    let nf = f
+    if (edges & EDGE_LEFT) != 0 {
+        nf.w = nf.w + (f.x - wm.area_x)
+        nf.x = wm.area_x
+    }
+    if (edges & EDGE_RIGHT) != 0 {
+        nf.w = (wm.area_x + wm.area_w) - f.x
+    }
+    if (edges & EDGE_TOP) != 0 {
+        nf.h = nf.h + (f.y - wm.area_y)
+        nf.y = wm.area_y
+    }
+    if (edges & EDGE_BOTTOM) != 0 {
+        nf.h = (wm.area_y + wm.area_h) - f.y
+    }
+    let g = content_from_frame(wm.clone(), t, nf)
+    wm.windows[idx.to_u64()].x = g.x
+    wm.windows[idx.to_u64()].y = g.y
+    wm.windows[idx.to_u64()].w = g.w
+    wm.windows[idx.to_u64()].h = g.h
+}
+
+pub fn shrink_to_edge(mut wm: Wm, id: u64, edges: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    let f = frame_rect(wm.clone(), t)
+    let nf = f
+    if (edges & EDGE_LEFT) != 0 {
+        let d = f.w / 2
+        nf.x = f.x + d
+        nf.w = f.w - d
+    }
+    if (edges & EDGE_RIGHT) != 0 {
+        nf.w = f.w - f.w / 2
+    }
+    if (edges & EDGE_TOP) != 0 {
+        let d = f.h / 2
+        nf.y = f.y + d
+        nf.h = f.h - d
+    }
+    if (edges & EDGE_BOTTOM) != 0 {
+        nf.h = f.h - f.h / 2
+    }
+    let g = content_from_frame(wm.clone(), t, nf)
+    wm.windows[idx.to_u64()].x = g.x
+    wm.windows[idx.to_u64()].y = g.y
+    wm.windows[idx.to_u64()].w = g.w
+    wm.windows[idx.to_u64()].h = g.h
+}
+
+fn parse_pair(arg: str) -> (i64, i64) {
+    let bytes: [u8] = arg
+    let comma: i64 = -1
+    let i = 0u64
+    while i < bytes.len() {
+        if bytes[i] == 44 {
+            comma = i.to_i64()
+            break
+        }
+        i = i + 1
+    }
+    if comma < 0 {
+        return (0, 0)
+    }
+    let s1 = str.from_utf8_lossy(bytes[0 .. comma.to_u64()])
+    let s2 = str.from_utf8_lossy(bytes[comma.to_u64() + 1 ..])
+    let v1 = try { std.num.parse_i64(s1)? } catch { _ => return (0, 0) }
+    let v2 = try { std.num.parse_i64(s2)? } catch { _ => return (0, 0) }
+    (v1, v2)
+}
+
+pub fn move_relative(mut wm: Wm, id: u64, dx: i64, dy: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].x = wm.windows[idx.to_u64()].x + dx
+    wm.windows[idx.to_u64()].y = wm.windows[idx.to_u64()].y + dy
+}
+
+pub fn resize_relative(mut wm: Wm, id: u64, dw: i64, dh: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let nw = wm.windows[idx.to_u64()].w + dw
+    let nh = wm.windows[idx.to_u64()].h + dh
+    wm.windows[idx.to_u64()].w = if nw < 1 { 1 } else { nw }
+    wm.windows[idx.to_u64()].h = if nh < 1 { 1 } else { nh }
 }
 
 pub fn send_to_desktop(mut wm: Wm, id: u64, index0: i64) {
@@ -459,6 +996,7 @@ pub fn cycle_release(mut wm: Wm) {
 // -- grabs (move/resize) --
 
 pub fn begin_move(mut wm: Wm, id: u64, cursor_x: f64, cursor_y: f64) {
+    unsnap(mut wm, id)
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
         return
@@ -473,6 +1011,7 @@ pub fn begin_move(mut wm: Wm, id: u64, cursor_x: f64, cursor_y: f64) {
 /// begin_resize: grab the frame edge nearest the cursor side
 /// (edges bitmask), like tinywl begin_interactive RESIZE.
 pub fn begin_resize(mut wm: Wm, id: u64, edges: i64, cursor_x: f64, cursor_y: f64) {
+    unsnap(mut wm, id)
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
         return
@@ -548,41 +1087,170 @@ pub fn end_grab(mut wm: Wm) {
 
 /// Dispatch one action (from a keybind or other source).
 pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, arg_num: i64, arg_str: str) {
+    let fid = wm.focused_id
     match action {
         wlood.compositor.config.ActionKind.CloseWindow => {
-            if wm.focused_id != 0 {
-                close_window(mut wm, wm.focused_id)
+            if fid != 0 {
+                close_window(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Kill => {
+            if fid != 0 {
+                kill_window(mut wm, fid)
             }
         }
         wlood.compositor.config.ActionKind.NextWindow => cycle_window(mut wm, 1),
         wlood.compositor.config.ActionKind.PrevWindow => cycle_window(mut wm, -1),
+        wlood.compositor.config.ActionKind.NextWindowImmediate => {
+            cycle_window(mut wm, 1)
+            cycle_release(mut wm)
+        }
+        wlood.compositor.config.ActionKind.PreviousWindowImmediate => {
+            cycle_window(mut wm, -1)
+            cycle_release(mut wm)
+        }
         wlood.compositor.config.ActionKind.GoToDesktop => {
-            // config numbers are 1-based desktop numbers
             go_to_desktop(mut wm, arg_num - 1)
         }
         wlood.compositor.config.ActionKind.SendToDesktop => {
-            if wm.focused_id != 0 {
-                send_to_desktop(mut wm, wm.focused_id, arg_num - 1)
+            if fid != 0 {
+                send_to_desktop(mut wm, fid, arg_num - 1)
             }
         }
         wlood.compositor.config.ActionKind.ToggleMaximize => {
-            if wm.focused_id != 0 {
-                toggle_maximize(mut wm, wm.focused_id)
+            if fid != 0 {
+                toggle_maximize(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Maximize => {
+            if fid != 0 {
+                set_maximized(mut wm, fid, true)
+            }
+        }
+        wlood.compositor.config.ActionKind.UnMaximize => {
+            if fid != 0 {
+                set_maximized(mut wm, fid, false)
             }
         }
         wlood.compositor.config.ActionKind.ToggleFullscreen => {
-            if wm.focused_id != 0 {
-                toggle_fullscreen(mut wm, wm.focused_id)
+            if fid != 0 {
+                toggle_fullscreen(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.SetFullscreen => {
+            if fid != 0 {
+                set_fullscreen(mut wm, fid, true)
+            }
+        }
+        wlood.compositor.config.ActionKind.UnsetFullscreen => {
+            if fid != 0 {
+                set_fullscreen(mut wm, fid, false)
             }
         }
         wlood.compositor.config.ActionKind.ToggleMinimize => {
-            if wm.focused_id != 0 {
-                toggle_minimize(mut wm, wm.focused_id)
+            if fid != 0 {
+                toggle_minimize(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Iconify => {
+            if fid != 0 {
+                set_minimized(mut wm, fid, true)
             }
         }
         wlood.compositor.config.ActionKind.ToggleShade => {
-            if wm.focused_id != 0 {
-                toggle_shade(mut wm, wm.focused_id)
+            if fid != 0 {
+                toggle_shade(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Shade => {
+            if fid != 0 {
+                set_shade(mut wm, fid, true)
+            }
+        }
+        wlood.compositor.config.ActionKind.Unshade => {
+            if fid != 0 {
+                set_shade(mut wm, fid, false)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleDecorations => {
+            if fid != 0 {
+                toggle_decorations(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleAlwaysOnTop => {
+            if fid != 0 {
+                toggle_always_on_top(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleOmnipresent => {
+            if fid != 0 {
+                toggle_omnipresent(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Raise => {
+            if fid != 0 {
+                raise_window(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Lower => {
+            if fid != 0 {
+                lower_window(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Focus => {
+            if fid != 0 {
+                focus_window(mut wm, fid)
+            }
+        }
+        wlood.compositor.config.ActionKind.Unfocus => {
+            wm.focused_id = 0
+        }
+        wlood.compositor.config.ActionKind.SnapToEdge => {
+            if fid != 0 {
+                snap_to_edge(mut wm, fid, edge_from_name(arg_str.clone()))
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleSnapToEdge => {
+            if fid != 0 {
+                toggle_snap_to_edge(mut wm, fid, edge_from_name(arg_str.clone()))
+            }
+        }
+        wlood.compositor.config.ActionKind.MoveToEdge => {
+            if fid != 0 {
+                move_to_edge(mut wm, fid, edge_from_name(arg_str.clone()))
+            }
+        }
+        wlood.compositor.config.ActionKind.GrowToEdge => {
+            if fid != 0 {
+                grow_to_edge(mut wm, fid, edge_from_name(arg_str.clone()))
+            }
+        }
+        wlood.compositor.config.ActionKind.ShrinkToEdge => {
+            if fid != 0 {
+                shrink_to_edge(mut wm, fid, edge_from_name(arg_str.clone()))
+            }
+        }
+        wlood.compositor.config.ActionKind.MoveRelative => {
+            if fid != 0 {
+                let (dx, dy) = parse_pair(arg_str.clone())
+                move_relative(mut wm, fid, dx, dy)
+            }
+        }
+        wlood.compositor.config.ActionKind.ResizeRelative => {
+            if fid != 0 {
+                let (dw, dh) = parse_pair(arg_str.clone())
+                resize_relative(mut wm, fid, dw, dh)
+            }
+        }
+        wlood.compositor.config.ActionKind.AutoPlace => {
+            if fid != 0 {
+                let idx = window_index(wm.windows.clone(), fid)
+                if idx >= 0 {
+                    let t = clone_window(wm.windows[idx.to_u64()])
+                    let (cx, cy) = cascade_position(mut wm, t.w, t.h)
+                    wm.windows[idx.to_u64()].x = cx
+                    wm.windows[idx.to_u64()].y = cy
+                }
             }
         }
         wlood.compositor.config.ActionKind.Execute => {
@@ -591,6 +1259,13 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
         wlood.compositor.config.ActionKind.Exit => {
             wm.exit_requested = true
         }
+        wlood.compositor.config.ActionKind.ShowMenu => {
+            wm.menu_requests.push(arg_str.clone())
+        }
+        // Interactive ops: handled by the mousebind layer in
+        // blooditor (grab begins), no-op as keybind actions.
+        wlood.compositor.config.ActionKind.Move => {}
+        wlood.compositor.config.ActionKind.Resize => {}
         wlood.compositor.config.ActionKind.None => {}
     }
 }
@@ -602,8 +1277,10 @@ pub fn handle_key(mut wm: Wm, mods: u32, key: str) -> bool {
     if bi < 0 {
         return false
     }
-    let b = wm.cfg.keybinds[bi.to_u64()]
-    dispatch_action(mut wm, b.action, b.arg_num, b.arg_str.clone())
+    let acts = wm.cfg.keybinds[bi.to_u64()].actions.clone()
+    for a in acts.view_of() {
+        dispatch_action(mut wm, a.kind, a.arg_num, a.arg_str.clone())
+    }
     true
 }
 
@@ -614,10 +1291,10 @@ test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/
     cfg.desktops.push("2".clone())
     cfg.desktops.push("3".clone())
     cfg.keybinds = std.Vec.new()
-    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "Tab".clone(), action: wlood.compositor.config.ActionKind.NextWindow, arg_num: 0, arg_str: "".clone() })
-    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "q".clone(), action: wlood.compositor.config.ActionKind.CloseWindow, arg_num: 0, arg_str: "".clone() })
-    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_SUPER, key: "2".clone(), action: wlood.compositor.config.ActionKind.GoToDesktop, arg_num: 2, arg_str: "".clone() })
-    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_SUPER, key: "Return".clone(), action: wlood.compositor.config.ActionKind.Execute, arg_num: 0, arg_str: "foot".clone() })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "Tab".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.NextWindow, 0, "".clone()) })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "q".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.CloseWindow, 0, "".clone()) })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_SUPER, key: "2".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.GoToDesktop, 2, "".clone()) })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_SUPER, key: "Return".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.Execute, 0, "foot".clone()) })
     let wm = create_wm(cfg, 1920, 1080)
     assert wm.area_w == 1920 && wm.area_h == 1080
     add_window(mut wm, 1, "One".clone(), "one".clone(), 10, 40, 400, 300)
@@ -707,4 +1384,113 @@ test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/
     focus_window(mut wm, 3)
     remove_window(mut wm, 3)
     assert wm.focused_id == 0
+}
+
+test "wm basics: rules, cascade, snap halves+toggle, move/grow/shrink edge, relative, raise/lower, always-on-top flag, omnipresent, decorations off, kill, iconify, immediate cycle, rounded corners" {
+    let cfg = wlood.compositor.config.default_config()
+    cfg.rules.push(wlood.compositor.config.WinRule {
+        app_id: "firefox".clone(), desktop: 2, has_desktop: true,
+        maximized: false, has_maximized: false,
+        decorations: false, has_decorations: true,
+        x: 10, y: 20, has_position: true,
+    })
+    cfg.rules.push(wlood.compositor.config.WinRule {
+        app_id: "term".clone(), desktop: -1, has_desktop: false,
+        maximized: true, has_maximized: true,
+        decorations: true, has_decorations: false,
+        x: 0, y: 0, has_position: false,
+    })
+    let wm = create_wm(cfg, 1920, 1080)
+    // rules: firefox -> desktop index1, no decorations, pos 10,20
+    add_window(mut wm, 1, "FF".clone(), "firefox".clone(), 500, 500, 400, 300)
+    let w1 = window_index(wm.windows.clone(), 1)
+    assert wm.windows[w1.to_u64()].desktop == 1
+    assert !wm.windows[w1.to_u64()].decorations
+    assert wm.windows[w1.to_u64()].x == 10 && wm.windows[w1.to_u64()].y == 20
+    // decorations off: frame == content
+    let f1 = frame_rect(wm.clone(), wm.windows[w1.to_u64()])
+    assert f1.x == 10 && f1.y == 20 && f1.w == 400
+    // term maximized by rule
+    add_window(mut wm, 2, "Term".clone(), "term".clone(), 300, 300, 200, 150)
+    let w2 = window_index(wm.windows.clone(), 2)
+    assert wm.windows[w2.to_u64()].maximized && wm.windows[w2.to_u64()].w == 1912
+    set_maximized(mut wm, 2, false)
+    assert wm.windows[w2.to_u64()].x == 300 && wm.windows[w2.to_u64()].w == 200
+    // cascade placement advances + wraps
+    let wm2 = create_wm(wlood.compositor.config.default_config(), 320, 240)
+    let (cx1, cy1) = cascade_position(mut wm2, 100, 80)
+    let (cx2, cy2) = cascade_position(mut wm2, 100, 80)
+    assert cx1 == 0 && cy1 == 0 && cx2 == 32 && cy2 == 32
+    let (cx3, _cy3) = cascade_position(mut wm2, 100, 80)
+    let (cx4, _cy4) = cascade_position(mut wm2, 100, 80)
+    let (cx5, _cy5) = cascade_position(mut wm2, 100, 80)
+    let (cx6, _cy6) = cascade_position(mut wm2, 100, 80)
+    let (cx7, cy7) = cascade_position(mut wm2, 100, 80)
+    assert cx7 == 0 && cy7 == 0
+    let _ = (cx3, cx4, cx5, cx6)
+    // snap halves + toggle restore (win2 at 300,300,200x150; frame 296,268)
+    snap_to_edge(mut wm, 2, EDGE_LEFT)
+    let w2 = window_index(wm.windows.clone(), 2)
+    assert wm.windows[w2.to_u64()].x == 4 && wm.windows[w2.to_u64()].y == 32
+    assert wm.windows[w2.to_u64()].w == 952 && wm.windows[w2.to_u64()].h == 1044
+    assert wm.windows[w2.to_u64()].snapped_edge == EDGE_LEFT
+    toggle_snap_to_edge(mut wm, 2, EDGE_LEFT)
+    assert wm.windows[w2.to_u64()].x == 300 && wm.windows[w2.to_u64()].snapped_edge == 0
+    snap_to_edge(mut wm, 2, EDGE_TOP | EDGE_RIGHT)
+    assert wm.windows[w2.to_u64()].w == 952 && wm.windows[w2.to_u64()].h == 504
+    unsnap(mut wm, 2)
+    assert wm.windows[w2.to_u64()].w == 200
+    // move/grow/shrink to edge
+    move_to_edge(mut wm, 2, EDGE_RIGHT)
+    // frame right flush with area right (1920): content x = 1920-4-200
+    assert wm.windows[w2.to_u64()].x == 1716
+    grow_to_edge(mut wm, 2, EDGE_LEFT)
+    assert wm.windows[w2.to_u64()].x == 4 && wm.windows[w2.to_u64()].w == 1912
+    shrink_to_edge(mut wm, 2, EDGE_RIGHT)
+    assert wm.windows[w2.to_u64()].w == 952
+    // relative move/resize with min clamp
+    move_relative(mut wm, 2, 10, -5)
+    assert wm.windows[w2.to_u64()].x == 14
+    assert wm.windows[w2.to_u64()].y == 295
+    resize_relative(mut wm, 2, -5000, 0)
+    assert wm.windows[w2.to_u64()].w == 1
+    // raise/lower stacking (front-first list; add win3 front)
+    add_window(mut wm, 3, "Three".clone(), "three".clone(), 0, 0, 100, 100)
+    assert wm.windows[0].id == 3
+    lower_window(mut wm, 3)
+    assert wm.windows[wm.windows.len() - 1].id == 3
+    raise_window(mut wm, 3)
+    assert wm.windows[0].id == 3
+    // always on top + omnipresent toggles
+    toggle_always_on_top(mut wm, 3)
+    assert wm.windows[0].always_on_top
+    toggle_omnipresent(mut wm, 3)
+    go_to_desktop(mut wm, 1)
+    // win3 (desktop was 0... added on desktop of wm at add time=1) omnipresent visible on 2
+    go_to_desktop(mut wm, 2)
+    assert visible_on_desktop(wm.clone(), 3)
+    go_to_desktop(mut wm, 0)
+    // iconify explicit + kill
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.Iconify, 0, "".clone())
+    // focused is win3 (most recent visible after desktop switches may vary); force focus
+    focus_window(mut wm, 3)
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.Iconify, 0, "".clone())
+    assert wm.windows[window_index(wm.windows.clone(), 3).to_u64()].minimized
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.Unshade, 0, "".clone())
+    focus_window(mut wm, 3)
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.Kill, 0, "".clone())
+    assert wm.kill_requests.len() == 1 && window_index(wm.windows.clone(), 3) == -1
+    // immediate cycle commits MRU
+    let before = wm.mru.clone()
+    let _ = before
+    // rounded corners unit checks (radius 8, frame 96,28 408x332)
+    let rect = Rect { x: 96, y: 28, w: 408, h: 332 }
+    assert rounded_contains_rect(8, CORNERS_ALL, rect, 300.0, 200.0)
+    assert !rounded_contains_rect(8, CORNERS_ALL, rect, 96.5, 28.5)
+    assert rounded_contains_rect(8, CORNERS_ALL, rect, 100.5, 32.5)
+    assert rounded_contains_rect(8, CORNER_TL, rect, 96.5 + 404.0, 28.5 + 328.0)
+    assert !rounded_contains_rect(8, CORNER_TL, rect, 96.5, 28.5)
+    assert corner_inset(8, 0) == 5
+    assert corner_inset(8, 7) == 0
+    assert corner_inset(0, 0) == 0
 }

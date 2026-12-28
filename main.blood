@@ -32,8 +32,31 @@ fn needs_runtime_fallback() -> bool needs { std.sys.Host, std.sys.Env } {
     }
 }
 
-fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim } {
+fn config_path() -> str needs { std.sys.Host, std.sys.Env } {
+    let xdg = std.sys.Env.var("XDG_CONFIG_HOME")
+    let base = match xdg {
+        .Some(d) => d.clone(),
+        .None => {
+            let home = std.sys.Env.var("HOME")
+            match home {
+                .Some(h) => "${h}/.config".clone(),
+                .None => "/tmp".clone(),
+            }
+        }
+    }
+    "${base}/blooditor/config.json"
+}
+
+fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
     let cfg = wlood.compositor.config.default_config()
+    let cpath = config_path()
+    let cdata = try { std.sys.Fs.read(cpath.clone())? } catch { _ => std.Vec.new() }
+    if cdata.len() > 0 {
+        let (parsed, _errs, ok) = wlood.compositor.config.parse_config_json(cdata.view_of())
+        if ok {
+            cfg = parsed
+        }
+    }
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
     let dir = runtime_dir()
@@ -62,6 +85,7 @@ fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdp
     // GPU first: open the render node and init the GLES2 path;
     // falls back to pixman CPU rendering when unavailable.
     let drm_fd = try { std.os.Libc.open("/dev/dri/renderD128", 2, 0u32)? } catch { _ => -1 }
+    let _ui_started = wlood.examples.blooditor.blooditor.init_ui(mut app)
     let gpu_started = wlood.examples.blooditor.blooditor.init_gpu(mut app, drm_fd)
     let renderer_name = if gpu_started { "gles2" } else { "pixman" }
     let _ready = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("Running Wayland compositor on WAYLAND_DISPLAY=${sock_name} (renderer: ${renderer_name})\n"))? } catch { _ => {} }
@@ -73,7 +97,7 @@ pub fn main() -> u8 needs { std.sys.Host, std.sys.Env, std.sys.Stdio } {
     let args = try { cli.parse<BlooditorArgs>(std.os.args())? } catch {
         u => return cli.report(u),
     }
-    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim } {
+    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost } {
         run_app(args.startup.clone())
     }
 }

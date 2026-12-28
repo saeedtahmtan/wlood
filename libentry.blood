@@ -28,6 +28,7 @@ pub fn wlood_wm_frame_x() -> i64 {
         x: 900, y: 40, w: 400, h: 300,
         saved_x: 900, saved_y: 40, saved_w: 400, saved_h: 300,
         maximized: false, fullscreen: false, minimized: false, shaded: false,
+        decorations: true, always_on_top: false, omnipresent: false, snapped_edge: 0,
     }
     wlood.compositor.wm.frame_rect(wm, win).x
 }

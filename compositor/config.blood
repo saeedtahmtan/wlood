@@ -18,25 +18,109 @@ pub const MOD_SUPER: u32 = 8
 @derive(Copy)
 pub enum ActionKind {
     CloseWindow,
+    Kill,
     NextWindow,
     PrevWindow,
+    NextWindowImmediate,
+    PreviousWindowImmediate,
     GoToDesktop,
     SendToDesktop,
     ToggleMaximize,
+    Maximize,
+    UnMaximize,
     ToggleFullscreen,
+    SetFullscreen,
+    UnsetFullscreen,
     ToggleMinimize,
+    Iconify,
     ToggleShade,
+    Shade,
+    Unshade,
+    ToggleDecorations,
+    ToggleAlwaysOnTop,
+    ToggleOmnipresent,
+    Raise,
+    Lower,
+    Focus,
+    Unfocus,
+    SnapToEdge,
+    ToggleSnapToEdge,
+    MoveToEdge,
+    GrowToEdge,
+    ShrinkToEdge,
+    MoveRelative,
+    ResizeRelative,
+    AutoPlace,
+    Move,
+    Resize,
+    ShowMenu,
     Execute,
     Exit,
     None,
 }
 
+/// One action invocation (labwc <action name="..." .../>).
+pub struct ActionCall {
+    pub kind: ActionKind,
+    pub arg_num: i64,
+    pub arg_str: str,
+}
+
 pub struct Keybind {
     pub mods: u32,
     pub key: str,
-    pub action: ActionKind,
-    pub arg_num: i64,
-    pub arg_str: str,
+    pub actions: Vec<ActionCall>,
+}
+
+/// labwc mousebind: context (TitleBar/Frame/Client/Root/...),
+/// button name, action kind (Press/Release/Drag/DoubleClick).
+pub struct Mousebind {
+    pub context: str,
+    pub button: str,
+    pub action: str,
+    pub actions: Vec<ActionCall>,
+}
+
+/// labwc <font place="...">: name/size/slant/weight exactly
+/// as labwc's rc.xml font elements.
+pub struct FontCfg {
+    pub place: str,
+    pub name: str,
+    pub size: f64,
+    pub slant: str,
+    pub weight: str,
+}
+
+fn font_default(place: str) -> FontCfg {
+    FontCfg { place: place.clone(), name: "sans".clone(), size: 10.0, slant: "normal".clone(), weight: "normal".clone() }
+}
+
+/// Font for a labwc place (ActiveWindow/InactiveWindow/
+/// MenuItem/OnScreenDisplay); falls back to defaults.
+pub fn font_for(cfg: Config, place: str) -> FontCfg {
+    let i = 0u64
+    while i < cfg.fonts.len() {
+        if cfg.fonts[i].place == place {
+            return cfg.fonts[i].clone()
+        }
+        i = i + 1
+    }
+    font_default(place.clone())
+}
+
+/// labwc window rule (simplified): match by app_id exactly,
+/// then apply the specified properties on window creation.
+pub struct WinRule {
+    pub app_id: str,
+    pub desktop: i64,
+    pub has_desktop: bool,
+    pub maximized: bool,
+    pub has_maximized: bool,
+    pub decorations: bool,
+    pub has_decorations: bool,
+    pub x: i64,
+    pub y: i64,
+    pub has_position: bool,
 }
 
 pub struct Config {
@@ -44,8 +128,42 @@ pub struct Config {
     pub titlebar_height: i64,
     pub corner_radius: i64,
     pub gap: i64,
+    /// Cascade placement offsets (labwc default policy).
+    pub cascade_x: i64,
+    pub cascade_y: i64,
     pub desktops: Vec<str>,
     pub keybinds: Vec<Keybind>,
+    pub rules: Vec<WinRule>,
+    pub mousebinds: Vec<Mousebind>,
+    pub fonts: Vec<FontCfg>,
+    /// labwc titlebar layout, e.g. "icon:iconify,max,close".
+    pub titlebar_layout: str,
+    /// Theme colors 0xRRGGBB (labwc themerc defaults).
+    pub titlebar_active_bg: u32,
+    pub titlebar_inactive_bg: u32,
+    pub titlebar_active_text: u32,
+    pub titlebar_inactive_text: u32,
+    pub border_color: u32,
+    pub border_color_inactive: u32,
+}
+
+pub fn single_action(kind: ActionKind, arg_num: i64, arg_str: str) -> Vec<ActionCall> {
+    let v: Vec<ActionCall> = std.Vec.new()
+    v.push(ActionCall { kind, arg_num, arg_str: arg_str.clone() })
+    v
+}
+
+fn default_mousebinds() -> Vec<Mousebind> {
+    let binds: Vec<Mousebind> = std.Vec.new()
+    binds.push(Mousebind { context: "TitleBar".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Move, 0, "".clone()) })
+    binds.push(Mousebind { context: "TitleBar".clone(), button: "Left".clone(), action: "DoubleClick".clone(), actions: single_action(ActionKind.ToggleMaximize, 0, "".clone()) })
+    binds.push(Mousebind { context: "TitleBar".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.ToggleShade, 0, "".clone()) })
+    binds.push(Mousebind { context: "TitleBar".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "window-menu".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Resize, 0, "".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Root".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "root-menu".clone()) })
+    binds.push(Mousebind { context: "Root".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "client-list-menu".clone()) })
+    binds
 }
 
 /// labwc-ish defaults (4 desktops, plain border radius 8).
@@ -56,14 +174,29 @@ pub fn default_config() -> Config {
     desktops.push("3".clone())
     desktops.push("4".clone())
     let binds: Vec<Keybind> = std.Vec.new()
-    binds.push(Keybind { mods: MOD_ALT, key: "Tab".clone(), action: ActionKind.NextWindow, arg_num: 0, arg_str: "".clone() })
-    binds.push(Keybind { mods: MOD_ALT | MOD_SHIFT, key: "Tab".clone(), action: ActionKind.PrevWindow, arg_num: 0, arg_str: "".clone() })
-    binds.push(Keybind { mods: MOD_ALT, key: "q".clone(), action: ActionKind.CloseWindow, arg_num: 0, arg_str: "".clone() })
-    binds.push(Keybind { mods: MOD_ALT, key: "F4".clone(), action: ActionKind.CloseWindow, arg_num: 0, arg_str: "".clone() })
-    binds.push(Keybind { mods: MOD_SUPER, key: "Return".clone(), action: ActionKind.Execute, arg_num: 0, arg_str: "foot".clone() })
+    binds.push(Keybind { mods: MOD_ALT, key: "Tab".clone(), actions: single_action(ActionKind.NextWindow, 0, "".clone()) })
+    binds.push(Keybind { mods: MOD_ALT | MOD_SHIFT, key: "Tab".clone(), actions: single_action(ActionKind.PrevWindow, 0, "".clone()) })
+    binds.push(Keybind { mods: MOD_ALT, key: "q".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
+    binds.push(Keybind { mods: MOD_ALT, key: "F4".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
+    binds.push(Keybind { mods: MOD_SUPER, key: "Return".clone(), actions: single_action(ActionKind.Execute, 0, "foot".clone()) })
+    let fonts: Vec<FontCfg> = std.Vec.new()
+    fonts.push(font_default("ActiveWindow".clone()))
+    fonts.push(font_default("InactiveWindow".clone()))
+    fonts.push(font_default("MenuItem".clone()))
+    fonts.push(font_default("OnScreenDisplay".clone()))
     Config {
         border_width: 4, titlebar_height: 28, corner_radius: 8, gap: 0,
-        desktops, keybinds: binds,
+        cascade_x: 32, cascade_y: 32,
+        desktops, keybinds: binds, rules: std.Vec.new(),
+        mousebinds: default_mousebinds(), fonts,
+        titlebar_layout: "icon:iconify,max,close".clone(),
+        // labwc Clearlooks themerc defaults
+        titlebar_active_bg: 0xe1dedb,
+        titlebar_inactive_bg: 0xf6f5f4,
+        titlebar_active_text: 0x000000,
+        titlebar_inactive_text: 0x000000,
+        border_color: 0xaaaaaa,
+        border_color_inactive: 0xaaaaaa,
     }
 }
 
@@ -148,15 +281,43 @@ pub fn parse_keybind_spec(spec: [u8]) -> (u32, str) {
 
 fn action_from_name(name: str) -> ActionKind {
     match name {
-        "CloseWindow" => ActionKind.CloseWindow,
+        "CloseWindow" | "Close" => ActionKind.CloseWindow,
+        "Kill" => ActionKind.Kill,
         "NextWindow" => ActionKind.NextWindow,
-        "PrevWindow" => ActionKind.PrevWindow,
+        "PrevWindow" | "PreviousWindow" => ActionKind.PrevWindow,
+        "NextWindowImmediate" => ActionKind.NextWindowImmediate,
+        "PreviousWindowImmediate" => ActionKind.PreviousWindowImmediate,
         "GoToDesktop" => ActionKind.GoToDesktop,
         "SendToDesktop" => ActionKind.SendToDesktop,
         "ToggleMaximize" => ActionKind.ToggleMaximize,
+        "Maximize" => ActionKind.Maximize,
+        "UnMaximize" => ActionKind.UnMaximize,
         "ToggleFullscreen" => ActionKind.ToggleFullscreen,
-        "ToggleMinimize" => ActionKind.ToggleMinimize,
+        "SetFullscreen" => ActionKind.SetFullscreen,
+        "UnsetFullscreen" => ActionKind.UnsetFullscreen,
+        "ToggleMinimize" | "ToggleIconify" => ActionKind.ToggleMinimize,
+        "Iconify" => ActionKind.Iconify,
         "ToggleShade" => ActionKind.ToggleShade,
+        "Shade" => ActionKind.Shade,
+        "Unshade" => ActionKind.Unshade,
+        "ToggleDecorations" => ActionKind.ToggleDecorations,
+        "ToggleAlwaysOnTop" => ActionKind.ToggleAlwaysOnTop,
+        "ToggleOmnipresent" => ActionKind.ToggleOmnipresent,
+        "Raise" => ActionKind.Raise,
+        "Lower" => ActionKind.Lower,
+        "Focus" => ActionKind.Focus,
+        "Unfocus" => ActionKind.Unfocus,
+        "SnapToEdge" => ActionKind.SnapToEdge,
+        "ToggleSnapToEdge" => ActionKind.ToggleSnapToEdge,
+        "MoveToEdge" => ActionKind.MoveToEdge,
+        "GrowToEdge" => ActionKind.GrowToEdge,
+        "ShrinkToEdge" => ActionKind.ShrinkToEdge,
+        "MoveRelative" => ActionKind.MoveRelative,
+        "ResizeRelative" => ActionKind.ResizeRelative,
+        "AutoPlace" => ActionKind.AutoPlace,
+        "Move" => ActionKind.Move,
+        "Resize" => ActionKind.Resize,
+        "ShowMenu" => ActionKind.ShowMenu,
         "Execute" => ActionKind.Execute,
         "Exit" => ActionKind.Exit,
         _ => ActionKind.None,
@@ -173,6 +334,90 @@ pub fn find_bind(cfg: Config, mods: u32, key: str) -> i64 {
         i = i + 1
     }
     -1
+}
+
+fn tok_eq(tok: [u8], lit: [u8]) -> bool {
+    if tok.len() != lit.len() {
+        return false
+    }
+    let i = 0u64
+    while i < tok.len() {
+        if tok[i] != lit[i] {
+            return false
+        }
+        i = i + 1
+    }
+    true
+}
+
+fn parse_rule_line(line: [u8], starts: Vec<u64>, ends: Vec<u64>) -> Option<WinRule> {
+    let rule = WinRule {
+        app_id: tok_str(line[starts[1] .. ends[1]]),
+        desktop: -1, has_desktop: false,
+        maximized: false, has_maximized: false,
+        decorations: true, has_decorations: false,
+        x: 0, y: 0, has_position: false,
+    }
+    let ti = 2u64
+    while ti < starts.len() {
+        let tok = line[starts[ti] .. ends[ti]]
+        // find '=' in token
+        let eq: i64 = -1
+        let i = 0u64
+        while i < tok.len() {
+            if tok[i] == 61 {
+                eq = i.to_i64()
+                break
+            }
+            i = i + 1
+        }
+        if eq < 0 {
+            return Option.None
+        }
+        let key = tok[0 .. eq.to_u64()]
+        let val = tok[eq.to_u64() + 1 ..]
+        if tok_eq(key, b"desktop") {
+            let (ok, v) = parse_i64_tok(val)
+            if !ok {
+                return Option.None
+            }
+            rule.desktop = v
+            rule.has_desktop = true
+        }
+        if tok_eq(key, b"maximized") {
+            rule.maximized = tok_eq(val, b"yes") || tok_eq(val, b"true")
+            rule.has_maximized = true
+        }
+        if tok_eq(key, b"decorations") {
+            rule.decorations = tok_eq(val, b"yes") || tok_eq(val, b"true")
+            rule.has_decorations = true
+        }
+        if tok_eq(key, b"position") {
+            // X,Y pair
+            let comma: i64 = -1
+            let j = 0u64
+            while j < val.len() {
+                if val[j] == 44 {
+                    comma = j.to_i64()
+                    break
+                }
+                j = j + 1
+            }
+            if comma < 0 {
+                return Option.None
+            }
+            let (okx, vx) = parse_i64_tok(val[0 .. comma.to_u64()])
+            let (oky, vy) = parse_i64_tok(val[comma.to_u64() + 1 ..])
+            if !okx || !oky {
+                return Option.None
+            }
+            rule.x = vx
+            rule.y = vy
+            rule.has_position = true
+        }
+        ti = ti + 1
+    }
+    Option.Some(rule)
 }
 
 /// Parse config text (bytes). Returns (config, error_lines).
@@ -199,6 +444,32 @@ pub fn parse_config(data: [u8]) -> (Config, u64) {
             continue
         }
         let first = tok_str(line[starts[0] .. ends[0]])
+        if first == "cascade.x" || first == "cascade.x:" || first == "cascade.y" || first == "cascade.y:" {
+            let (ok, val) = setting_value(line, starts, ends, first)
+            if !ok {
+                errors = errors + 1
+                continue
+            }
+            if first == "cascade.x" || first == "cascade.x:" {
+                cfg.cascade_x = val
+            }
+            if first == "cascade.y" || first == "cascade.y:" {
+                cfg.cascade_y = val
+            }
+            continue
+        }
+        if first == "rule" {
+            if starts.len() < 3 {
+                errors = errors + 1
+                continue
+            }
+            let rule = parse_rule_line(line, starts, ends)
+            match rule {
+                .Some(r) => cfg.rules.push(r),
+                .None => errors = errors + 1,
+            }
+            continue
+        }
         if first == "border.width" || first == "border.width:" || first == "titlebar.height" || first == "titlebar.height:" || first == "window.radius" || first == "window.radius:" || first == "gap" || first == "gap:" {
             // "border.width: 6" arrives as one token "border.width:" + value,
             // or "border.width:6"; handle token without colon too.
@@ -253,7 +524,7 @@ pub fn parse_config(data: [u8]) -> (Config, u64) {
                     arg_num = num
                 }
             }
-            cfg.keybinds.push(Keybind { mods, key, action: kind, arg_num, arg_str })
+            cfg.keybinds.push(Keybind { mods, key, actions: single_action(kind, arg_num, arg_str) })
             continue
         }
         errors = errors + 1
@@ -309,6 +580,284 @@ fn parse_desktop_names(line: [u8]) -> Vec<str> {
     names
 }
 
+
+// -- JSON config (our format; labwc-mapped contents) --
+
+fn hex_color(text: str) -> (bool, u32) {
+    let bytes: [u8] = text
+    if bytes.len() < 7 || bytes[0] != 35 {
+        return (false, 0)
+    }
+    let v = 0u32
+    let i = 0u64
+    while i < 6 {
+        let c = bytes[1 + i]
+        let d = if c >= 48 && c <= 57 { c.to_u32() - 48 } else if c >= 97 && c <= 102 { c.to_u32() - 87 } else if c >= 65 && c <= 70 { c.to_u32() - 55 } else { return (false, 0) }
+        v = v * 16 + d
+        i = i + 1
+    }
+    (true, v)
+}
+
+fn actions_from_json(v: wlood.compositor.json.Value) -> Vec<ActionCall> {
+    let out: Vec<ActionCall> = std.Vec.new()
+    if v.kind != wlood.compositor.json.KIND_ARR {
+        return out
+    }
+    for item in v.arr.view_of() {
+        let name = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "name"))
+        let kind = action_from_name(name)
+        let arg_num = 0i64
+        if wlood.compositor.json.has(item.clone(), "desktop") {
+            arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "desktop"))
+        }
+        if wlood.compositor.json.has(item.clone(), "to") {
+            arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "to"))
+        }
+        if wlood.compositor.json.has(item.clone(), "arg") {
+            arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "arg"))
+        }
+        let arg_str = "".clone()
+        if wlood.compositor.json.has(item.clone(), "command") {
+            arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "command"))
+        }
+        if wlood.compositor.json.has(item.clone(), "menu") {
+            arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "menu"))
+        }
+        if wlood.compositor.json.has(item.clone(), "edge") {
+            arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "edge"))
+        }
+        if wlood.compositor.json.has(item.clone(), "x") && wlood.compositor.json.has(item.clone(), "y") {
+            let dx = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "x"))
+            let dy = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "y"))
+            arg_str = "${dx},${dy}"
+        }
+        out.push(ActionCall { kind, arg_num, arg_str })
+    }
+    out
+}
+
+fn font_from_json(place: str, v: wlood.compositor.json.Value) -> FontCfg {
+    let f = font_default(place.clone())
+    if wlood.compositor.json.has(v.clone(), "name") {
+        f.name = wlood.compositor.json.as_str(wlood.compositor.json.get(v.clone(), "name"))
+    }
+    if wlood.compositor.json.has(v.clone(), "size") {
+        f.size = wlood.compositor.json.as_f64(wlood.compositor.json.get(v.clone(), "size"))
+    }
+    if wlood.compositor.json.has(v.clone(), "slant") {
+        f.slant = wlood.compositor.json.as_str(wlood.compositor.json.get(v.clone(), "slant"))
+    }
+    if wlood.compositor.json.has(v.clone(), "weight") {
+        f.weight = wlood.compositor.json.as_str(wlood.compositor.json.get(v.clone(), "weight"))
+    }
+    f
+}
+
+/// Parse JSON config (our format mirroring labwc rc.xml +
+/// themerc contents). Returns (config, error_count, ok).
+pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
+    let (jok, root) = wlood.compositor.json.parse(data)
+    if !jok {
+        return (default_config(), 1, false)
+    }
+    let cfg = default_config()
+    let errors = 0u64
+    let get = root.clone()
+    if wlood.compositor.json.has(get.clone(), "core") {
+        let core = wlood.compositor.json.get(get.clone(), "core")
+        if wlood.compositor.json.has(core.clone(), "gap") {
+            cfg.gap = wlood.compositor.json.as_i64(wlood.compositor.json.get(core.clone(), "gap"))
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "theme") {
+        let th = wlood.compositor.json.get(get.clone(), "theme")
+        if wlood.compositor.json.has(th.clone(), "cornerRadius") {
+            cfg.corner_radius = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "cornerRadius"))
+        }
+        if wlood.compositor.json.has(th.clone(), "borderWidth") {
+            cfg.border_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "borderWidth"))
+        }
+        if wlood.compositor.json.has(th.clone(), "borderColor") {
+            let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(th.clone(), "borderColor")))
+            if okc {
+                cfg.border_color = c
+            }
+        }
+        if wlood.compositor.json.has(th.clone(), "titlebar") {
+            let tb = wlood.compositor.json.get(th.clone(), "titlebar")
+            if wlood.compositor.json.has(tb.clone(), "height") {
+                cfg.titlebar_height = wlood.compositor.json.as_i64(wlood.compositor.json.get(tb.clone(), "height"))
+            }
+            if wlood.compositor.json.has(tb.clone(), "layout") {
+                cfg.titlebar_layout = wlood.compositor.json.as_str(wlood.compositor.json.get(tb.clone(), "layout"))
+            }
+            if wlood.compositor.json.has(tb.clone(), "activeBg") {
+                let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(tb.clone(), "activeBg")))
+                if okc {
+                    cfg.titlebar_active_bg = c
+                }
+            }
+            if wlood.compositor.json.has(tb.clone(), "inactiveBg") {
+                let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(tb.clone(), "inactiveBg")))
+                if okc {
+                    cfg.titlebar_inactive_bg = c
+                }
+            }
+            if wlood.compositor.json.has(tb.clone(), "activeText") {
+                let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(tb.clone(), "activeText")))
+                if okc {
+                    cfg.titlebar_active_text = c
+                }
+            }
+            if wlood.compositor.json.has(tb.clone(), "inactiveText") {
+                let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(tb.clone(), "inactiveText")))
+                if okc {
+                    cfg.titlebar_inactive_text = c
+                }
+            }
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "fonts") {
+        let fonts = wlood.compositor.json.get(get.clone(), "fonts")
+        let places = ["ActiveWindow", "InactiveWindow", "MenuItem", "OnScreenDisplay"]
+        let i = 0u64
+        while i < places.len() {
+            let place = places[i]
+            if wlood.compositor.json.has(fonts.clone(), place.clone()) {
+                let f = font_from_json(place.clone(), wlood.compositor.json.get(fonts.clone(), place.clone()))
+                let replaced = false
+                let j = 0u64
+                while j < cfg.fonts.len() {
+                    if cfg.fonts[j].place == place {
+                        cfg.fonts[j] = f.clone()
+                        replaced = true
+                    }
+                    j = j + 1
+                }
+                if !replaced {
+                    cfg.fonts.push(f)
+                }
+            }
+            i = i + 1
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "desktops") {
+        let ds = wlood.compositor.json.get(get.clone(), "desktops")
+        if wlood.compositor.json.has(ds.clone(), "names") {
+            let names = wlood.compositor.json.get(ds.clone(), "names")
+            let out: Vec<str> = std.Vec.new()
+            for n in names.arr.view_of() {
+                out.push(wlood.compositor.json.as_str(n.clone()))
+            }
+            if out.len() > 0 {
+                cfg.desktops = out
+            }
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "placement") {
+        let pl = wlood.compositor.json.get(get.clone(), "placement")
+        if wlood.compositor.json.has(pl.clone(), "cascadeOffset") {
+            let co = wlood.compositor.json.get(pl.clone(), "cascadeOffset")
+            if wlood.compositor.json.has(co.clone(), "x") {
+                cfg.cascade_x = wlood.compositor.json.as_i64(wlood.compositor.json.get(co.clone(), "x"))
+            }
+            if wlood.compositor.json.has(co.clone(), "y") {
+                cfg.cascade_y = wlood.compositor.json.as_i64(wlood.compositor.json.get(co.clone(), "y"))
+            }
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "keyboard") {
+        let kb = wlood.compositor.json.get(get.clone(), "keyboard")
+        cfg.keybinds = std.Vec.new()
+        for item in kb.arr.view_of() {
+            let key_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "key"))
+            let key_bytes: [u8] = key_str
+            let (mods, key) = parse_keybind_spec(key_bytes)
+            let actions = actions_from_json(wlood.compositor.json.get(item.clone(), "actions"))
+            cfg.keybinds.push(Keybind { mods, key, actions })
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "mouse") {
+        let ms = wlood.compositor.json.get(get.clone(), "mouse")
+        cfg.mousebinds = std.Vec.new()
+        for item in ms.arr.view_of() {
+            cfg.mousebinds.push(Mousebind {
+                context: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "context")),
+                button: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "button")),
+                action: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "action")),
+                actions: actions_from_json(wlood.compositor.json.get(item.clone(), "actions")),
+            })
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "rules") {
+        let rs = wlood.compositor.json.get(get.clone(), "rules")
+        cfg.rules = std.Vec.new()
+        for item in rs.arr.view_of() {
+            let rule = WinRule {
+                app_id: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "app_id")),
+                desktop: -1, has_desktop: false,
+                maximized: false, has_maximized: false,
+                decorations: true, has_decorations: false,
+                x: 0, y: 0, has_position: false,
+            }
+            if wlood.compositor.json.has(item.clone(), "desktop") {
+                rule.desktop = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "desktop"))
+                rule.has_desktop = true
+            }
+            if wlood.compositor.json.has(item.clone(), "maximized") {
+                rule.maximized = wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "maximized"))
+                rule.has_maximized = true
+            }
+            if wlood.compositor.json.has(item.clone(), "decorations") {
+                rule.decorations = wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "decorations"))
+                rule.has_decorations = true
+            }
+            if wlood.compositor.json.has(item.clone(), "position") {
+                let pos = wlood.compositor.json.get(item.clone(), "position")
+                if pos.arr.len() >= 2 {
+                    rule.x = wlood.compositor.json.as_i64(pos.arr[0].clone())
+                    rule.y = wlood.compositor.json.as_i64(pos.arr[1].clone())
+                    rule.has_position = true
+                }
+            }
+            cfg.rules.push(rule)
+        }
+    }
+    (cfg, errors, true)
+}
+
+test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when absent, bad json" {
+    let text = b"{\"core\":{\"gap\":4},\"theme\":{\"cornerRadius\":12,\"borderWidth\":2,\"borderColor\":\"#aabbcc\",\"titlebar\":{\"height\":30,\"layout\":\"icon:minimize,maximize,close\",\"activeBg\":\"#112233\",\"inactiveBg\":\"#445566\",\"activeText\":\"#ffffff\"}},\"fonts\":{\"ActiveWindow\":{\"name\":\"serif\",\"size\":13,\"slant\":\"italic\",\"weight\":\"bold\"}},\"desktops\":{\"names\":[\"one\",\"two\"]},\"placement\":{\"cascadeOffset\":{\"x\":40,\"y\":24}},\"keyboard\":[{\"key\":\"A-Tab\",\"actions\":[{\"name\":\"NextWindow\"}]},{\"key\":\"W-1\",\"actions\":[{\"name\":\"GoToDesktop\",\"desktop\":1}]}],\"mouse\":[{\"context\":\"TitleBar\",\"button\":\"Left\",\"action\":\"Press\",\"actions\":[{\"name\":\"Move\"}]}],\"rules\":[{\"app_id\":\"firefox\",\"desktop\":2,\"decorations\":false}]}"
+    let (cfg, errs, ok) = parse_config_json(text)
+    assert ok && errs == 0
+    assert cfg.gap == 4
+    assert cfg.corner_radius == 12
+    assert cfg.border_width == 2
+    assert cfg.border_color == 0xaabbcc
+    assert cfg.titlebar_height == 30
+    assert cfg.titlebar_layout == "icon:minimize,maximize,close"
+    assert cfg.titlebar_active_bg == 0x112233
+    assert cfg.titlebar_inactive_bg == 0x445566
+    assert cfg.titlebar_active_text == 0xffffff
+    let f = font_for(cfg.clone(), "ActiveWindow".clone())
+    assert f.name == "serif" && f.size == 13.0 && f.slant == "italic" && f.weight == "bold"
+    let f2 = font_for(cfg.clone(), "MenuItem".clone())
+    assert f2.name == "sans" && f2.size == 10.0
+    assert cfg.desktops.len() == 2 && cfg.cascade_x == 40 && cfg.cascade_y == 24
+    assert cfg.keybinds.len() == 2
+    let bi = find_bind(cfg.clone(), MOD_ALT, "Tab".clone())
+    assert bi >= 0 && cfg.keybinds[bi.to_u64()].actions[0].kind is ActionKind.NextWindow
+    let wi = find_bind(cfg.clone(), MOD_SUPER, "1".clone())
+    assert wi >= 0 && cfg.keybinds[wi.to_u64()].actions[0].arg_num == 1
+    assert cfg.mousebinds.len() == 1 && cfg.mousebinds[0].context == "TitleBar" && cfg.mousebinds[0].actions[0].kind is ActionKind.Move
+    assert cfg.rules.len() == 1 && cfg.rules[0].has_desktop && !cfg.rules[0].decorations
+    let (cfgd, _e, okd) = parse_config_json(b"{}")
+    assert okd && cfgd.titlebar_active_bg == 0xe1dedb && cfgd.keybinds.len() > 0
+    let (_b, _e2, okb) = parse_config_json(b"{nope")
+    assert !okb
+}
+
 test "config: defaults, settings, desktops, keybinds, bad lines counted" {
     let cfg = default_config()
     assert cfg.border_width == 4 && cfg.corner_radius == 8 && cfg.desktops.len() == 4
@@ -323,10 +872,21 @@ test "config: defaults, settings, desktops, keybinds, bad lines counted" {
     assert cfg2.border_width == 6 && cfg2.titlebar_height == 32 && cfg2.corner_radius == 12 && cfg2.gap == 2
     assert cfg2.desktops.len() == 3 && cfg2.desktops[1] == "Web"
     let bi = find_bind(cfg2, MOD_ALT, "q".clone())
-    assert bi >= 0 && cfg2.keybinds[bi.to_u64()].action is ActionKind.CloseWindow
+    assert bi >= 0 && cfg2.keybinds[bi.to_u64()].actions[0].kind is ActionKind.CloseWindow
     let wi = find_bind(cfg2, MOD_SUPER, "1".clone())
-    assert wi >= 0 && cfg2.keybinds[wi.to_u64()].arg_num == 1
+    assert wi >= 0 && cfg2.keybinds[wi.to_u64()].actions[0].arg_num == 1
     let ei = find_bind(cfg2, MOD_SUPER, "Return".clone())
-    assert ei >= 0 && cfg2.keybinds[ei.to_u64()].arg_str == "foot -e sh"
+    assert ei >= 0 && cfg2.keybinds[ei.to_u64()].actions[0].arg_str == "foot -e sh"
     assert find_bind(cfg2, MOD_ALT, "x".clone()) == -1
+    // rules + cascade + labwc action names
+    let text2 = b"cascade.x: 40\ncascade.y: 24\nrule firefox desktop=2 maximized=no decorations=no position=10,20\nrule term maximized=yes\nkeybind A-Up SnapToEdge top\nkeybind A-F4 Kill\n"
+    let (cfg3, errs3) = parse_config(text2)
+    assert errs3 == 0
+    assert cfg3.cascade_x == 40 && cfg3.cascade_y == 24 && cfg3.rules.len() == 2
+    assert cfg3.rules[0].app_id == "firefox" && cfg3.rules[0].desktop == 2 && !cfg3.rules[0].decorations && cfg3.rules[0].has_position && cfg3.rules[0].x == 10
+    assert cfg3.rules[1].maximized && cfg3.rules[1].has_maximized
+    let si = find_bind(cfg3, MOD_ALT, "Up".clone())
+    assert si >= 0 && cfg3.keybinds[si.to_u64()].actions[0].kind is ActionKind.SnapToEdge && cfg3.keybinds[si.to_u64()].actions[0].arg_str == "top"
+    let ki = find_bind(cfg3, MOD_ALT, "F4".clone())
+    assert ki >= 0 && cfg3.keybinds[ki.to_u64()].actions[0].kind is ActionKind.Kill
 }

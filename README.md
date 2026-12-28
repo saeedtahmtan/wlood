@@ -29,14 +29,22 @@ blood build --dev
 
 ## Status
 
-- Library conversion: **223/223 files**, `blood check` clean, 298/298 tests passing.
+- Library conversion: **223/223 files**, `blood check` clean, 302/302 tests passing.
 - **blooditor** (`examples/blooditor/`, wired as the `wlood` entry point) is a
-  labwc-style compositor on top of wlood: real unix-socket server core
-  (wl_display sync/registry/bind), stacking WM with desktops, MRU focus,
-  maximize/fullscreen/minimize/shade, SSD decorations with plain corner radius,
-  keybind config (`compositor/config.blood`), pointer hit-testing with
-  move/resize grabs, and **GPU-first rendering** — GLES2/EGL (GBM dmabuf target,
-  plain-texture FBO fallback) with pixman CPU rendering as fallback.
+  labwc-style compositor on top of wlood, behavior mirroring labwc with our
+  own config format (JSON) and rendering engine (Blood UI + GLES2): real
+  unix-socket server core (wl_display sync/registry/bind), stacking WM with
+  desktops, MRU Alt-Tab, maximize/fullscreen/minimize/shade, snap-to-edge
+  halves/quarters, directional move/grow/shrink, cascade placement, window
+  rules, always-on-top/omnipresent, mousebind contexts (TitleBar/Frame/
+  Client/Root), SSD with icon + title text (real font metrics via pkg/ui,
+  labwc font places Active/InactiveWindow) + minimize/maximize/close buttons,
+  and plain **rounded corners** everywhere (CPU pixels, GPU quads, hit-test).
+  Config: JSON at `$XDG_CONFIG_HOME/blooditor/config.json` (sample in
+  `examples/blooditor/config.json`) with labwc-mapped theme/font/keybind/
+  mousebind/rule contents. Rendering is **GPU-first** — GLES2/EGL (GBM dmabuf
+  target, plain-texture FBO fallback) with pixman CPU rendering as fallback,
+  no Cairo anywhere.
   Run it: `./wlood [-s startup-command]` — no env setup needed: it picks
   `$XDG_RUNTIME_DIR` (creating it if missing) or falls back to `/tmp`, binds
   the first free `wayland-N` socket there, and exports matching
