@@ -265,7 +265,7 @@ pub fn frame_rect(wm: Wm, win: Window) -> Rect {
     }
     let bw = wm.cfg.border_width
     let th = wm.cfg.titlebar_height
-    Rect { x: win.x - bw, y: win.y - bw - th, w: win.w + 2 * bw, h: win.h + bw + th }
+    Rect { x: win.x - bw, y: win.y - bw - th, w: win.w + 2 * bw, h: win.h + th + 2 * bw }
 }
 
 pub fn titlebar_rect(wm: Wm, win: Window) -> Rect {
@@ -1355,9 +1355,9 @@ test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/
     assert wm.focused_id == 3 && wm.windows[0].id == 3
     // SSD: border 4 titlebar 28 -> frame above/left of content
     let f = frame_rect(wm, wm.windows[0])
-    assert f.x == 896 && f.y == 8 && f.w == 408 && f.h == 332
+    assert f.x == 899 && f.y == 11 && f.w == 402 && f.h == 330
     let tb = titlebar_rect(wm, wm.windows[0])
-    assert tb.y == 8 && tb.h == 32
+    assert tb.y == 11 && tb.h == 29
     assert corner_radius(wm) == 8
     // alt-tab cycle through MRU: 3 -> 2 -> 1 -> wraps with prev
     assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "Tab".clone())
@@ -1376,8 +1376,8 @@ test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/
     toggle_maximize(mut wm, 1)
     let wi = window_index(wm.windows.clone(), 1)
     assert wm.windows[wi.to_u64()].maximized
-    assert wm.windows[wi.to_u64()].x == 4 && wm.windows[wi.to_u64()].y == 32
-    assert wm.windows[wi.to_u64()].w == 1912 && wm.windows[wi.to_u64()].h == 1044
+    assert wm.windows[wi.to_u64()].x == 1 && wm.windows[wi.to_u64()].y == 29
+    assert wm.windows[wi.to_u64()].w == 1918 && wm.windows[wi.to_u64()].h == 1050
     toggle_maximize(mut wm, 1)
     assert wm.windows[wi.to_u64()].x == 10 && wm.windows[wi.to_u64()].w == 400
     // fullscreen zero inset, restore
@@ -1465,44 +1465,44 @@ test "wm basics: rules, cascade, snap halves+toggle, move/grow/shrink edge, rela
     // term maximized by rule
     add_window(mut wm, 2, "Term".clone(), "term".clone(), 300, 300, 200, 150)
     let w2 = window_index(wm.windows.clone(), 2)
-    assert wm.windows[w2.to_u64()].maximized && wm.windows[w2.to_u64()].w == 1912
+    assert wm.windows[w2.to_u64()].maximized && wm.windows[w2.to_u64()].w == 1918
     set_maximized(mut wm, 2, false)
     assert wm.windows[w2.to_u64()].x == 300 && wm.windows[w2.to_u64()].w == 200
     // cascade placement advances + wraps
     let wm2 = create_wm(wlood.compositor.config.default_config(), 320, 240)
     let (cx1, cy1) = cascade_position(mut wm2, 100, 80)
     let (cx2, cy2) = cascade_position(mut wm2, 100, 80)
-    assert cx1 == 4 && cy1 == 32 && cx2 == 36 && cy2 == 64
+    assert cx1 == 1 && cy1 == 29 && cx2 == 33 && cy2 == 61
     let (cx3, _cy3) = cascade_position(mut wm2, 100, 80)
     let (cx4, _cy4) = cascade_position(mut wm2, 100, 80)
     let (cx5, _cy5) = cascade_position(mut wm2, 100, 80)
     let (cx6, cy6) = cascade_position(mut wm2, 100, 80)
     let (cx7, _cy7) = cascade_position(mut wm2, 100, 80)
-    assert cx6 == 4 && cy6 == 32 && cx7 == 36
+    assert cx6 == 1 && cy6 == 29 && cx7 == 33
     let _ = (cx3, cx4, cx5, cx6)
     // snap halves + toggle restore (win2 at 300,300,200x150; frame 296,268)
     snap_to_edge(mut wm, 2, EDGE_LEFT)
     let w2 = window_index(wm.windows.clone(), 2)
-    assert wm.windows[w2.to_u64()].x == 4 && wm.windows[w2.to_u64()].y == 32
-    assert wm.windows[w2.to_u64()].w == 952 && wm.windows[w2.to_u64()].h == 1044
+    assert wm.windows[w2.to_u64()].x == 1 && wm.windows[w2.to_u64()].y == 29
+    assert wm.windows[w2.to_u64()].w == 958 && wm.windows[w2.to_u64()].h == 1050
     assert wm.windows[w2.to_u64()].snapped_edge == EDGE_LEFT
     toggle_snap_to_edge(mut wm, 2, EDGE_LEFT)
     assert wm.windows[w2.to_u64()].x == 300 && wm.windows[w2.to_u64()].snapped_edge == 0
     snap_to_edge(mut wm, 2, EDGE_TOP | EDGE_RIGHT)
-    assert wm.windows[w2.to_u64()].w == 952 && wm.windows[w2.to_u64()].h == 504
+    assert wm.windows[w2.to_u64()].w == 958 && wm.windows[w2.to_u64()].h == 510
     unsnap(mut wm, 2)
     assert wm.windows[w2.to_u64()].w == 200
     // move/grow/shrink to edge
     move_to_edge(mut wm, 2, EDGE_RIGHT)
     // frame right flush with area right (1920): content x = 1920-4-200
-    assert wm.windows[w2.to_u64()].x == 1716
+    assert wm.windows[w2.to_u64()].x == 1719
     grow_to_edge(mut wm, 2, EDGE_LEFT)
-    assert wm.windows[w2.to_u64()].x == 4 && wm.windows[w2.to_u64()].w == 1912
+    assert wm.windows[w2.to_u64()].x == 1 && wm.windows[w2.to_u64()].w == 1918
     shrink_to_edge(mut wm, 2, EDGE_RIGHT)
-    assert wm.windows[w2.to_u64()].w == 952
+    assert wm.windows[w2.to_u64()].w == 958
     // relative move/resize with min clamp
     move_relative(mut wm, 2, 10, -5)
-    assert wm.windows[w2.to_u64()].x == 14
+    assert wm.windows[w2.to_u64()].x == 11
     assert wm.windows[w2.to_u64()].y == 295
     resize_relative(mut wm, 2, -5000, 0)
     assert wm.windows[w2.to_u64()].w == 1

@@ -185,7 +185,7 @@ pub fn default_config() -> Config {
     fonts.push(font_default("MenuItem".clone()))
     fonts.push(font_default("OnScreenDisplay".clone()))
     Config {
-        border_width: 4, titlebar_height: 28, corner_radius: 8, gap: 0,
+        border_width: 1, titlebar_height: 28, corner_radius: 8, gap: 0,
         cascade_x: 32, cascade_y: 32,
         desktops, keybinds: binds, rules: std.Vec.new(),
         mousebinds: default_mousebinds(), fonts,
@@ -860,7 +860,7 @@ test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when 
 
 test "config: defaults, settings, desktops, keybinds, bad lines counted" {
     let cfg = default_config()
-    assert cfg.border_width == 4 && cfg.corner_radius == 8 && cfg.desktops.len() == 4
+    assert cfg.border_width == 1 && cfg.corner_radius == 8 && cfg.desktops.len() == 4
     assert find_bind(cfg, MOD_ALT, "Tab".clone()) >= 0
     let (m, k) = parse_keybind_spec(b"C-A-Delete")
     assert m == (MOD_CTRL | MOD_ALT) && k == "Delete"

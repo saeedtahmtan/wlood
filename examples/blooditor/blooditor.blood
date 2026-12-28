@@ -1447,14 +1447,14 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     pointer_button(mut app, 250.0, 95.0, false)
     let w1 = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
     assert app.srv.wm.windows[w1.to_u64()].x == 150 && app.srv.wm.windows[w1.to_u64()].y == 110
-    // right border of win1 now: frame x=146 w=408 -> right edge x in [550,554)
-    let (f2, _id2, z2, edges2) = hit_test(app.srv.wm.clone(), 552.0, 200.0)
+    // right border of win1 now: frame x=149 w=402 -> right edge x in [550,551)
+    let (f2, _id2, z2, edges2) = hit_test(app.srv.wm.clone(), 550.5, 200.0)
     assert f2 && z2 == ZONE_BORDER && (edges2 & wlood.compositor.wm.EDGE_RIGHT) != 0
-    pointer_button(mut app, 552.0, 200.0, true)
+    pointer_button(mut app, 550.5, 200.0, true)
     assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE
     pointer_motion(mut app, 602.0, 200.0)
     pointer_button(mut app, 602.0, 200.0, false)
-    assert app.srv.wm.windows[w1.to_u64()].w == 450
+    assert app.srv.wm.windows[w1.to_u64()].w == 451
     // miss
     let (f3, _i3, z3, _e3) = hit_test(app.srv.wm.clone(), 1900.0, 1000.0)
     assert !f3 && z3 == ZONE_NONE
@@ -1590,13 +1590,13 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
             ty = ty + 1
         }
         assert text_dark
-        // rounded corner cut: frame corner pixel (96,28) stays background
-        let corner_at = ((28 * OUT_W + 96) * 4).to_u64()
+        // rounded corner cut: frame corner pixel (99,31) stays background
+        let corner_at = ((31 * OUT_W + 99) * 4).to_u64()
         assert app.pixels[corner_at] == 20
         assert app.pixels[corner_at + 1] == 12
         assert app.pixels[corner_at + 2] == 12
         // frame bottom-left inside-circle pixel: border active #aaaaaa
-        let kept_at = ((357 * OUT_W + 98) * 4).to_u64()
+        let kept_at = ((352 * OUT_W + 99) * 4).to_u64()
         assert app.pixels[kept_at] == 170 && app.pixels[kept_at + 1] == 170 && app.pixels[kept_at + 2] == 170
         // hit test: corner cut misses, just inside hits titlebar
         let (hitc, _idc, _zc, _ec) = hit_test(app.srv.wm.clone(), 596.5, 28.5)
