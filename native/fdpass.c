@@ -89,6 +89,7 @@ long wlood_send_fds(int fd, const void *buf, unsigned long len,
 
 #include <stdlib.h>
 #include <sys/un.h>
+#include <sys/stat.h>
 
 static int copy_bounded(char *dst, const char *src, unsigned long len,
                         unsigned long cap) {
@@ -99,12 +100,31 @@ static int copy_bounded(char *dst, const char *src, unsigned long len,
     return 0;
 }
 
+static void mkdir_p_parent(const char *path) {
+    // mkdir -p for the socket's parent directory (mode 0700,
+    // XDG_RUNTIME_DIR semantics); best-effort, bind reports
+    // any real failure.
+    char buf[1024];
+    size_t len = strlen(path);
+    if (len >= sizeof(buf))
+        return;
+    memcpy(buf, path, len + 1);
+    for (size_t i = 1; i < len; i++) {
+        if (buf[i] == '/') {
+            buf[i] = '\0';
+            mkdir(buf, 0700);
+            buf[i] = '/';
+        }
+    }
+}
+
 int wlood_listen_unix(const char *path, unsigned long len) {
     struct sockaddr_un addr;
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     if (copy_bounded(addr.sun_path, path, len, sizeof(addr.sun_path)) < 0)
         return -1;
+    mkdir_p_parent(addr.sun_path);
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0)
         return -1;
