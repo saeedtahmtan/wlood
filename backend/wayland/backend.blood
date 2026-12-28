@@ -258,6 +258,10 @@ fn bind_global(mut b: WaylandBackend, registry: u32, name: u32, iface: str, vers
 
 fn dispatch_message(mut b: WaylandBackend, h: wlood.util.wire.Header, mut r: wlood.util.wire.Reader, fds: [i32], mut fd_pos: u64, mut sync_done: bool) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     if h.object == 1 && h.opcode == 1 {
+        // wl_display.delete_id(new_id): server retired an object
+        return
+    }
+    if h.object == 1 && h.opcode == 0 {
         // wl_display.error: failed object id, code, message
         let failed = wlood.util.wire.read_u32(mut r) ?? 0
         let code = wlood.util.wire.read_u32(mut r) ?? 0

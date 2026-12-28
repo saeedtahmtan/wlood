@@ -220,3 +220,19 @@ int wlood_pid_exited(int pid) {
         return 0;
     return -1;
 }
+
+long wlood_pread(int fd, void *buf, unsigned long len, long offset) {
+    ssize_t n;
+    do {
+        n = pread(fd, buf, len, offset);
+    } while (n < 0 && errno == EINTR);
+    return (long)n;
+}
+
+long wlood_pwrite(int fd, const void *buf, unsigned long len, long offset) {
+    ssize_t n;
+    do {
+        n = pwrite(fd, buf, len, offset);
+    } while (n < 0 && errno == EINTR);
+    return (long)n;
+}

@@ -21,6 +21,7 @@ pub const DRAW_ICON: i64 = 3
 pub const DRAW_TEXT: i64 = 4
 pub const DRAW_BUTTON: i64 = 5
 pub const DRAW_SYMBOL: i64 = 6
+pub const DRAW_BUFFER: i64 = 7
 
 pub const ZONE_BUTTON: i64 = 4
 pub const BTN_MINIMIZE: i64 = 1
@@ -502,6 +503,9 @@ pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.
     }
     let _ok0 = wlood.render.gles2.pass.add_rect(mut pass, bg)
     for cmd in app.last_frame.view_of() {
+        if cmd.kind == DRAW_BUFFER {
+            continue
+        }
         if cmd.kind == DRAW_TEXT {
             let bytes: [u8] = cmd.text.clone()
             let ci = 0u64
@@ -617,6 +621,46 @@ fn render_text_cpu(mut app: App, cmd: DrawCmd) {
     }
 }
 
+fn buffer_surface_index(srv: wlood.examples.blooditor.server.Server, wm_id: u64) -> i64 {
+    let i = 0u64
+    while i < srv.surfaces.len() {
+        if srv.surfaces[i].wm_id == wm_id && srv.surfaces[i].pixels.len() > 0 {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
+    let si = buffer_surface_index(app.srv, cmd.win_id)
+    if si < 0 {
+        return
+    }
+    let surf = app.srv.surfaces[si.to_u64()].clone()
+    if surf.buf_w <= 0 || surf.buf_h <= 0 || cmd.w <= 0 || cmd.h <= 0 {
+        return
+    }
+    let dy = 0i64
+    while dy < cmd.h {
+        let sy = dy * surf.buf_h / cmd.h
+        let dx = 0i64
+        while dx < cmd.w {
+            let sx = dx * surf.buf_w / cmd.w
+            let at = (sy * surf.buf_w + sx).to_u64()
+            if at < surf.pixels.len() {
+                let px = surf.pixels[at]
+                let a = (px >> 24).to_i64()
+                if a > 0 {
+                    set_px(mut app, cmd.x + dx, cmd.y + dy, ((px >> 16) & 0xff).to_i64(), ((px >> 8) & 0xff).to_i64(), (px & 0xff).to_i64())
+                }
+            }
+            dx = dx + 1
+        }
+        dy = dy + 1
+    }
+}
+
 fn draw_frame_cpu(mut app: App) {
     // background clear (pixman path executes the same list)
     fill_rect_pixels(mut app, 0, 0, app.out_w, app.out_h, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
@@ -625,6 +669,8 @@ fn draw_frame_cpu(mut app: App) {
         let cmd = app.last_frame[i].clone()
         if cmd.kind == DRAW_TEXT {
             render_text_cpu(mut app, cmd)
+        } else if cmd.kind == DRAW_BUFFER {
+            blit_buffer_cpu(mut app, cmd)
         } else if cmd.h > 0 && cmd.w > 0 {
             fill_rect_pixels(mut app, cmd.x, cmd.y, cmd.w, cmd.h, cmd.r, cmd.g, cmd.b, cmd.radius, cmd.corners)
         }
@@ -927,6 +973,12 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
             out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: rad, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: fr, g: fg, b: fb2 })
             out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: rad, corners: wlood.compositor.wm.CORNER_TL | wlood.compositor.wm.CORNER_TR, text: "".clone(), r: tr, g: tg, b: tb2 })
             out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 })
+            // client buffer snapshot (CPU-presented; GPU draws
+            // rects only for now — present uses CPU pixels)
+            let si = buffer_surface_index(app.srv, t.id)
+            if si >= 0 {
+                out.push(DrawCmd { kind: DRAW_BUFFER, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0 })
+            }
             if t.decorations && !t.fullscreen {
                 let btns = button_rects(wm.clone(), t)
                 let icon_r = icon_rect(wm.clone(), t)
