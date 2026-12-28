@@ -156,7 +156,7 @@ fn init_host_output(mut app: wlood.examples.blooditor.blooditor.App, title: str)
     false
 }
 
-fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe } {
+fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb } {
     let cfg = wlood.compositor.config.default_config()
     let cpath = if args.config != "" {
         args.config.clone()
@@ -237,7 +237,7 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
 }
 
 pub fn main() -> u8 needs { std.sys.Host, std.sys.Env, std.sys.Stdio, std.sys.Dns } {
-    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe } {
+    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb } {
         let argv = std.os.args()
         let (handled, code) = prescan(argv.clone())
         if handled {

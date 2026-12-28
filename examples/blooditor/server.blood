@@ -34,6 +34,13 @@ pub struct Client {
     pub fds: Vec<i32>,
     /// Bound/created objects: (object id, interface name).
     pub objs: Vec<(u32, str)>,
+    pub seat_version: u32,
+    pub ptr_obj: u32,
+    pub kb_obj: u32,
+    /// Surface id (client-local) currently entered by pointer.
+    pub ptr_surface: u32,
+    pub kb_surface: u32,
+    pub kb_keymap_sent: bool,
 }
 
 pub struct SPool {
@@ -91,6 +98,11 @@ pub struct Server {
     pub configures_sent: u64,
     pub frame_dones_sent: u64,
     pub maps: u64,
+    pub seat_serial: u32,
+    /// Host keymap bytes (synced from Wayland backend).
+    pub kb_data: Vec<u8>,
+    /// All bytes sent to clients this session (tests/log).
+    pub out_log: Vec<u8>,
 }
 
 pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
@@ -100,6 +112,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         unhandled: 0, sync_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
         next_wm_id: 1, configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
 
@@ -126,6 +139,26 @@ fn path_bytes(path: str) -> Vec<u8> {
         i = i + 1
     }
     out
+}
+
+fn send_bytes_srv(mut srv: Server, ci: u64, bytes: Vec<u8>) needs { wlood.util.fdpass.FdPass } {
+    for b in bytes.view_of() {
+        srv.out_log.push(b)
+    }
+    let fd = srv.clients[ci].fd
+    if fd >= 0 {
+        send_bytes(fd, bytes)
+    }
+}
+
+fn send_bytes_fds(mut srv: Server, ci: u64, bytes: Vec<u8>, fds: Vec<i32>) needs { wlood.util.fdpass.FdPass } {
+    for b in bytes.view_of() {
+        srv.out_log.push(b)
+    }
+    let fd = srv.clients[ci].fd
+    if fd >= 0 {
+        let _s = wlood.util.fdpass.FdPass.send_fds(fd, bytes.view_of(), fds.view_of())
+    }
 }
 
 fn send_bytes(fd: i32, bytes: Vec<u8>) needs { wlood.util.fdpass.FdPass } {
@@ -175,7 +208,7 @@ pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpas
             .Some(h) => {
                 let size = h.size.to_u64()
                 if size < 8 || size > pending.len() {
-                    break
+                                    break
                 }
                 let msg: Vec<u8> = std.Vec.new()
                 let i = 0u64
@@ -186,7 +219,7 @@ pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpas
                 srv.clients[ci].pending = tail_bytes(pending, size)
                 srv.messages = srv.messages + 1
                 handled = handled + 1
-                if h.object == 1 && h.opcode == 0 {
+                            if h.object == 1 && h.opcode == 0 {
                     // wl_display.sync(new_id callback)
                     let callback = wlood.util.wire.read_u32_at(msg.view_of(), 8)
                     srv.syncs = srv.syncs + 1
@@ -214,6 +247,47 @@ pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpas
     handled
 }
 
+fn send_output_info(mut srv: Server, ci: u64, obj: u32) needs { wlood.util.fdpass.FdPass } {
+    let gap = srv.wm.cfg.gap
+    let ow = srv.wm.area_w + 2 * gap
+    let oh = srv.wm.area_h + 2 * gap
+    let out: Vec<u8> = std.Vec.new()
+    // geometry(x,y,phys_w,phys_h,subpixel,make,model,transform)
+    let a = wlood.util.wire.begin_msg(mut out, obj, 0)
+    wlood.util.wire.push_i32(mut out, 0)
+    wlood.util.wire.push_i32(mut out, 0)
+    wlood.util.wire.push_i32(mut out, 0)
+    wlood.util.wire.push_i32(mut out, 0)
+    wlood.util.wire.push_i32(mut out, 0)
+    out = wlood.util.wire.put_len_string(move out, b"blooditor")
+    out = wlood.util.wire.put_len_string(move out, b"blooditor")
+    wlood.util.wire.push_i32(mut out, 0)
+    wlood.util.wire.finish_msg(mut out, a, obj, 0)
+    // mode(flags=current|preferred=3, w, h, refresh mHz)
+    let a = wlood.util.wire.begin_msg(mut out, obj, 1)
+    wlood.util.wire.push_u32(mut out, 3)
+    wlood.util.wire.push_i32(mut out, ow.to_i32())
+    wlood.util.wire.push_i32(mut out, oh.to_i32())
+    wlood.util.wire.push_i32(mut out, 60000)
+    wlood.util.wire.finish_msg(mut out, a, obj, 1)
+    // done
+    let a = wlood.util.wire.begin_msg(mut out, obj, 2)
+    wlood.util.wire.finish_msg(mut out, a, obj, 2)
+    // scale(1) (v2+)
+    let a = wlood.util.wire.begin_msg(mut out, obj, 3)
+    wlood.util.wire.push_i32(mut out, 1)
+    wlood.util.wire.finish_msg(mut out, a, obj, 3)
+    send_bytes_srv(mut srv, ci, out)
+    let out2: Vec<u8> = std.Vec.new()
+    let an = wlood.util.wire.begin_msg(mut out2, obj, 4)
+    out2 = wlood.util.wire.put_len_string(move out2, b"blooditor")
+    wlood.util.wire.finish_msg(mut out2, an, obj, 4)
+    let ad = wlood.util.wire.begin_msg(mut out2, obj, 5)
+    out2 = wlood.util.wire.put_len_string(move out2, b"blooditor output")
+    wlood.util.wire.finish_msg(mut out2, ad, obj, 5)
+    send_bytes_srv(mut srv, ci, out2)
+}
+
 fn handle_bind(mut srv: Server, ci: u64, mut r: wlood.util.wire.Reader) needs { wlood.util.fdpass.FdPass } {
     let _name = wlood.util.wire.read_u32(mut r)
     let iface = wlood.util.wire.read_string(mut r)
@@ -226,6 +300,19 @@ fn handle_bind(mut srv: Server, ci: u64, mut r: wlood.util.wire.Reader) needs { 
             let new_id = wlood.util.wire.read_u32(mut r) ?? 0
             if new_id != 0 {
                 srv.clients[ci].objs.push((new_id, iface_str.clone()))
+            }
+            if iface_str == "wl_output" && new_id != 0 {
+                send_output_info(mut srv, ci, new_id)
+            }
+            if iface_str == "wl_seat" && new_id != 0 {
+                srv.clients[ci].seat_version = _ver
+                let fd = srv.clients[ci].fd
+                let out: Vec<u8> = std.Vec.new()
+                let a1 = wlood.util.wire.begin_msg(mut out, new_id, 0)
+                wlood.util.wire.push_u32(mut out, 3)
+                wlood.util.wire.finish_msg(mut out, a1, new_id, 0)
+                send_bytes_srv(mut srv, ci, out)
+                let _ = fd
             }
             if iface_str == "wl_shm" && new_id != 0 {
                 // wl_shm.format events: ARGB8888(0), XRGB8888(1)
@@ -300,7 +387,7 @@ pub fn accept_pending(mut srv: Server) -> bool needs { std.os.Libc, wlood.util.f
     if fd < 0 {
         return false
     }
-    srv.clients.push(Client { fd, pending: std.Vec.new(), binds: 0, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new() })
+    srv.clients.push(Client { fd, pending: std.Vec.new(), binds: 0, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false })
     srv.accepted = srv.accepted + 1
     true
 }
@@ -338,7 +425,7 @@ fn drop_disconnected(mut srv: Server) needs { std.os.Libc } {
         if c.disconnected {
             std.os.close_quiet(std.os.from_raw(c.fd))
         } else {
-            out.push(Client { fd: c.fd, pending: c.pending.clone(), binds: c.binds, last_bound_iface: c.last_bound_iface.clone(), disconnected: false, fds: c.fds.clone(), objs: c.objs.clone() })
+            out.push(Client { fd: c.fd, pending: c.pending.clone(), binds: c.binds, last_bound_iface: c.last_bound_iface.clone(), disconnected: false, fds: c.fds.clone(), objs: c.objs.clone(), seat_version: c.seat_version, ptr_obj: c.ptr_obj, kb_obj: c.kb_obj, ptr_surface: c.ptr_surface, kb_surface: c.kb_surface, kb_keymap_sent: c.kb_keymap_sent })
         }
     }
     srv.clients = out
@@ -624,6 +711,28 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
         }
         return false
     }
+    if iface == "wl_seat" && h.opcode == 0 {
+        // get_pointer(new_id)
+        srv.clients[ci].ptr_obj = a0
+        srv.clients[ci].objs.push((a0, "wl_pointer".clone()))
+        return true
+    }
+    if iface == "wl_seat" && h.opcode == 1 {
+            // get_keyboard(new_id): keymap + repeat_info + focus enter
+        srv.clients[ci].kb_obj = a0
+        srv.clients[ci].objs.push((a0, "wl_keyboard".clone()))
+        send_keymap(mut srv, ci, a0)
+        if srv.clients[ci].seat_version >= 4 {
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, a0, 5)
+            wlood.util.wire.push_i32(mut out, 25)
+            wlood.util.wire.push_i32(mut out, 600)
+            wlood.util.wire.finish_msg(mut out, a, a0, 5)
+            send_bytes_srv(mut srv, ci, out)
+        }
+        seat_keyboard_focus(mut srv)
+        return true
+    }
     if iface == "xdg_wm_base" && h.opcode == 2 {
         // get_xdg_surface(new_id, surface)
         let surf_id = wlood.util.wire.read_u32_at(msg.view_of(), 12)
@@ -688,6 +797,278 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
         }
     }
     false
+}
+
+
+fn send_keymap(mut srv: Server, ci: u64, kb_obj: u32) needs { wlood.util.fdpass.FdPass, std.os.Libc } {
+    if srv.kb_data.len() == 0 || srv.clients[ci].kb_keymap_sent {
+        return
+    }
+    srv.clients[ci].kb_keymap_sent = true
+    // Write keymap bytes to a temp file in the socket dir and
+    // pass its fd ancillary with the keymap event (format xkb_v1=1).
+    let dir = srv.socket_path.clone()
+    let slash: i64 = -1
+    let bytes: [u8] = dir
+    let i = 0u64
+    while i < bytes.len() {
+        if bytes[i] == 47 {
+            slash = i.to_i64()
+        }
+        i = i + 1
+    }
+    let base = if slash >= 0 { str.from_utf8_lossy(bytes[0 .. slash.to_u64()]) } else { "/tmp".clone() }
+    let path = "${base}/blooditor-keymap"
+    let fd = try { std.os.Libc.open(path.clone(), 0x242, 420u32)? } catch { _ => return }
+    let _nw = wlood.util.fdpass.FdPass.pwrite(fd, srv.kb_data.view_of(), 0)
+    let out: Vec<u8> = std.Vec.new()
+    let a = wlood.util.wire.begin_msg(mut out, kb_obj, 0)
+    wlood.util.wire.push_u32(mut out, 1)
+    wlood.util.wire.push_i32(mut out, fd)
+    wlood.util.wire.push_u32(mut out, srv.kb_data.len().to_u32())
+    wlood.util.wire.finish_msg(mut out, a, kb_obj, 0)
+    let fds: Vec<i32> = std.Vec.new()
+    fds.push(fd)
+    send_bytes_fds(mut srv, ci, out, fds)
+    std.os.close_quiet(std.os.from_raw(fd))
+}
+
+fn fixed(v: f64) -> i32 {
+    (v * 256.0).to_i32()
+}
+
+fn surface_at_point(srv: Server, lx: f64, ly: f64) -> (bool, u64, u32, f64, f64) {
+    let wm = srv.wm.clone()
+    let i = 0u64
+    while i < wm.windows.len() {
+        let t = wm.windows[i]
+        if !t.minimized && (t.omnipresent || t.desktop == wm.desktop) {
+            if lx >= t.x.to_f64() && lx < (t.x + t.w).to_f64() && ly >= t.y.to_f64() && ly < (t.y + t.h).to_f64() {
+                let j = 0u64
+                while j < srv.surfaces.len() {
+                    if srv.surfaces[j].wm_id == t.id && !srv.surfaces[j].destroyed {
+                        return (true, srv.surfaces[j].client, srv.surfaces[j].id, lx - t.x.to_f64(), ly - t.y.to_f64())
+                    }
+                    j = j + 1
+                }
+                return (false, 0, 0, 0.0, 0.0)
+            }
+        }
+        i = i + 1
+    }
+    (false, 0, 0, 0.0, 0.0)
+}
+
+fn seat_next_serial(mut srv: Server) -> u32 {
+    let s = srv.seat_serial
+    srv.seat_serial = s + 1
+    s
+}
+
+fn send_pointer_frame(mut srv: Server, ci: u64) needs { wlood.util.fdpass.FdPass } {
+    if srv.clients[ci].seat_version < 5 || srv.clients[ci].ptr_obj == 0 {
+        return
+    }
+    let obj = srv.clients[ci].ptr_obj
+    let out: Vec<u8> = std.Vec.new()
+    let a = wlood.util.wire.begin_msg(mut out, obj, 5)
+    wlood.util.wire.finish_msg(mut out, a, obj, 5)
+    send_bytes_srv(mut srv, ci, out)
+}
+
+/// Forward pointer motion to the client surface under the
+/// cursor (enter/leave on surface change, motion otherwise).
+pub fn seat_pointer_motion(mut srv: Server, lx: f64, ly: f64, time_ms: u32) needs { wlood.util.fdpass.FdPass } {
+    let (found, tclient, tsurf, slx, sly) = surface_at_point(srv.clone(), lx, ly)
+    // current entered (client, surface)
+    let cur_client: i64 = -1
+    let cur_surf = 0u32
+    let i = 0u64
+    while i < srv.clients.len() {
+        if srv.clients[i].ptr_surface != 0 {
+            cur_client = i.to_i64()
+            cur_surf = srv.clients[i].ptr_surface
+        }
+        i = i + 1
+    }
+    if found && cur_client == tclient.to_i64() && cur_surf == tsurf {
+        // motion on same surface
+        let obj = srv.clients[tclient].ptr_obj
+        if obj != 0 {
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, obj, 2)
+            wlood.util.wire.push_u32(mut out, time_ms)
+            wlood.util.wire.push_i32(mut out, fixed(slx))
+            wlood.util.wire.push_i32(mut out, fixed(sly))
+            wlood.util.wire.finish_msg(mut out, a, obj, 2)
+            send_bytes_srv(mut srv, tclient, out)
+            send_pointer_frame(mut srv, tclient)
+        }
+        return
+    }
+    // leave old
+    if cur_client >= 0 {
+        let cobj = srv.clients[cur_client.to_u64()].ptr_obj
+        let serial = seat_next_serial(mut srv)
+        if cobj != 0 {
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, cobj, 1)
+            wlood.util.wire.push_u32(mut out, serial)
+            wlood.util.wire.push_u32(mut out, cur_surf)
+            wlood.util.wire.finish_msg(mut out, a, cobj, 1)
+            send_bytes_srv(mut srv, cur_client.to_u64(), out)
+        }
+        srv.clients[cur_client.to_u64()].ptr_surface = 0
+    }
+    if found {
+        let obj = srv.clients[tclient].ptr_obj
+        let serial = seat_next_serial(mut srv)
+        if obj != 0 {
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, obj, 0)
+            wlood.util.wire.push_u32(mut out, serial)
+            wlood.util.wire.push_u32(mut out, tsurf)
+            wlood.util.wire.push_i32(mut out, fixed(slx))
+            wlood.util.wire.push_i32(mut out, fixed(sly))
+            wlood.util.wire.finish_msg(mut out, a, obj, 0)
+            send_bytes_srv(mut srv, tclient, out)
+            send_pointer_frame(mut srv, tclient)
+        }
+        srv.clients[tclient].ptr_surface = tsurf
+    }
+}
+
+pub fn seat_pointer_button(mut srv: Server, lx: f64, ly: f64, time_ms: u32, button: u32, state: u32) needs { wlood.util.fdpass.FdPass } {
+    seat_pointer_motion(mut srv, lx, ly, time_ms)
+    // current entered client
+    let i = 0u64
+    while i < srv.clients.len() {
+        if srv.clients[i].ptr_surface != 0 && srv.clients[i].ptr_obj != 0 {
+            let obj = srv.clients[i].ptr_obj
+            let serial = seat_next_serial(mut srv)
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, obj, 3)
+            wlood.util.wire.push_u32(mut out, serial)
+            wlood.util.wire.push_u32(mut out, time_ms)
+            wlood.util.wire.push_u32(mut out, button)
+            wlood.util.wire.push_u32(mut out, state)
+            wlood.util.wire.finish_msg(mut out, a, obj, 3)
+            send_bytes_srv(mut srv, i, out)
+            send_pointer_frame(mut srv, i)
+            return
+        }
+        i = i + 1
+    }
+}
+
+fn focused_surface(srv: Server) -> (bool, u64, u32) {
+    let fid = srv.wm.focused_id
+    if fid == 0 {
+        return (false, 0, 0)
+    }
+    let i = 0u64
+    while i < srv.surfaces.len() {
+        if srv.surfaces[i].wm_id == fid && !srv.surfaces[i].destroyed {
+            return (true, srv.surfaces[i].client, srv.surfaces[i].id)
+        }
+        i = i + 1
+    }
+    (false, 0, 0)
+}
+
+/// Send deferred keymaps to keyboards bound before keymap
+/// data was available (host capture or xkb fallback).
+pub fn seat_send_pending_keymaps(mut srv: Server) needs { wlood.util.fdpass.FdPass, std.os.Libc } {
+    let i = 0u64
+    while i < srv.clients.len() {
+        if srv.clients[i].kb_obj != 0 && !srv.clients[i].kb_keymap_sent && srv.kb_data.len() > 0 {
+            let obj = srv.clients[i].kb_obj
+            send_keymap(mut srv, i, obj)
+        }
+        i = i + 1
+    }
+}
+
+/// Sync keyboard enter/leave with WM focus.
+pub fn seat_keyboard_focus(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    let (found, fclient, fsurf) = focused_surface(srv.clone())
+    let i = 0u64
+    while i < srv.clients.len() {
+        if srv.clients[i].kb_obj != 0 {
+            let obj = srv.clients[i].kb_obj
+            let cur = srv.clients[i].kb_surface
+            let want = if found && fclient == i { fsurf } else { 0 }
+            if cur != want {
+                let serial = seat_next_serial(mut srv)
+                if cur != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, obj, 2)
+                    wlood.util.wire.push_u32(mut out, serial)
+                    wlood.util.wire.finish_msg(mut out, a, obj, 2)
+                    send_bytes_srv(mut srv, i, out)
+                }
+                if want != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, obj, 1)
+                    wlood.util.wire.push_u32(mut out, serial)
+                    wlood.util.wire.push_u32(mut out, want)
+                    wlood.util.wire.push_u32(mut out, 0)
+                    wlood.util.wire.finish_msg(mut out, a, obj, 1)
+                    send_bytes_srv(mut srv, i, out)
+                    let out2: Vec<u8> = std.Vec.new()
+                    let a2 = wlood.util.wire.begin_msg(mut out2, obj, 4)
+                    wlood.util.wire.push_u32(mut out2, serial)
+                    wlood.util.wire.push_u32(mut out2, 0)
+                    wlood.util.wire.push_u32(mut out2, 0)
+                    wlood.util.wire.push_u32(mut out2, 0)
+                    wlood.util.wire.push_u32(mut out2, 0)
+                    wlood.util.wire.finish_msg(mut out2, a2, obj, 4)
+                    send_bytes_srv(mut srv, i, out2)
+                }
+                srv.clients[i].kb_surface = want
+            }
+        }
+        i = i + 1
+    }
+}
+
+pub fn seat_keyboard_key(mut srv: Server, time_ms: u32, keycode: u32, state: u32) needs { wlood.util.fdpass.FdPass } {
+    let (found, fclient, _fsurf) = focused_surface(srv.clone())
+    if !found {
+        return
+    }
+    let obj = srv.clients[fclient].kb_obj
+    if obj == 0 {
+        return
+    }
+    let out: Vec<u8> = std.Vec.new()
+    let a = wlood.util.wire.begin_msg(mut out, obj, 3)
+    wlood.util.wire.push_u32(mut out, time_ms)
+    wlood.util.wire.push_u32(mut out, keycode)
+    wlood.util.wire.push_u32(mut out, state)
+    wlood.util.wire.finish_msg(mut out, a, obj, 3)
+    send_bytes_srv(mut srv, fclient, out)
+}
+
+pub fn seat_keyboard_modifiers(mut srv: Server, depressed: u32, latched: i64, locked: i64, group: u32) needs { wlood.util.fdpass.FdPass } {
+    let (found, fclient, _fsurf) = focused_surface(srv.clone())
+    if !found {
+        return
+    }
+    let obj = srv.clients[fclient].kb_obj
+    if obj == 0 {
+        return
+    }
+    let serial = seat_next_serial(mut srv)
+    let out: Vec<u8> = std.Vec.new()
+    let a = wlood.util.wire.begin_msg(mut out, obj, 4)
+    wlood.util.wire.push_u32(mut out, serial)
+    wlood.util.wire.push_u32(mut out, depressed)
+    wlood.util.wire.push_i32(mut out, latched.to_i32())
+    wlood.util.wire.push_i32(mut out, locked.to_i32())
+    wlood.util.wire.push_u32(mut out, group)
+    wlood.util.wire.finish_msg(mut out, a, obj, 4)
+    send_bytes_srv(mut srv, fclient, out)
 }
 
 /// Close listener + clients (shutdown path).
@@ -845,7 +1226,7 @@ test "blooditor server: shm surface commit maps window with configure + frame do
         srv.clients.push(Client {
             fd: -1, pending: craft_client_window(), binds: 0,
             last_bound_iface: "".clone(), disconnected: false,
-            fds: staged_fds, objs: std.Vec.new(),
+            fds: staged_fds, objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false,
         })
         dispatch_client(mut srv, 0)
         assert srv.surfaces.len() == 1
@@ -857,6 +1238,86 @@ test "blooditor server: shm surface commit maps window with configure + frame do
         let win = srv.wm.windows[0].clone()
         assert win.title == "Hi" && win.app_id == "hi-app"
         assert win.w == 2 && win.h == 2
+        std.os.close_quiet(std.os.from_raw(fd))
+    }
+}
+
+fn out_has(srv: Server, want_obj: u32, want_op: u16) -> bool {
+    let at = 0u64
+    while at + 8 <= srv.out_log.len() {
+        let h = wlood.util.wire.decode_header(srv.out_log.view_of(), at)
+        match h {
+            .Some(hh) => {
+                if hh.object == want_obj && hh.opcode == want_op {
+                    return true
+                }
+                at = at + hh.size.to_u64()
+            }
+            .None => return false,
+        }
+    }
+    false
+}
+
+test "blooditor server seat: capabilities, output info, pointer enter/motion/button, keyboard enter/key" {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass } {
+        let path = "/tmp/blooditor-test-pool2"
+        let fd = try { std.os.Libc.open(path, 66, 420u32)? } catch { _ => return }
+        let bytes: Vec<u8> = std.Vec.new()
+        for b in [10u8, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255] {
+            bytes.push(b)
+        }
+        let _nw = wlood.util.fdpass.FdPass.pwrite(fd, bytes.view_of(), 0)
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = create_server(move wm)
+        srv.kb_data = b"fake-keymap-data".to_vec()
+        // window sequence + seat bind/get_pointer/get_keyboard
+        let pending = craft_client_window()
+        let at = wlood.util.wire.begin_msg(mut pending, 2, 0)
+        wlood.util.wire.push_u32(mut pending, 2)
+        pending = wlood.util.wire.put_len_string(move pending, b"wl_seat")
+        wlood.util.wire.push_u32(mut pending, 7)
+        wlood.util.wire.push_u32(mut pending, 30)
+        wlood.util.wire.finish_msg(mut pending, at, 2, 0)
+        let at = wlood.util.wire.begin_msg(mut pending, 30, 0)
+        wlood.util.wire.push_u32(mut pending, 31)
+        wlood.util.wire.finish_msg(mut pending, at, 30, 0)
+        let at = wlood.util.wire.begin_msg(mut pending, 30, 1)
+        wlood.util.wire.push_u32(mut pending, 32)
+        wlood.util.wire.finish_msg(mut pending, at, 30, 1)
+        let staged_fds: Vec<i32> = std.Vec.new()
+        staged_fds.push(fd)
+        srv.clients.push(Client {
+            fd: -1, pending: pending.clone(), binds: 0,
+            last_bound_iface: "".clone(), disconnected: false,
+            fds: staged_fds, objs: std.Vec.new(),
+            seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false,
+        })
+        dispatch_client(mut srv, 0)
+        assert srv.maps == 1
+        // wl_seat capabilities (obj30 op0) sent on bind
+        assert out_has(srv.clone(), 30, 0)
+        // wl_keyboard keymap (obj32 op0) + keyboard enter on focus (obj32 op1)
+        assert out_has(srv.clone(), 32, 0)
+        assert out_has(srv.clone(), 32, 1)
+        srv.out_log = std.Vec.new()
+        seat_pointer_motion(mut srv, 1.0, 1.0, 100)
+        assert out_has(srv.clone(), 31, 0)
+        assert srv.clients[0].ptr_surface == 20
+        srv.out_log = std.Vec.new()
+        seat_pointer_motion(mut srv, 1.5, 1.5, 110)
+        assert out_has(srv.clone(), 31, 2)
+        srv.out_log = std.Vec.new()
+        seat_pointer_button(mut srv, 1.5, 1.5, 120, 272, 1)
+        assert out_has(srv.clone(), 31, 3)
+        srv.out_log = std.Vec.new()
+        seat_keyboard_key(mut srv, 130, 30, 1)
+        assert out_has(srv.clone(), 32, 3)
+        srv.out_log = std.Vec.new()
+        seat_pointer_motion(mut srv, 1500.0, 900.0, 140)
+        assert out_has(srv.clone(), 31, 1)
+        assert srv.clients[0].ptr_surface == 0
         std.os.close_quiet(std.os.from_raw(fd))
     }
 }

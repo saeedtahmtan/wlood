@@ -224,6 +224,8 @@ pub struct App {
     pub out_h: i64,
     pub cursor_set: bool,
     pub cursor_serial: u32,
+    /// Host xkb depressed modifiers mask (for WM keybinds).
+    pub kb_mods: u32,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -238,6 +240,7 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         out_h: OUT_H,
         cursor_set: false,
         cursor_serial: 0,
+        kb_mods: 0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -256,7 +259,6 @@ pub fn init_host(mut app: App, socket_path: str, title: str) -> bool needs { std
         return false
     }
     let bb = b
-    let _dbg = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host connected comp=${bb.compositor} xdg=${bb.xdg_base} shm=${bb.shm} seat=${bb.seat}\n"))? } catch { _ => {} }
     let t = if title != "" { title.clone() } else { "blooditor".clone() }
     if !wlood.backend.wayland.backend.create_window(mut bb, t, "blooditor".clone()) {
         let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: host create_window failed\n"))? } catch { _ => {} }
@@ -1053,7 +1055,7 @@ pub fn cursor_pixels() -> Vec<u32> {
 
 /// Install/refresh the host cursor surface when the host
 /// pointer serial changes (enter/button events).
-pub fn apply_cursor(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Host, std.sys.Signals, std.Unsafe, wlood.util.fdpass.FdPass } {
+pub fn apply_cursor(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Host, std.sys.Signals, std.Unsafe, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     if !app.host_ok || app.host.seat_ptr == 0 {
         return false
     }
@@ -1095,19 +1097,94 @@ pub fn resize_output(mut app: App, w: i64, h: i64) needs { std.sys.Host } {
 /// press/release by zone. Keyboard events are counted later
 /// once xkb state lands; motion uses current cursor pos for
 /// buttons (host sends motion separately, like wlroots).
-pub fn drain_host_input(mut app: App) {
-    let events = std.mem.replace(mut app.host.events, std.Vec.new())
-    for ev in events.view_of() {
-        if ev.kind == 1 || ev.kind == 3 {
-            pointer_motion(mut app, (ev.x >> 8).to_f64(), (ev.y >> 8).to_f64())
-        }
-        if ev.kind == 4 {
-            pointer_button(mut app, app.cursor_x, app.cursor_y, ev.state == 1)
-        }
+/// evdev keycode -> keysym name for WM keybind dispatch
+/// (common keys; unknown codes map to "").
+pub fn key_name(code: u32) -> str {
+    match code {
+        1 => "Escape",
+        2 => "1", 3 => "2", 4 => "3", 5 => "4", 6 => "5",
+        7 => "6", 8 => "7", 9 => "8", 10 => "9", 11 => "0",
+        12 => "minus", 13 => "equal", 14 => "BackSpace", 15 => "Tab",
+        16 => "q", 17 => "w", 18 => "e", 19 => "r", 20 => "t",
+        21 => "y", 22 => "u", 23 => "i", 24 => "o", 25 => "p",
+        26 => "bracketleft", 27 => "bracketright", 28 => "Return",
+        30 => "a", 31 => "s", 32 => "d", 33 => "f", 34 => "g",
+        35 => "h", 36 => "j", 37 => "k", 38 => "l",
+        39 => "semicolon", 40 => "apostrophe", 41 => "grave",
+        43 => "backslash",
+        44 => "z", 45 => "x", 46 => "c", 47 => "v", 48 => "b", 49 => "n", 50 => "m",
+        51 => "comma", 52 => "dot", 53 => "slash",
+        57 => "space",
+        59 => "F1", 60 => "F2", 61 => "F3", 62 => "F4", 63 => "F5", 64 => "F6",
+        65 => "F7", 66 => "F8", 67 => "F9", 68 => "F10", 87 => "F11", 88 => "F12",
+        102 => "Home", 103 => "Up", 104 => "Prior", 105 => "Left", 106 => "Right",
+        107 => "End", 108 => "Down", 109 => "Next", 110 => "Insert", 111 => "Delete",
+        _ => "",
     }
 }
 
-pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe } {
+fn wm_mods(xkb_depressed: u32) -> u32 {
+    let m = 0u32
+    if (xkb_depressed & 8) != 0 {
+        m = m | wlood.compositor.config.MOD_ALT
+    }
+    if (xkb_depressed & 4) != 0 {
+        m = m | wlood.compositor.config.MOD_CTRL
+    }
+    if (xkb_depressed & 1) != 0 {
+        m = m | wlood.compositor.config.MOD_SHIFT
+    }
+    if (xkb_depressed & 64) != 0 {
+        m = m | wlood.compositor.config.MOD_SUPER
+    }
+    m
+}
+
+pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.util.xkb.Xkb, std.mem.Arena, std.os.Libc, std.sys.Stdio } {
+    if app.host.kb_data.len() > 0 {
+        app.srv.kb_data = app.host.kb_data.clone()
+    }
+    if app.srv.kb_data.len() == 0 {
+        let fallback: Vec<u8> = std.Vec.new()
+        let (ok, dump) = try { wlood.util.xkb.default_keymap_dump()? } catch { _ => (false, fallback) }
+        if ok {
+            app.srv.kb_data = dump
+        }
+    }
+    wlood.examples.blooditor.server.seat_send_pending_keymaps(mut app.srv)
+    let events = std.mem.replace(mut app.host.events, std.Vec.new())
+    for ev in events.view_of() {
+        if ev.kind == 1 || ev.kind == 3 {
+            let mx = (ev.x >> 8).to_f64()
+            let my = (ev.y >> 8).to_f64()
+            pointer_motion(mut app, mx, my)
+            wlood.examples.blooditor.server.seat_pointer_motion(mut app.srv, mx, my, ev.time.to_u32())
+        }
+        if ev.kind == 4 {
+            pointer_button(mut app, app.cursor_x, app.cursor_y, ev.state == 1)
+            wlood.examples.blooditor.server.seat_pointer_button(mut app.srv, app.cursor_x, app.cursor_y, ev.time.to_u32(), ev.button, ev.state)
+        }
+        if ev.kind == 9 {
+            app.kb_mods = ev.state
+            wlood.examples.blooditor.server.seat_keyboard_modifiers(mut app.srv, ev.state, ev.x, ev.y, ev.button)
+        }
+        if ev.kind == 8 {
+            let consumed = false
+            if ev.state == 1 {
+                let name = key_name(ev.key)
+                if name != "" {
+                    consumed = wlood.compositor.wm.handle_key(mut app.srv.wm, wm_mods(app.kb_mods), name.clone())
+                }
+            }
+            if !consumed {
+                wlood.examples.blooditor.server.seat_keyboard_key(mut app.srv, ev.time.to_u32(), ev.key, ev.state)
+            }
+        }
+    }
+    wlood.examples.blooditor.server.seat_keyboard_focus(mut app.srv)
+}
+
+pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb } {
     // Present first (latency: first frame must not wait a
     // full listener poll), then service clients.
     draw_frame(mut app)
@@ -1132,7 +1209,7 @@ pub fn destroy_app(move app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass 
     wlood.backend.wayland.backend.destroy_client(move app.host)
 }
 
-pub fn run(mut app: App) needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe } {
+pub fn run(mut app: App) needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb } {
     while tick(mut app, 100) {
     }
     wlood.examples.blooditor.server.shutdown(mut app.srv)
