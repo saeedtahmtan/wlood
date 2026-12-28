@@ -90,6 +90,10 @@ pub struct SSurface {
     pub sub_y: i64,
     pub configured: bool,
     pub destroyed: bool,
+    pub buf_single: bool,
+    pub cfg_sent_w: i64,
+    pub cfg_sent_h: i64,
+    pub cfg_sent_states: i64,
 }
 
 pub struct Server {
@@ -500,6 +504,7 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
     }
     drop_disconnected(mut srv)
     drain_spawn_cmds(mut srv)
+    seat_sync_configures(mut srv)
     if srv.session_pid > 0 {
         let exited = wlood.util.fdpass.FdPass.pid_exited(srv.session_pid)
         if exited == 1 {
@@ -626,6 +631,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
             srv.surfaces[si].buf_w = buf.w
             srv.surfaces[si].buf_h = buf.h
             srv.surfaces[si].buffer = buf.id
+            srv.surfaces[si].buf_single = buf.has_single
             srv.surfaces[si].pending_buffer = 0
             // wl_buffer.release: pixels are copied, buffer is
             // free for the client to reuse (GLFW waits on this
@@ -643,7 +649,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
         if wi2 >= 0 {
             let bw2 = srv.surfaces[si].buf_w
             let bh2 = srv.surfaces[si].buf_h
-            if bw2 > 0 && bh2 > 0 && !srv.wm.windows[wi2.to_u64()].maximized && !srv.wm.windows[wi2.to_u64()].fullscreen {
+            if bw2 > 0 && bh2 > 0 && !srv.surfaces[si].buf_single && !srv.wm.windows[wi2.to_u64()].maximized && !srv.wm.windows[wi2.to_u64()].fullscreen {
                 srv.wm.windows[wi2.to_u64()].w = bw2
                 srv.wm.windows[wi2.to_u64()].h = bh2
             }
@@ -669,8 +675,9 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
     if srv.surfaces[si].xdg_surface != 0 && !srv.surfaces[si].configured {
         let xsurf = srv.surfaces[si].xdg_surface
         let out: Vec<u8> = std.Vec.new()
+        srv.cfg_serial = srv.cfg_serial + 1
         let a1 = wlood.util.wire.begin_msg(mut out, xsurf, 0)
-        wlood.util.wire.push_u32(mut out, 1)
+        wlood.util.wire.push_u32(mut out, srv.cfg_serial)
         wlood.util.wire.finish_msg(mut out, a1, xsurf, 0)
         if srv.surfaces[si].toplevel != 0 {
             let top = srv.surfaces[si].toplevel
@@ -682,6 +689,9 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
         }
         send_bytes(fd, out)
         srv.surfaces[si].configured = true
+        srv.surfaces[si].cfg_sent_w = 0
+        srv.surfaces[si].cfg_sent_h = 0
+        srv.surfaces[si].cfg_sent_states = 0
         srv.configures_sent = srv.configures_sent + 1
     }
     // on first map: wl_surface.enter(output) + activated
@@ -711,6 +721,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
             wlood.util.wire.push_u32(mut aout, srv.cfg_serial)
             wlood.util.wire.finish_msg(mut aout, a2, xs2, 0)
             send_bytes(fd, aout)
+            srv.surfaces[si].cfg_sent_states = 8
         }
     }
     if srv.surfaces[si].frame_cb != 0 {
@@ -732,7 +743,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
             id: a0, client: ci, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
             xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false,
+            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
         srv.clients[ci].objs.push((a0, "wl_surface".clone()))
         return true
@@ -1208,6 +1219,80 @@ pub fn seat_send_pending_keymaps(mut srv: Server) needs { wlood.util.fdpass.FdPa
         i = i + 1
     }
 }
+/// Sync xdg configure state to clients (labwc/wlroots model):
+/// when the WM changes a mapped window's size or state
+/// (interactive resize drag, maximize/fullscreen toggle, snap,
+/// focus activation), send xdg_toplevel.configure(size, states)
+/// + xdg_surface.configure(serial) so the client resizes its
+/// buffers to match. Unchanged windows send nothing.
+pub fn seat_sync_configures(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    let i = 0u64
+    while i < srv.surfaces.len() {
+        let sf = srv.surfaces[i].clone()
+        if sf.wm_id != 0 && sf.xdg_surface != 0 && sf.toplevel != 0 && sf.configured && !sf.destroyed && sf.sub_parent == 0 && sf.client < srv.clients.len() && !srv.clients[sf.client].disconnected {
+            let wi = wlood.compositor.wm.window_index(srv.wm.windows.clone(), sf.wm_id)
+            if wi >= 0 {
+                let win = srv.wm.windows[wi.to_u64()].clone()
+                if !win.minimized {
+                    // state mask bits: 1=maximized 2=fullscreen 4=resizing 8=activated
+                    let states = 0i64
+                    if win.maximized {
+                        states = states | 1
+                    }
+                    if win.fullscreen {
+                        states = states | 2
+                    }
+                    if srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE && srv.wm.grab_id == sf.wm_id {
+                        states = states | 4
+                    }
+                    if srv.wm.focused_id == sf.wm_id {
+                        states = states | 8
+                    }
+                    // Single-pixel placeholder buffers carry no
+                    // size opinion: send 0x0 (client discretion).
+                    let desired_w = if sf.buf_single { 0 } else { win.w }
+                    let desired_h = if sf.buf_single { 0 } else { win.h }
+                    if desired_w != sf.cfg_sent_w || desired_h != sf.cfg_sent_h || states != sf.cfg_sent_states {
+                        let out: Vec<u8> = std.Vec.new()
+                        let a1 = wlood.util.wire.begin_msg(mut out, sf.toplevel, 0)
+                        wlood.util.wire.push_i32(mut out, desired_w.to_i32())
+                        wlood.util.wire.push_i32(mut out, desired_h.to_i32())
+                        // states array: u32 byte-length + values
+                        let vals: Vec<u32> = std.Vec.new()
+                        if (states & 1) != 0 {
+                            vals.push(1)
+                        }
+                        if (states & 2) != 0 {
+                            vals.push(2)
+                        }
+                        if (states & 4) != 0 {
+                            vals.push(3)
+                        }
+                        if (states & 8) != 0 {
+                            vals.push(4)
+                        }
+                        wlood.util.wire.push_u32(mut out, (vals.len() * 4).to_u32())
+                        for v in vals.view_of() {
+                            wlood.util.wire.push_u32(mut out, v)
+                        }
+                        wlood.util.wire.finish_msg(mut out, a1, sf.toplevel, 0)
+                        srv.cfg_serial = srv.cfg_serial + 1
+                        let a2 = wlood.util.wire.begin_msg(mut out, sf.xdg_surface, 0)
+                        wlood.util.wire.push_u32(mut out, srv.cfg_serial)
+                        wlood.util.wire.finish_msg(mut out, a2, sf.xdg_surface, 0)
+                        let ci = sf.client
+                        send_bytes_srv(mut srv, ci, out)
+                        srv.surfaces[i].cfg_sent_w = desired_w
+                        srv.surfaces[i].cfg_sent_h = desired_h
+                        srv.surfaces[i].cfg_sent_states = states
+                        srv.configures_sent = srv.configures_sent + 1
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+}
 
 /// Sync keyboard enter/leave with WM focus.
 pub fn seat_keyboard_focus(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
@@ -1466,6 +1551,23 @@ test "blooditor server: shm surface commit maps window with configure + frame do
         let win = srv.wm.windows[0].clone()
         assert win.title == "Hi" && win.app_id == "hi-app"
         assert win.w == 2 && win.h == 2
+        // labwc-style resize sync: WM size/state changes send
+        // xdg_toplevel.configure + xdg_surface.configure
+        srv.out_log = std.Vec.new()
+        seat_sync_configures(mut srv)
+        assert out_has(srv.clone(), 24, 0) && out_has(srv.clone(), 23, 0)
+        assert srv.configures_sent == 2
+        srv.out_log = std.Vec.new()
+        seat_sync_configures(mut srv)
+        assert srv.out_log.len() == 0 && srv.configures_sent == 2
+        srv.wm.windows[0].w = 100
+        srv.wm.windows[0].h = 50
+        seat_sync_configures(mut srv)
+        assert out_has(srv.clone(), 24, 0) && srv.configures_sent == 3
+        srv.out_log = std.Vec.new()
+        wlood.compositor.wm.toggle_maximize(mut srv.wm, srv.wm.windows[0].id)
+        seat_sync_configures(mut srv)
+        assert out_has(srv.clone(), 24, 0) && srv.configures_sent == 4
         std.os.close_quiet(std.os.from_raw(fd))
     }
 }

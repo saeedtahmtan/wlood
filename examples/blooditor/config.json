@@ -14,10 +14,10 @@
     }
   },
   "fonts": {
-    "ActiveWindow": { "name": "sans", "size": 10, "slant": "normal", "weight": "bold" },
-    "InactiveWindow": { "name": "sans", "size": 10, "slant": "normal", "weight": "normal" },
-    "MenuItem": { "name": "sans", "size": 10, "slant": "normal", "weight": "normal" },
-    "OnScreenDisplay": { "name": "sans", "size": 14, "slant": "normal", "weight": "normal" }
+    "ActiveWindow": { "name": "IBM Plex Sans", "size": 10, "slant": "normal", "weight": "bold" },
+    "InactiveWindow": { "name": "IBM Plex Sans", "size": 10, "slant": "normal", "weight": "normal" },
+    "MenuItem": { "name": "IBM Plex Sans", "size": 10, "slant": "normal", "weight": "normal" },
+    "OnScreenDisplay": { "name": "IBM Plex Sans", "size": 14, "slant": "normal", "weight": "normal" }
   },
   "desktops": { "names": ["1", "2", "3", "4"] },
   "placement": { "policy": "cascade", "cascadeOffset": { "x": 32, "y": 32 } },

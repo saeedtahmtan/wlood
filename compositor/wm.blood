@@ -996,14 +996,20 @@ pub fn cycle_release(mut wm: Wm) {
 // -- grabs (move/resize) --
 
 pub fn begin_move(mut wm: Wm, id: u64, cursor_x: f64, cursor_y: f64) {
-    unsnap(mut wm, id)
+    // labwc: interactive_begin stores the grab context only;
+    // unsnap/anchor happens on the first actual motion (see
+    // grab_motion), and fullscreen views cannot be moved.
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
         return
     }
     let t = wm.windows[idx.to_u64()]
+    if t.fullscreen {
+        return
+    }
     wm.grab_mode = GRAB_MOVE
     wm.grab_id = id
+    wm.grab_geo = frame_rect(wm, t)
     wm.grab_dx = cursor_x - t.x.to_f64()
     wm.grab_dy = cursor_y - t.y.to_f64()
 }
@@ -1011,13 +1017,24 @@ pub fn begin_move(mut wm: Wm, id: u64, cursor_x: f64, cursor_y: f64) {
 /// begin_resize: grab the frame edge nearest the cursor side
 /// (edges bitmask), like tinywl begin_interactive RESIZE.
 pub fn begin_resize(mut wm: Wm, id: u64, edges: i64, cursor_x: f64, cursor_y: f64) {
-    unsnap(mut wm, id)
+    // labwc: shaded/fullscreen views cannot be resized; a
+    // maximized/tiled view keeps its current geometry as the
+    // resize starting point (no jump at press).
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
         return
     }
-    let t = wm.windows[idx.to_u64()]
+    let t = clone_window(wm.windows[idx.to_u64()])
+    if t.fullscreen || t.shaded {
+        return
+    }
     let f = frame_rect(wm, t)
+    if t.maximized && (edges & (EDGE_LEFT | EDGE_RIGHT)) != 0 {
+        wm.windows[idx.to_u64()].maximized = false
+    }
+    if t.snapped_edge != 0 {
+        wm.windows[idx.to_u64()].snapped_edge = 0
+    }
     wm.grab_mode = GRAB_RESIZE
     wm.grab_id = id
     wm.grab_edges = edges
@@ -1037,6 +1054,41 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
         return
     }
     if wm.grab_mode == GRAB_MOVE {
+        let t0 = wm.windows[idx.to_u64()].clone()
+        if t0.snapped_edge != 0 || t0.maximized {
+            // First motion of a snapped/maximized window: restore
+            // natural size anchored so the cursor keeps the same
+            // fraction across the frame (labwc max_move_scale),
+            // clamped to the old frame origin. No jump.
+            let bw2 = wm.cfg.border_width
+            let th2 = wm.cfg.titlebar_height
+            let inset_x = if t0.decorations { bw2 } else { 0 }
+            let inset_y = if t0.decorations { bw2 + th2 } else { 0 }
+            let nat_w = if t0.saved_w > 0 { t0.saved_w } else { t0.w }
+            let nat_h = if t0.saved_h > 0 { t0.saved_h } else { t0.h }
+            let f0 = frame_rect(wm.clone(), t0)
+            let new_fw = (nat_w + 2 * inset_x).to_f64()
+            let new_fh = (nat_h + inset_y).to_f64()
+            let frac_x = if f0.w > 0 { (cursor_x - f0.x.to_f64()) / f0.w.to_f64() } else { 0.0 }
+            let frac_y = if f0.h > 0 { (cursor_y - f0.y.to_f64()) / f0.h.to_f64() } else { 0.0 }
+            let nfx = cursor_x - new_fw * frac_x
+            if nfx < f0.x.to_f64() {
+                nfx = f0.x.to_f64()
+            }
+            let nfy = cursor_y - new_fh * frac_y
+            if nfy < f0.y.to_f64() {
+                nfy = f0.y.to_f64()
+            }
+            wm.windows[idx.to_u64()].x = nfx.to_i64() + inset_x
+            wm.windows[idx.to_u64()].y = nfy.to_i64() + inset_y
+            wm.windows[idx.to_u64()].w = nat_w
+            wm.windows[idx.to_u64()].h = nat_h
+            wm.windows[idx.to_u64()].snapped_edge = 0
+            wm.windows[idx.to_u64()].maximized = false
+            wm.grab_dx = cursor_x - wm.windows[idx.to_u64()].x.to_f64()
+            wm.grab_dy = cursor_y - wm.windows[idx.to_u64()].y.to_f64()
+            return
+        }
         wm.windows[idx.to_u64()].x = (cursor_x - wm.grab_dx).to_i64()
         wm.windows[idx.to_u64()].y = (cursor_y - wm.grab_dy).to_i64()
         return

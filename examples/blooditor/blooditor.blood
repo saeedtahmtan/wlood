@@ -885,7 +885,22 @@ pub fn find_mousebind(cfg: wlood.compositor.config.Config, context: str, button:
 
 /// Pointer button: press focuses (+ starts move/resize grab
 /// by zone), release ends any grab.
+pub fn button_name(code: u32) -> str {
+    match code {
+        272 => "Left",
+        273 => "Right",
+        274 => "Middle",
+        275 => "Side",
+        276 => "Extra",
+        _ => "",
+    }
+}
+
 pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
+    pointer_button_bt(mut app, lx, ly, pressed, "Left".clone())
+}
+
+pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str) {
     app.cursor_x = lx
     app.cursor_y = ly
     if !pressed {
@@ -894,7 +909,7 @@ pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
     }
     let (found, id, zone, edges) = hit_test(app.srv.wm.clone(), lx, ly)
     if !found {
-        let rmb = find_mousebind(app.srv.wm.cfg.clone(), "Root", "Left", "Press")
+        let rmb = find_mousebind(app.srv.wm.cfg.clone(), "Root", btn_name.clone(), "Press")
         if rmb >= 0 {
             for a in app.srv.wm.cfg.mousebinds[rmb.to_u64()].actions.view_of() {
                 wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
@@ -905,7 +920,12 @@ pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
     // Mousebind layer (labwc contexts): TitleBar/Frame/Client
     // Left+Press binds override the built-in zone behavior.
     let ctx = if zone == ZONE_TITLEBAR { "TitleBar" } else if zone == ZONE_BORDER { "Frame" } else { "Client" }
-    let mb = find_mousebind(app.srv.wm.cfg.clone(), ctx, "Left", "Press")
+    let mb = find_mousebind(app.srv.wm.cfg.clone(), ctx, btn_name.clone(), "Press")
+    if mb < 0 {
+        // labwc Frame binds are Drag actions (begin on motion);
+        // our grabs begin at press, so accept the Drag bind here.
+        mb = find_mousebind(app.srv.wm.cfg.clone(), ctx, btn_name.clone(), "Drag")
+    }
     if mb >= 0 {
         let acts = app.srv.wm.cfg.mousebinds[mb.to_u64()].actions.clone()
         let handled = false
@@ -934,6 +954,9 @@ pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
         }
     }
     wlood.compositor.wm.focus_window(mut app.srv.wm, id)
+    if btn_name != "Left" && zone != ZONE_BUTTON {
+        return
+    }
     if zone == ZONE_BUTTON {
         if edges == BTN_CLOSE {
             wlood.compositor.wm.close_window(mut app.srv.wm, id)
@@ -1199,8 +1222,13 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
             pointer_motion(mut app, mx, my)
             wlood.examples.blooditor.server.seat_pointer_motion(mut app.srv, mx, my, ev.time.to_u32())
         }
+        if ev.kind == 2 {
+            // wl_pointer.leave: end any grab - the matching
+            // button release may never be delivered to us
+            wlood.compositor.wm.end_grab(mut app.srv.wm)
+        }
         if ev.kind == 4 {
-            pointer_button(mut app, app.cursor_x, app.cursor_y, ev.state == 1)
+            pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, button_name(ev.button))
             wlood.examples.blooditor.server.seat_pointer_button(mut app.srv, app.cursor_x, app.cursor_y, ev.time.to_u32(), ev.button, ev.state)
         }
         if ev.kind == 9 {

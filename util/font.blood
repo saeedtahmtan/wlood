@@ -1,0 +1,219 @@
+/// Font resolution + glyph rasterization: fontconfig picks a
+/// font file for a family/weight/slant request (labwc-style,
+/// e.g. fonts.ActiveWindow.name in config), FreeType rasterizes
+/// glyph coverage bitmaps. Handles travel as u64 (0 = null);
+/// callers fall back to the built-in bitmap font when either
+/// library is unavailable.
+namespace wlood.util.font
+
+shareable extern service Fontconfig {
+    fn match_file(family: [u8], weight: i32, slant: i32, mut out: [u8]) -> u64 = "wlood_fc_match_file"
+}
+
+shareable extern service Freetype {
+    fn init() -> u64 = "wlood_ft_init"
+    fn new_face(lib: u64, path: [u8], index: i64) -> u64 = "wlood_ft_new_face"
+    fn set_size(face: u64, px: i64) -> i32 = "wlood_ft_set_size"
+    fn load(face: u64, cp: u32) -> i32 = "wlood_ft_load"
+    fn glyph_width(face: u64) -> i64 = "wlood_ft_glyph_width"
+    fn glyph_rows(face: u64) -> i64 = "wlood_ft_glyph_rows"
+    fn glyph_left(face: u64) -> i64 = "wlood_ft_glyph_left"
+    fn glyph_top(face: u64) -> i64 = "wlood_ft_glyph_top"
+    fn glyph_advance(face: u64) -> i64 = "wlood_ft_glyph_advance"
+    fn copy_bitmap(face: u64, mut out: [u8]) -> u64 = "wlood_ft_copy_bitmap"
+    fn done_face(face: u64) = "wlood_ft_done_face"
+    fn done(lib: u64) = "wlood_ft_done"
+}
+
+/// One rasterized glyph: coverage alpha, row-major, length w*h.
+pub struct Glyph {
+    pub cp: u32,
+    pub w: i64,
+    pub h: i64,
+    pub left: i64,
+    pub top: i64,
+    pub advance: i64,
+    pub alpha: Vec<u8>,
+}
+
+pub struct Face {
+    pub file: str,
+    pub index: u64,
+    pub size_px: i64,
+    pub handle: u64,
+    pub glyphs: Vec<Glyph>,
+}
+
+pub fn empty_glyph(cp: u32) -> Glyph {
+    Glyph { cp, w: 0, h: 0, left: 0, top: 0, advance: 0, alpha: std.Vec.new() }
+}
+
+/// Resolve a fontconfig family/weight/slant to a file path.
+/// Tries the family as given, then the generic "sans".
+/// (file, index_plus_one); file is "" on failure.
+pub fn match_family(family: str, weight: i32, slant: i32) -> (str, u64) needs { Fontconfig } {
+    let out = std.buf.filled(4096, 0u8)
+    let fam: [u8] = family
+    let n = Fontconfig.match_file(fam, weight, slant, mut std.buf.view_of_mut(mut out))
+    if n == 0 {
+        return ("".clone(), 0)
+    }
+    let view = std.buf.view_of(out)
+    let end = 0u64
+    while end < view.len() && view[end] != 0 {
+        end = end + 1
+    }
+    (str.from_utf8_lossy(view[0 .. end]), n)
+}
+
+/// Load a face for (family, weight, slant) at pixel size.
+/// handle == 0 when fontconfig/FreeType is unavailable or no
+/// font matches; call sites fall back gracefully.
+pub fn load_face(lib: u64, family: str, weight_name: str, slant_name: str, size_px: i64) -> Face needs { Fontconfig, Freetype } {
+    let weight = if weight_name == "bold" { 200 } else if weight_name == "semibold" { 180 } else { 80 }
+    let slant = if slant_name == "italic" || slant_name == "oblique" { 110 } else { 100 }
+    let (file, idx1) = match_family(family.clone(), weight, slant)
+    let (path, index) = if idx1 == 0 && family != "sans" {
+        match_family("sans".clone(), weight, slant)
+    } else {
+        (file, idx1)
+    }
+    if idx1 == 0 && path == "" {
+        return Face { file: "".clone(), index: 0, size_px, handle: 0, glyphs: std.Vec.new() }
+    }
+    let face_index = if index == 0 { 0u64 } else { index - 1 }
+    let path_bytes: [u8] = path
+    let handle = Freetype.new_face(lib, path_bytes, face_index.to_i64())
+    if handle == 0 {
+        return Face { file: path.clone(), index: face_index, size_px, handle: 0, glyphs: std.Vec.new() }
+    }
+    let _ok = Freetype.set_size(handle, if size_px < 6 { 6 } else { size_px })
+    Face { file: path.clone(), index: face_index, size_px, handle, glyphs: std.Vec.new() }
+}
+
+/// Cached glyph for a codepoint (loads on miss; empty glyph box
+/// when the face is unavailable).
+pub fn glyph_for(mut face: Face, cp: u32) -> Glyph needs { Freetype } {
+    let i = 0u64
+    while i < face.glyphs.len() {
+        if face.glyphs[i].cp == cp {
+            return face.glyphs[i].clone()
+        }
+        i = i + 1
+    }
+    if face.handle == 0 {
+        let g = empty_glyph(cp)
+        face.glyphs.push(g)
+        return face.glyphs[face.glyphs.len() - 1].clone()
+    }
+    let g = if Freetype.load(face.handle, cp) == 0 {
+        // .notdef glyph
+        let _r = Freetype.load(face.handle, 0)
+        Glyph {
+            cp, w: Freetype.glyph_width(face.handle), h: Freetype.glyph_rows(face.handle),
+            left: Freetype.glyph_left(face.handle), top: Freetype.glyph_top(face.handle),
+            advance: Freetype.glyph_advance(face.handle), alpha: bitmap_bytes(face.handle),
+        }
+    } else {
+        Glyph {
+            cp, w: Freetype.glyph_width(face.handle), h: Freetype.glyph_rows(face.handle),
+            left: Freetype.glyph_left(face.handle), top: Freetype.glyph_top(face.handle),
+            advance: Freetype.glyph_advance(face.handle), alpha: bitmap_bytes(face.handle),
+        }
+    }
+    face.glyphs.push(g)
+    face.glyphs[face.glyphs.len() - 1].clone()
+}
+
+fn bitmap_bytes(handle: u64) -> Vec<u8> needs { Freetype } {
+    let cap: u64 = 65536
+    let buf = std.buf.filled(cap, 0u8)
+    let n = Freetype.copy_bitmap(handle, mut std.buf.view_of_mut(mut buf))
+    let out: Vec<u8> = std.Vec.new()
+    let view = std.buf.view_of(buf)
+    let i = 0u64
+    let lim = if n < view.len() { n } else { view.len() }
+    while i < lim {
+        out.push(view[i])
+        i = i + 1
+    }
+    out
+}
+
+/// Decode UTF-8 bytes to codepoints (invalid bytes -> U+FFFD).
+pub fn decode_utf8(bytes: [u8]) -> Vec<u32> {
+    let out: Vec<u32> = std.Vec.new()
+    let i = 0u64
+    while i < bytes.len() {
+        let b = bytes[i]
+        if b < 0x80 {
+            out.push(b.to_u32())
+            i = i + 1
+        } else if b >= 0xc2 && b <= 0xdf && i + 1 < bytes.len() {
+            out.push(((b.to_u32() & 0x1f) << 6) | (bytes[i + 1].to_u32() & 0x3f))
+            i = i + 2
+        } else if b >= 0xe0 && b <= 0xef && i + 2 < bytes.len() {
+            out.push(((b.to_u32() & 0x0f) << 12) | ((bytes[i + 1].to_u32() & 0x3f) << 6) | (bytes[i + 2].to_u32() & 0x3f))
+            i = i + 3
+        } else if b >= 0xf0 && b <= 0xf4 && i + 3 < bytes.len() {
+            out.push(((b.to_u32() & 0x07) << 18) | ((bytes[i + 1].to_u32() & 0x3f) << 12) | ((bytes[i + 2].to_u32() & 0x3f) << 6) | (bytes[i + 3].to_u32() & 0x3f))
+            i = i + 4
+        } else {
+            out.push(0xfffd)
+            i = i + 1
+        }
+    }
+    out
+}
+
+/// Advance-sum width of text in this face (real metrics).
+pub fn text_width(mut face: Face, text: str) -> i64 needs { Freetype } {
+    let bytes: [u8] = text
+    let cps = decode_utf8(bytes)
+    let total = 0i64
+    for cp in cps.view_of() {
+        let g = glyph_for(mut face, cp)
+        total = total + g.advance
+    }
+    total
+}
+
+pub fn free_face(mut face: Face) needs { Freetype } {
+    if face.handle != 0 {
+        Freetype.done_face(face.handle)
+        face.handle = 0
+    }
+}
+
+test "font: fontconfig resolves IBM Plex Sans, freetype rasterizes a glyph" {
+    provide { Fontconfig, Freetype } {
+        let (file, idx1) = match_family("IBM Plex Sans".clone(), 80, 100)
+        if idx1 > 0 {
+            assert file.contains("IBMPlexSans")
+            let lib = Freetype.init()
+            assert lib != 0
+            let face = load_face(lib, "IBM Plex Sans".clone(), "normal".clone(), "normal".clone(), 16)
+            assert face.handle != 0
+            let f = face
+            let g = glyph_for(mut f, 65)
+            assert g.w > 0 && g.h > 0 && g.alpha.len() > 0 && g.advance > 0
+            let any = false
+            for a in g.alpha.view_of() {
+                if a > 0 {
+                    any = true
+                }
+            }
+            assert any
+            assert text_width(mut f, "Hello".clone()) > 0
+            let euro: Vec<u8> = std.Vec.new()
+            for b in [97u8, 226u8, 130u8, 172u8] {
+                euro.push(b)
+            }
+            assert decode_utf8(euro.view_of()).len() == 2 && decode_utf8(euro.view_of())[1] == 0x20ac
+            free_face(mut f)
+            Freetype.done(lib)
+        }
+        let (missing, _) = match_family("sans".clone(), 80, 100)
+        let _ = missing
+    }
+}

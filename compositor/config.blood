@@ -92,7 +92,7 @@ pub struct FontCfg {
 }
 
 fn font_default(place: str) -> FontCfg {
-    FontCfg { place: place.clone(), name: "sans".clone(), size: 10.0, slant: "normal".clone(), weight: "normal".clone() }
+    FontCfg { place: place.clone(), name: "IBM Plex Sans".clone(), size: 10.0, slant: "normal".clone(), weight: "normal".clone() }
 }
 
 /// Font for a labwc place (ActiveWindow/InactiveWindow/
@@ -843,7 +843,7 @@ test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when 
     let f = font_for(cfg.clone(), "ActiveWindow".clone())
     assert f.name == "serif" && f.size == 13.0 && f.slant == "italic" && f.weight == "bold"
     let f2 = font_for(cfg.clone(), "MenuItem".clone())
-    assert f2.name == "sans" && f2.size == 10.0
+    assert f2.name == "IBM Plex Sans" && f2.size == 10.0
     assert cfg.desktops.len() == 2 && cfg.cascade_x == 40 && cfg.cascade_y == 24
     assert cfg.keybinds.len() == 2
     let bi = find_bind(cfg.clone(), MOD_ALT, "Tab".clone())
