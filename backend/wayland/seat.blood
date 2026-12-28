@@ -13,15 +13,28 @@ pub fn handle_keyboard_event(mut b: wlood.backend.wayland.backend.WaylandBackend
             if fd_pos < fds.len() && ksize > 0 && ksize < 1048576 {
                 let rawfd = fds[fd_pos]
                 fd_pos = fd_pos + 1
-                let rawbuf = std.buf.filled(ksize.to_u64(), 0u8)
-                let got = try { std.os.Libc.pread(rawfd, mut std.buf.view_of_mut(mut rawbuf), 0)? } catch { _ => 0 }
+                // loop pread until ksize satisfied (short reads
+                // truncate the dump mid-line -> xkb parse errors)
                 let data: Vec<u8> = std.Vec.new()
-                let rv = std.buf.view_of(rawbuf)
-                let i = 0u64
-                while i < got.to_u64() && i < rv.len() {
-                    std.Vec.push_byte(mut data, rv[i])
-                    i = i + 1
+                let remaining = ksize.to_i64()
+                let offset = 0i64
+                while remaining > 0 {
+                    let chunk = if remaining > 8192 { 8192 } else { remaining }
+                    let rawbuf = std.buf.filled(chunk.to_u64(), 0u8)
+                    let got = try { std.os.Libc.pread(rawfd, mut std.buf.view_of_mut(mut rawbuf), offset)? } catch { _ => 0 }
+                    if got <= 0 {
+                        break
+                    }
+                    let rv = std.buf.view_of(rawbuf)
+                    let i = 0u64
+                    while i < got.to_u64() && i < rv.len() {
+                        std.Vec.push_byte(mut data, rv[i])
+                        i = i + 1
+                    }
+                    offset = offset + got
+                    remaining = remaining - got
                 }
+                let got = data.len().to_i64()
                 if got > 0 {
                     b.kb_format = fmt
                     b.kb_data = data

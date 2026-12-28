@@ -193,6 +193,10 @@ pub struct DrawCmd {
     pub r: i64,
     pub g: i64,
     pub b: i64,
+    /// Client-local surface id for DRAW_BUFFER subsurfaces
+    /// (0 = resolve via win_id), with its client index.
+    pub surf_client: u64,
+    pub surf_id: u32,
 }
 
 pub struct App {
@@ -226,6 +230,7 @@ pub struct App {
     pub cursor_serial: u32,
     /// Host xkb depressed modifiers mask (for WM keybinds).
     pub kb_mods: u32,
+    pub last_maps: u64,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -241,6 +246,7 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         cursor_set: false,
         cursor_serial: 0,
         kb_mods: 0,
+        last_maps: 0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -456,7 +462,7 @@ fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.Egl
 pub fn rounded_strips(cmd: DrawCmd) -> Vec<DrawCmd> {
     let out: Vec<DrawCmd> = std.Vec.new()
     if cmd.radius <= 0 || cmd.w <= 0 || cmd.h <= 0 {
-        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b, surf_client: cmd.surf_client, surf_id: cmd.surf_id })
         return out
     }
     let r = cmd.radius
@@ -471,15 +477,15 @@ pub fn rounded_strips(cmd: DrawCmd) -> Vec<DrawCmd> {
     while dy < r {
         let li = if (cmd.corners & wlood.compositor.wm.CORNER_TL) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
         let ri = if (cmd.corners & wlood.compositor.wm.CORNER_TR) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
-        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x + li, y: cmd.y + dy, w: cmd.w - li - ri, h: 1, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x + li, y: cmd.y + dy, w: cmd.w - li - ri, h: 1, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b, surf_client: cmd.surf_client, surf_id: cmd.surf_id })
         let bli = if (cmd.corners & wlood.compositor.wm.CORNER_BL) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
         let bri = if (cmd.corners & wlood.compositor.wm.CORNER_BR) != 0 { wlood.compositor.wm.corner_inset(r, dy) } else { 0 }
-        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x + bli, y: cmd.y + cmd.h - 1 - dy, w: cmd.w - bli - bri, h: 1, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x + bli, y: cmd.y + cmd.h - 1 - dy, w: cmd.w - bli - bri, h: 1, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b, surf_client: cmd.surf_client, surf_id: cmd.surf_id })
         dy = dy + 1
     }
     // middle band
     if cmd.h > 2 * r {
-        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x, y: cmd.y + r, w: cmd.w, h: cmd.h - 2 * r, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b })
+        out.push(DrawCmd { kind: cmd.kind, win_id: cmd.win_id, x: cmd.x, y: cmd.y + r, w: cmd.w, h: cmd.h - 2 * r, radius: 0, corners: cmd.corners, text: cmd.text.clone(), r: cmd.r, g: cmd.g, b: cmd.b, surf_client: cmd.surf_client, surf_id: cmd.surf_id })
     }
     out
 }
@@ -635,7 +641,19 @@ fn buffer_surface_index(srv: wlood.examples.blooditor.server.Server, wm_id: u64)
 }
 
 fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
-    let si = buffer_surface_index(app.srv, cmd.win_id)
+    let si = if cmd.surf_id != 0 {
+        let found_s: i64 = -1
+        let i = 0u64
+        while i < app.srv.surfaces.len() {
+            if app.srv.surfaces[i].client == cmd.surf_client && app.srv.surfaces[i].id == cmd.surf_id {
+                found_s = i.to_i64()
+            }
+            i = i + 1
+        }
+        found_s
+    } else {
+        buffer_surface_index(app.srv, cmd.win_id)
+    }
     if si < 0 {
         return
     }
@@ -929,7 +947,7 @@ pub fn key(mut app: App, mods: u32, key_name: str) -> bool {
 }
 
 fn mk_symbol(win_id: u64, x: i64, y: i64, w: i64, h: i64) -> DrawCmd {
-    DrawCmd { kind: DRAW_SYMBOL, win_id, x, y, w, h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_SYMBOL.0, g: RGB_SYMBOL.1, b: RGB_SYMBOL.2 }
+    DrawCmd { kind: DRAW_SYMBOL, win_id, x, y, w, h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_SYMBOL.0, g: RGB_SYMBOL.1, b: RGB_SYMBOL.2 , surf_client: 0, surf_id: 0 }
 }
 
 fn symbol_cmds(win_id: u64, bk: i64, br: wlood.compositor.wm.Rect) -> Vec<DrawCmd> {
@@ -972,14 +990,14 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
             let focused = t.id == wm.focused_id
             let (fr, fg, fb2) = rgb_of(if focused { wm.cfg.border_color } else { wm.cfg.border_color_inactive })
             let (tr, tg, tb2) = rgb_of(if focused { wm.cfg.titlebar_active_bg } else { wm.cfg.titlebar_inactive_bg })
-            out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: rad, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: fr, g: fg, b: fb2 })
-            out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: rad, corners: wlood.compositor.wm.CORNER_TL | wlood.compositor.wm.CORNER_TR, text: "".clone(), r: tr, g: tg, b: tb2 })
-            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 })
+            out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: rad, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: fr, g: fg, b: fb2 , surf_client: 0, surf_id: 0 })
+            out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: rad, corners: wlood.compositor.wm.CORNER_TL | wlood.compositor.wm.CORNER_TR, text: "".clone(), r: tr, g: tg, b: tb2 , surf_client: 0, surf_id: 0 })
+            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 , surf_client: 0, surf_id: 0 })
             // client buffer snapshot (CPU-presented; GPU draws
             // rects only for now — present uses CPU pixels)
             let si = buffer_surface_index(app.srv, t.id)
             if si >= 0 {
-                out.push(DrawCmd { kind: DRAW_BUFFER, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0 })
+                out.push(DrawCmd { kind: DRAW_BUFFER, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0 , surf_client: 0, surf_id: 0 })
             }
             if t.decorations && !t.fullscreen {
                 let btns = button_rects(wm.clone(), t)
@@ -987,7 +1005,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
                 let show_icon = has_icon(wm.cfg.titlebar_layout.clone())
                 if show_icon {
                     let (ir, ig, ib) = app_color(t.app_id.clone())
-                    out.push(DrawCmd { kind: DRAW_ICON, win_id: t.id, x: icon_r.x, y: icon_r.y, w: icon_r.w, h: icon_r.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: ir, g: ig, b: ib })
+                    out.push(DrawCmd { kind: DRAW_ICON, win_id: t.id, x: icon_r.x, y: icon_r.y, w: icon_r.w, h: icon_r.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: ir, g: ig, b: ib , surf_client: 0, surf_id: 0 })
                 }
                 let text_x = if show_icon { icon_r.x + icon_r.w + 6 } else { f.x + wm.cfg.border_width + 6 }
                 let btns_x = if btns.len() > 0 { btns[0].1.x } else { f.x + f.w - wm.cfg.border_width }
@@ -995,10 +1013,10 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
                 if avail > 8 {
                     let (txr, txg, txb) = rgb_of(if focused { wm.cfg.titlebar_active_text } else { wm.cfg.titlebar_inactive_text })
                     let shown = truncate_title(app.ui_shell, app.ui_ok, wm.cfg.clone(), t.title.clone(), focused, avail)
-                    out.push(DrawCmd { kind: DRAW_TEXT, win_id: t.id, x: text_x, y: tb.y + (tb.h - 16) / 2, w: avail, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown, r: txr, g: txg, b: txb })
+                    out.push(DrawCmd { kind: DRAW_TEXT, win_id: t.id, x: text_x, y: tb.y + (tb.h - 16) / 2, w: avail, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown, r: txr, g: txg, b: txb , surf_client: 0, surf_id: 0 })
                 }
                 for (bk, br) in btns.view_of() {
-                    out.push(DrawCmd { kind: DRAW_BUTTON, win_id: t.id, x: br.x, y: br.y, w: br.w, h: br.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_BUTTON.0, g: RGB_BUTTON.1, b: RGB_BUTTON.2 })
+                    out.push(DrawCmd { kind: DRAW_BUTTON, win_id: t.id, x: br.x, y: br.y, w: br.w, h: br.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_BUTTON.0, g: RGB_BUTTON.1, b: RGB_BUTTON.2 , surf_client: 0, surf_id: 0 })
                     for sc in symbol_cmds(t.id, bk, br).view_of() {
                         out.push(sc.clone())
                     }
@@ -1018,10 +1036,10 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
     if !any_visible {
         let title = "blooditor"
         let tw = 9 * 18
-        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - tw) / 2, y: app.out_h / 2 - 20, w: tw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: title.clone(), r: 120, g: 124, b: 140 })
+        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - tw) / 2, y: app.out_h / 2 - 20, w: tw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: title.clone(), r: 120, g: 124, b: 140 , surf_client: 0, surf_id: 0 })
         let sub = "no windows yet"
         let sw = 14 * 18
-        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - sw) / 2, y: app.out_h / 2 + 4, w: sw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: sub.clone(), r: 84, g: 88, b: 104 })
+        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - sw) / 2, y: app.out_h / 2 + 4, w: sw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: sub.clone(), r: 84, g: 88, b: 104 , surf_client: 0, surf_id: 0 })
     }
     app.last_frame = out
     app.frames = app.frames + 1
@@ -1191,6 +1209,10 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.
     let _gpu = draw_frame_gpu(mut app)
     let _presented = present_frame(mut app)
     let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    if app.srv.maps != app.last_maps {
+        app.last_maps = app.srv.maps
+        let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: client window mapped (total ${app.srv.maps})\n"))? } catch { _ => {} }
+    }
     drain_host_input(mut app)
     if app.host_ok && app.host.cfg_w > 0 && app.host.cfg_h > 0 && (app.host.cfg_w != app.out_w || app.host.cfg_h != app.out_h) {
         resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
