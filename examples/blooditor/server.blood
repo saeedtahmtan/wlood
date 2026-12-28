@@ -208,7 +208,7 @@ fn reply_registry(srv_fd: i32, registry: u32) needs { wlood.util.fdpass.FdPass }
 
 /// Dispatch all complete messages currently in a client's
 /// receive buffer. Returns messages handled.
-pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpass.FdPass, std.os.Libc } {
+pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpass.FdPass, std.os.Libc, std.sys.Stdio } {
     let handled = 0u64
     let fd = srv.clients[ci].fd
     let guard = 0u64
@@ -472,7 +472,7 @@ fn drop_disconnected(mut srv: Server) needs { std.os.Libc } {
 /// One event-loop iteration: accept, recv+dispatch per
 /// client, drain WM spawns, honor Exit. Returns false when
 /// the server should stop (Exit requested or not running).
-pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     if !srv.running {
         return false
     }
@@ -503,7 +503,7 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
 }
 
 /// Run the loop until Exit is requested via the WM.
-pub fn run(mut srv: Server) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn run(mut srv: Server) needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     while tick(mut srv, 100) {
     }
 }
@@ -603,7 +603,7 @@ fn send_frame_done(srv_fd: i32, callback: u32, time_ms: u32) needs { wlood.util.
     send_bytes(srv_fd, out)
 }
 
-fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass } {
+fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass, std.sys.Stdio } {
     let fd = srv.clients[ci].fd
     let surf = srv.surfaces[si].clone()
     if surf.pending_buffer != 0 {
@@ -673,7 +673,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
 
 /// Handle wl_compositor/wl_surface/wl_shm_pool/xdg requests.
 /// Returns true when the (object, opcode) pair was handled.
-fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec<u8>) -> bool needs { wlood.util.fdpass.FdPass, std.os.Libc } {
+fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec<u8>) -> bool needs { wlood.util.fdpass.FdPass, std.os.Libc, std.sys.Stdio } {
     let iface = obj_iface(srv, ci, h.object)
     let a0 = wlood.util.wire.read_u32_at(msg.view_of(), 8)
     if iface == "wl_compositor" && h.opcode == 0 {
@@ -1385,7 +1385,7 @@ fn craft_client_window() -> Vec<u8> {
 }
 
 test "blooditor server: shm surface commit maps window with configure + frame done" {
-    provide { std.os.Libc, wlood.util.fdpass.FdPass } {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio.Capture } {
         // stage pool file: 2x2 BGRA [blueish, greenish, reddish, white]
         let path = "/tmp/blooditor-test-pool"
         let fd = try { std.os.Libc.open(path, 66, 420u32)? } catch { _ => return }
@@ -1436,7 +1436,7 @@ fn out_has(srv: Server, want_obj: u32, want_op: u16) -> bool {
 }
 
 test "blooditor server seat: capabilities, output info, pointer enter/motion/button, keyboard enter/key" {
-    provide { std.os.Libc, wlood.util.fdpass.FdPass } {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio.Capture } {
         let path = "/tmp/blooditor-test-pool2"
         let fd = try { std.os.Libc.open(path, 66, 420u32)? } catch { _ => return }
         let bytes: Vec<u8> = std.Vec.new()
