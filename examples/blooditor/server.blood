@@ -27,6 +27,7 @@ pub fn globals() -> Vec<Global> {
     gs.push(Global { name: 9, iface: "wp_single_pixel_buffer_manager_v1".clone(), version: 1 })
     gs.push(Global { name: 10, iface: "wl_subcompositor".clone(), version: 1 })
     gs.push(Global { name: 11, iface: "zxdg_decoration_manager_v1".clone(), version: 1 })
+    gs.push(Global { name: 12, iface: "xdg_activation_v1".clone(), version: 1 })
     gs
 }
 
@@ -118,6 +119,11 @@ pub struct Server {
     pub buffers: Vec<SBuffer>,
     pub next_wm_id: u64,
     pub next_surf_uid: u64,
+    pub cur_client: i64,
+    pub cur_surf: u32,
+    pub cur_hot_x: i64,
+    pub cur_hot_y: i64,
+    pub act_counter: u64,
     pub configures_sent: u64,
     pub frame_dones_sent: u64,
     pub maps: u64,
@@ -134,7 +140,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
-        next_wm_id: 1, next_surf_uid: 0, configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
@@ -662,7 +668,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
     // map to a WM window on first committed buffer
     // (subsurfaces render inside their parent instead)
     let just_mapped = false
-    if srv.surfaces[si].wm_id == 0 && srv.surfaces[si].buffer != 0 && srv.surfaces[si].sub_parent == 0 {
+    if srv.surfaces[si].wm_id == 0 && srv.surfaces[si].buffer != 0 && srv.surfaces[si].sub_parent == 0 && srv.surfaces[si].xdg_surface != 0 {
         just_mapped = true
         let wid = srv.next_wm_id
         srv.next_wm_id = wid + 1
@@ -1032,6 +1038,52 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: Vec
             }
             .None => return false,
         }
+    }
+    if iface == "wl_pointer" && h.opcode == 0 {
+        // set_cursor(serial, surface, hotspot_x, hotspot_y):
+        // record it; the app layer forwards the cursor surface
+        // snapshot to the host pointer.
+        let csurf = wlood.util.wire.read_u32_at(msg.view_of(), 12)
+        srv.cur_surf = csurf
+        srv.cur_hot_x = wlood.util.wire.read_i32_at(msg.view_of(), 16).to_i64()
+        srv.cur_hot_y = wlood.util.wire.read_i32_at(msg.view_of(), 20).to_i64()
+        srv.cur_client = if csurf != 0 { ci.to_i64() } else { -1 }
+        return true
+    }
+    if iface == "xdg_activation_v1" && h.opcode == 1 {
+        // get_activation_token(new_id)
+        srv.clients[ci].objs.push((a0, "xdg_activation_token_v1".clone()))
+        return true
+    }
+    if iface == "xdg_activation_token_v1" && h.opcode == 3 {
+        // commit: issue a token
+        srv.act_counter = srv.act_counter + 1
+        let token = "blooditor-${srv.act_counter}"
+        let out: Vec<u8> = std.Vec.new()
+        let a = wlood.util.wire.begin_msg(mut out, h.object, 0)
+        out = wlood.util.wire.put_len_string(move out, path_bytes(token.clone()).view_of())
+        wlood.util.wire.finish_msg(mut out, a, h.object, 0)
+        send_bytes_srv(mut srv, ci, out)
+        return true
+    }
+    if iface == "xdg_activation_token_v1" {
+        // set_serial/set_app_id/set_surface/destroy: accepted
+        return true
+    }
+    if iface == "xdg_activation_v1" && h.opcode == 2 {
+        // activate(token, surface): focus the surface's window
+        let r = wlood.util.wire.reader_at(msg.view_of(), 8)
+        let rr = r
+        let _tok = wlood.util.wire.read_string(mut rr)
+        let surf_id = wlood.util.wire.read_u32(mut rr) ?? 0
+        let si = surface_index(srv, ci, surf_id)
+        if si >= 0 {
+            let wid = srv.surfaces[si.to_u64()].wm_id
+            if wid != 0 {
+                wlood.compositor.wm.focus_window(mut srv.wm, wid)
+            }
+        }
+        return true
     }
     false
 }
@@ -1451,7 +1503,7 @@ test "blooditor server: globals, sync+registry wire replies, bind bookkeeping, u
         .Some(b) => assert str.from_utf8_lossy(b.view_of()) == "xdg_wm_base",
         .None => assert false,
     }
-    assert globals().len() == 11 && globals()[2].iface == "xdg_wm_base"
+    assert globals().len() == 12 && globals()[2].iface == "xdg_wm_base"
 }
 
 fn craft_sync_and_registry() -> Vec<u8> {

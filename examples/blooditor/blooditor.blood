@@ -255,6 +255,9 @@ pub struct App {
     pub perf_draw_ms: i64,
     pub perf_present_ms: i64,
     pub surf_tex: Vec<SurfTex>,
+    pub cur_applied_uid: u64,
+    pub cur_applied_gen: u64,
+    pub cur_applied_serial: u32,
     pub last_click_ms: u64,
     pub last_click_win: u64,
     pub last_click_x: f64,
@@ -281,6 +284,7 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         dmg_x0: 0, dmg_y0: 0, dmg_x1: OUT_W, dmg_y1: OUT_H, full_redraw: true, config_path: "".clone(),
         last_srv_messages: 0, perf_on: false, perf_frames: 0, perf_in_ms: 0, perf_draw_ms: 0, perf_present_ms: 0,
         surf_tex: std.Vec.new(),
+        cur_applied_uid: 0, cur_applied_gen: 0, cur_applied_serial: 0,
         last_click_ms: 0, last_click_win: 0, last_click_x: 0.0, last_click_y: 0.0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
@@ -1702,6 +1706,33 @@ pub fn cursor_pixels() -> Vec<u32> {
 pub fn apply_cursor(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Host, std.sys.Signals, std.Unsafe, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     if !app.host_ok || app.host.seat_ptr == 0 {
         return false
+    }
+    // Client-set cursor (wl_pointer.set_cursor): forward the
+    // cursor surface snapshot to the host pointer.
+    if app.srv.cur_surf != 0 && app.srv.cur_client >= 0 {
+        let ci = app.srv.cur_client.to_u64()
+        let i = 0u64
+        while i < app.srv.surfaces.len() {
+            let sf = app.srv.surfaces[i].clone()
+            if sf.client == ci && sf.id == app.srv.cur_surf && sf.pixels.len() > 0 && sf.buf_w > 0 && sf.buf_h > 0 {
+                if app.cur_applied_uid == sf.uid && app.cur_applied_gen == sf.commit_gen && app.cur_applied_serial == app.host.last_serial {
+                    return true
+                }
+                let ok = wlood.backend.wayland.output.set_cursor(mut app.host, sf.pixels.view_of(), sf.buf_w, sf.buf_h, app.srv.cur_hot_x, app.srv.cur_hot_y, true)
+                if ok {
+                    app.cur_applied_uid = sf.uid
+                    app.cur_applied_gen = sf.commit_gen
+                    app.cur_applied_serial = app.host.last_serial
+                    app.cursor_set = false
+                }
+                return ok
+            }
+            i = i + 1
+        }
+        // cursor surface has no buffer yet: fall through to the
+        // built-in bitmap below
+    } else {
+        app.cur_applied_uid = 0
     }
     if app.cursor_set && app.cursor_serial == app.host.last_serial {
         return true
