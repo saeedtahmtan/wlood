@@ -24,11 +24,25 @@ fn runtime_dir() -> str needs { std.sys.Host, std.sys.Env } {
     }
 }
 
+fn needs_runtime_fallback() -> bool needs { std.sys.Host, std.sys.Env } {
+    let runtime = std.sys.Env.var("XDG_RUNTIME_DIR")
+    match runtime {
+        .Some(_) => false,
+        .None => true,
+    }
+}
+
 fn run_app(startup: str) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
     let dir = runtime_dir()
+    if needs_runtime_fallback() {
+        // Children inherit our env: give them the same
+        // XDG_RUNTIME_DIR we bound the socket under, so a
+        // plain ./wlood with no env set works end-to-end.
+        let _rc = wlood.util.fdpass.FdPass.setenv("XDG_RUNTIME_DIR".clone(), "/tmp".clone())
+    }
     let bound = false
     let n = 0u64
     while n < 16 && !bound {

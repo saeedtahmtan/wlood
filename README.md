@@ -37,7 +37,9 @@ blood build --dev
   keybind config (`compositor/config.blood`), pointer hit-testing with
   move/resize grabs, and **GPU-first rendering** — GLES2/EGL (GBM dmabuf target,
   plain-texture FBO fallback) with pixman CPU rendering as fallback.
-  Run it: `./wlood [-s startup-command]`, then clients connect via
-  `WAYLAND_DISPLAY=wayland-0` under `$XDG_RUNTIME_DIR`.
+  Run it: `./wlood [-s startup-command]` — no env setup needed: it picks
+  `$XDG_RUNTIME_DIR` (creating it if missing) or falls back to `/tmp`, binds
+  the first free `wayland-N` socket there, and exports matching
+  `WAYLAND_DISPLAY`/`XDG_RUNTIME_DIR` to the startup command's children.
 - Next: per-protocol client dispatch beyond wl_display (compositor/surface,
   xdg-shell, seat, layer-shell) and real output scanout.

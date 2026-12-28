@@ -168,3 +168,13 @@ int wlood_spawn_shell(const char *cmd, unsigned long cmd_len,
     }
     return (int)pid;
 }
+
+int wlood_setenv(const char *name, unsigned long name_len,
+                 const char *val, unsigned long val_len) {
+    char name_buf[256], val_buf[4096];
+    if (copy_bounded(name_buf, name, name_len, sizeof(name_buf)) < 0)
+        return -1;
+    if (copy_bounded(val_buf, val, val_len, sizeof(val_buf)) < 0)
+        return -1;
+    return setenv(name_buf, val_buf, 1) == 0 ? 0 : -1;
+}
