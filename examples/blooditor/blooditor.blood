@@ -218,6 +218,11 @@ pub struct App {
     /// outer compositor): blooditor's screen when connected.
     pub host: wlood.backend.wayland.backend.WaylandBackend,
     pub host_ok: bool,
+    /// Current output size (host configure may resize it).
+    pub out_w: i64,
+    pub out_h: i64,
+    pub cursor_set: bool,
+    pub cursor_serial: u32,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -228,6 +233,10 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         gb: wlood.render.gles2.renderer.empty_buffer(0),
         gbm_device: 0, gpu_frames: 0,
         pixels: wlood.util.mem.filled_vec((OUT_W * OUT_H * 4).to_u64(), 0),
+        out_w: OUT_W,
+        out_h: OUT_H,
+        cursor_set: false,
+        cursor_serial: 0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -279,8 +288,8 @@ pub fn present_frame(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.
         return false
     }
     let px = pixels_u32(app.pixels.view_of())
-    let damage = wlood.util.region.Rect { x0: 0, y0: 0, x1: OUT_W, y1: OUT_H }
-    let ok = wlood.backend.wayland.output.present(mut app.host, px.view_of(), OUT_W, OUT_H, damage)
+    let damage = wlood.util.region.Rect { x0: 0, y0: 0, x1: app.out_w, y1: app.out_h }
+    let ok = wlood.backend.wayland.output.present(mut app.host, px.view_of(), app.out_w, app.out_h, damage)
     if ok {
         let _done = wlood.backend.wayland.output.wait_frame(mut app.host)
     }
@@ -487,7 +496,7 @@ pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.
         return false
     }
     let bg = wlood.render.pass.RectOptions {
-        box: wlood.util.box.Box { x: 0, y: 0, width: OUT_W, height: OUT_H },
+        box: wlood.util.box.Box { x: 0, y: 0, width: app.out_w, height: app.out_h },
         color: bg_color(), has_clip: false,
         clip: wlood.util.region.new_region(), blend_mode: wlood.render.pass.BLEND_NONE,
     }
@@ -541,10 +550,10 @@ pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.
 }
 
 fn set_px(mut app: App, x: i64, y: i64, r: i64, g: i64, b: i64) {
-    if x < 0 || y < 0 || x >= OUT_W || y >= OUT_H {
+    if x < 0 || y < 0 || x >= app.out_w || y >= app.out_h {
         return
     }
-    let at = ((y * OUT_W + x) * 4).to_u64()
+    let at = ((y * app.out_w + x) * 4).to_u64()
     if at + 3 < app.pixels.len() {
         app.pixels[at] = b.to_u8()
         app.pixels[at + 1] = g.to_u8()
@@ -557,8 +566,8 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg:
     let (bb, gg, rr) = (pb.to_u8(), pg.to_u8(), pr.to_u8())
     let xa = if x0 < 0 { 0 } else { x0 }
     let ya = if y0 < 0 { 0 } else { y0 }
-    let xb = if x0 + w > OUT_W { OUT_W } else { x0 + w }
-    let yb = if y0 + h > OUT_H { OUT_H } else { y0 + h }
+    let xb = if x0 + w > app.out_w { app.out_w } else { x0 + w }
+    let yb = if y0 + h > app.out_h { app.out_h } else { y0 + h }
     let rect = wlood.compositor.wm.Rect { x: x0, y: y0, w, h }
     let yy = ya
     while yy < yb {
@@ -568,7 +577,7 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg:
                 xx = xx + 1
                 continue
             }
-            let at = ((yy * OUT_W + xx) * 4).to_u64()
+            let at = ((yy * app.out_w + xx) * 4).to_u64()
             if at + 3 < app.pixels.len() {
                 app.pixels[at] = bb
                 app.pixels[at + 1] = gg
@@ -610,7 +619,7 @@ fn render_text_cpu(mut app: App, cmd: DrawCmd) {
 
 fn draw_frame_cpu(mut app: App) {
     // background clear (pixman path executes the same list)
-    fill_rect_pixels(mut app, 0, 0, OUT_W, OUT_H, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
+    fill_rect_pixels(mut app, 0, 0, app.out_w, app.out_h, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
     let i = 0u64
     while i < app.last_frame.len() {
         let cmd = app.last_frame[i].clone()
@@ -943,6 +952,23 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
             }
         }
     }
+    // Empty desktop treatment (like labwc's bare background,
+    // with a centered label so an empty nested session is
+    // visibly blooditor rather than a black rectangle).
+    let any_visible = false
+    for t in wm.windows.view_of() {
+        if !t.minimized {
+            any_visible = true
+        }
+    }
+    if !any_visible {
+        let title = "blooditor"
+        let tw = 9 * 18
+        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - tw) / 2, y: app.out_h / 2 - 20, w: tw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: title.clone(), r: 120, g: 124, b: 140 })
+        let sub = "no windows yet"
+        let sw = 14 * 18
+        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - sw) / 2, y: app.out_h / 2 + 4, w: sw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: sub.clone(), r: 84, g: 88, b: 104 })
+    }
     app.last_frame = out
     app.frames = app.frames + 1
     draw_frame_cpu(mut app)
@@ -950,11 +976,97 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
 
 /// One app tick: server loop iteration + frame composition.
 /// Returns false when the server should stop.
+/// 16x16 arrow cursor bitmap ('.' transparent, '#' black
+/// outline, 'W' white fill), hotspot at the tip (0,0).
+pub fn cursor_pixels() -> Vec<u32> {
+    let rows = "##..............#W#.............#WW.............#WWW............#WWWW...........#WWWWW..........#WWWWWW.........#WWWWWWW........#WWWWWWWW.......#WWWWWWWWW......#WWWWWWWWWW.....#WWWWW..........#WW#WW..........#W#.#WW.........##..#WW.........##....#W........."
+    let bytes: [u8] = rows
+    let out: Vec<u32> = std.Vec.new()
+    let i = 0u64
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c == 35 {
+            out.push(0xff000000)
+        }
+        if c == 87 {
+            out.push(0xffffffff)
+        }
+        if c == 46 {
+            out.push(0x00000000)
+        }
+        i = i + 1
+    }
+    out
+}
+
+/// Install/refresh the host cursor surface when the host
+/// pointer serial changes (enter/button events).
+pub fn apply_cursor(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Host, std.sys.Signals, std.Unsafe, wlood.util.fdpass.FdPass } {
+    if !app.host_ok || app.host.seat_ptr == 0 {
+        return false
+    }
+    if app.cursor_set && app.cursor_serial == app.host.last_serial {
+        return true
+    }
+    let px = cursor_pixels()
+    let ok = wlood.backend.wayland.output.set_cursor(mut app.host, px.view_of(), 16, 16, 0, 0, true)
+    if ok {
+        app.cursor_set = true
+        app.cursor_serial = app.host.last_serial
+    }
+    ok
+}
+
+/// Resize output to the host-configured size (xdg_toplevel
+/// configure): realloc framebuffer, move work area, drop the
+/// GPU target (recreated lazily is future work; CPU presents).
+pub fn resize_output(mut app: App, w: i64, h: i64) needs { std.sys.Host } {
+    if w <= 0 || h <= 0 || (w == app.out_w && h == app.out_h) {
+        return
+    }
+    app.out_w = w
+    app.out_h = h
+    app.pixels = wlood.util.mem.filled_vec((w * h * 4).to_u64(), 0)
+    app.gpu_ok = false
+    app.renderer_kind = RENDER_PIXMAN
+    app.cursor_set = false
+    let gap = app.srv.wm.cfg.gap
+    app.srv.wm.area_x = gap
+    app.srv.wm.area_y = gap
+    app.srv.wm.area_w = w - 2 * gap
+    app.srv.wm.area_h = h - 2 * gap
+    let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: output resized ${w}x${h}\n"))? } catch { _ => {} }
+}
+
+/// Forward host pointer events (nested window input) into
+/// the WM: motion moves the blooditor cursor/grabs, buttons
+/// press/release by zone. Keyboard events are counted later
+/// once xkb state lands; motion uses current cursor pos for
+/// buttons (host sends motion separately, like wlroots).
+pub fn drain_host_input(mut app: App) {
+    let events = std.mem.replace(mut app.host.events, std.Vec.new())
+    for ev in events.view_of() {
+        if ev.kind == 1 || ev.kind == 3 {
+            pointer_motion(mut app, (ev.x >> 8).to_f64(), (ev.y >> 8).to_f64())
+        }
+        if ev.kind == 4 {
+            pointer_button(mut app, app.cursor_x, app.cursor_y, ev.state == 1)
+        }
+    }
+}
+
 pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe } {
-    let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    // Present first (latency: first frame must not wait a
+    // full listener poll), then service clients.
     draw_frame(mut app)
     let _gpu = draw_frame_gpu(mut app)
     let _presented = present_frame(mut app)
+    let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    drain_host_input(mut app)
+    if app.host_ok && app.host.cfg_w > 0 && app.host.cfg_h > 0 && (app.host.cfg_w != app.out_w || app.host.cfg_h != app.out_h) {
+        resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
+    }
+    let _cursor = apply_cursor(mut app)
     alive
 }
 
@@ -1153,6 +1265,8 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
         assert has_icon("icon:iconify,max,close".clone())
         assert !has_icon("max,close".clone())
         // ui measure path (estimate fallback allowed when host absent)
+        assert cursor_pixels().len() == 256
+        assert cursor_pixels()[0] == 0xff000000
         let w_est = measure_title(app.ui_shell, app.ui_ok, app.srv.wm.cfg.clone(), "hello".clone(), true)
         assert w_est > 0.0
             destroy_app(move app)

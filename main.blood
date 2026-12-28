@@ -214,7 +214,16 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     // GPU first: open the render node and init the GLES2 path;
     // falls back to pixman CPU rendering when unavailable.
     let drm_fd = try { std.os.Libc.open("/dev/dri/renderD128", 2, 0u32)? } catch { _ => -1 }
-    let _ui_started = wlood.examples.blooditor.blooditor.init_ui(mut app)
+    // pkg/ui metrics are opt-in: opening its native GPU
+    // engine costs ~1.5s of ICD probing in this environment.
+    // Default uses the estimate fallback in measure_title.
+    let ui_metrics = std.sys.Env.var("BLOODITOR_UI_METRICS")
+    match ui_metrics {
+        .Some(_) => {
+            let _ui_started = wlood.examples.blooditor.blooditor.init_ui(mut app)
+        }
+        .None => {}
+    }
     let gpu_started = wlood.examples.blooditor.blooditor.init_gpu(mut app, drm_fd)
     // Nested host output: connect to the outer compositor
     // (WAYLAND_DISPLAY / WSLg socket) and present there.

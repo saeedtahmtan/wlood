@@ -197,7 +197,7 @@ pub fn set_cursor(mut b: wlood.backend.wayland.backend.WaylandBackend, pixels: [
         try { std.sys.Fs.truncate(file, size)? } catch { _ => {} }
         let raw = file.borrow().raw_fd()
         let map = try { std.sys.mmap_shm_rw_fd(file)? } catch { _ => std.SharedReadWriteMap.empty() }
-        std.os.close_quiet(move file)
+        // file stays open until after the SCM_RIGHTS flush below
         if b.cursor_fd >= 0 {
             std.os.close_quiet(std.os.from_raw(b.cursor_fd))
         }
@@ -211,6 +211,8 @@ pub fn set_cursor(mut b: wlood.backend.wayland.backend.WaylandBackend, pixels: [
         wlood.backend.wayland.backend.finish_req(mut b, atp, b.shm, 0)
         b.out_fds.push(raw)
         wlood.backend.wayland.backend.flush(mut b)
+        std.os.close_quiet(move file)
+        b.cursor_fd = -1
         b.cursor_buffer = wlood.backend.wayland.backend.alloc_id(mut b)
         let atb = wlood.backend.wayland.backend.begin_req(mut b, b.cursor_pool, 0)
         wlood.util.wire.push_u32(mut b.out, b.cursor_buffer)

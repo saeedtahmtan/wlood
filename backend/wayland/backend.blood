@@ -40,6 +40,9 @@ pub struct WaylandBackend {
     pub toplevel: u32,
     pub last_serial: u32,
     pub configured: bool,
+    /// Last xdg_toplevel.configure size (0 = client-discretion).
+    pub cfg_w: i64,
+    pub cfg_h: i64,
     pub configure_serial: u32,
     pub frame_done: bool,
     pub pending: Vec<u8>,
@@ -118,7 +121,7 @@ fn empty_backend() -> WaylandBackend needs { std.os.Libc } {
         fd: pfd, raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
         next_id: 4, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
         seat_ptr: 0, seat_kb: 0, deco_mgr: 0, comp_ver: 0, surface: 0, xdg_surface: 0,
-        toplevel: 0, last_serial: 0, configured: false, configure_serial: 0,
+        toplevel: 0, last_serial: 0, configured: false, cfg_w: 0, cfg_h: 0, configure_serial: 0,
         frame_done: false, pending: std.Vec.new(), pending_fds: std.Vec.new(),
         events: std.Vec.new(), refresh_mhz: 60000, shm_formats: std.Vec.new(),
         kb_format: 0, kb_data: std.Vec.new(), kb_gen: 0, output_obj: 0, ptr_staging: std.Vec.new(),
@@ -137,7 +140,7 @@ pub fn connect(socket_path: str) -> (bool, WaylandBackend) needs { std.sys.Unix,
         fd: pfd, raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
         next_id: 4, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
         seat_ptr: 0, seat_kb: 0, deco_mgr: 0, comp_ver: 0, surface: 0, xdg_surface: 0,
-        toplevel: 0, last_serial: 0, configured: false, configure_serial: 0,
+        toplevel: 0, last_serial: 0, configured: false, cfg_w: 0, cfg_h: 0, configure_serial: 0,
         frame_done: false, pending: std.Vec.new(), pending_fds: std.Vec.new(),
         events: std.Vec.new(), refresh_mhz: 60000, shm_formats: std.Vec.new(),
         kb_format: 0, kb_data: std.Vec.new(), kb_gen: 0, output_obj: 0, ptr_staging: std.Vec.new(),
@@ -312,6 +315,18 @@ fn dispatch_message(mut b: WaylandBackend, h: wlood.util.wire.Header, mut r: wlo
         }
         return
     }
+    if b.toplevel != 0 && h.object == b.toplevel && h.opcode == 0 {
+        // xdg_toplevel.configure(w, h, states): capture size
+        let w = wlood.util.wire.read_i32(mut r) ?? 0
+        let hh = wlood.util.wire.read_i32(mut r) ?? 0
+        if w > 0 {
+            b.cfg_w = w.to_i64()
+        }
+        if hh > 0 {
+            b.cfg_h = hh.to_i64()
+        }
+        return
+    }
     if b.xdg_surface != 0 && h.object == b.xdg_surface && h.opcode == 0 {
         // xdg_surface.configure(serial): ack_configure
         let serial = wlood.util.wire.read_u32(mut r) ?? 0
@@ -432,7 +447,7 @@ pub fn new_empty() -> WaylandBackend needs { std.os.Libc } {
         fd: dummy_fd(), raw: -1, out: std.Vec.new(), out_fds: std.Vec.new(),
         next_id: 4, connected: false, compositor: 0, shm: 0, xdg_base: 0, seat: 0,
         seat_ptr: 0, seat_kb: 0, deco_mgr: 0, comp_ver: 0, surface: 0, xdg_surface: 0,
-        toplevel: 0, last_serial: 0, configured: false, configure_serial: 0,
+        toplevel: 0, last_serial: 0, configured: false, cfg_w: 0, cfg_h: 0, configure_serial: 0,
         frame_done: false, pending: std.Vec.new(), pending_fds: std.Vec.new(),
         events: std.Vec.new(), refresh_mhz: 60000, shm_formats: std.Vec.new(),
         kb_format: 0, kb_data: std.Vec.new(), kb_gen: 0, output_obj: 0, ptr_staging: std.Vec.new(),
