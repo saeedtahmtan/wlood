@@ -156,14 +156,25 @@ pub fn present_bytes(mut b: wlood.backend.wayland.backend.WaylandBackend, bytes:
     if !ensure_pool(mut b, w, h) {
         return false
     }
+    // Compute the damage-clamped byte range first so only
+    // damaged rows are uploaded (contiguous span).
+    let dx0 = if damage.x0 < 0 { 0 } else { damage.x0 }
+    let dy0 = if damage.y0 < 0 { 0 } else { damage.y0 }
+    let dx1 = if damage.x1 > w { w } else { damage.x1 }
+    let dy1 = if damage.y1 > h { h } else { damage.y1 }
     let path = pool_path()
     let file = try { std.sys.Fs.open(path.clone(), std.sys.OpenHow.ReadWrite)? } catch { _ => return false }
     let raw = file.borrow().raw_fd()
-    let want = bytes.len().to_i64()
-    let off = 0i64
-    let ok = want > 0
-    while off < want {
-        let chunk = if want - off > 1048576 { 1048576 } else { want - off }
+    let row_bytes = w * 4
+    let start = dy0 * row_bytes
+    let end = dy1 * row_bytes
+    if start < 0 { start = 0 }
+    if end > bytes.len().to_i64() { end = bytes.len().to_i64() }
+    if end < start { end = start }
+    let off = start
+    let ok = end > start
+    while off < end {
+        let chunk = if end - off > 1048576 { 1048576 } else { end - off }
         let slice = bytes[off.to_u64() .. (off + chunk).to_u64()]
         let n = wlood.util.fdpass.FdPass.pwrite(raw, slice, off)
         if n <= 0 {

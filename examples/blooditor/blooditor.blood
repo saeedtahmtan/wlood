@@ -233,6 +233,12 @@ pub struct App {
     pub last_maps: u64,
     pub ft_lib: u64,
     pub faces: Vec<wlood.util.font.Face>,
+    pub face_keys: Vec<str>,
+    pub dmg_x0: i64,
+    pub dmg_y0: i64,
+    pub dmg_x1: i64,
+    pub dmg_y1: i64,
+    pub full_redraw: bool,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -251,6 +257,8 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         last_maps: 0,
         ft_lib: 0,
         faces: std.Vec.new(),
+        face_keys: std.Vec.new(),
+        dmg_x0: 0, dmg_y0: 0, dmg_x1: OUT_W, dmg_y1: OUT_H, full_redraw: true,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -300,7 +308,10 @@ pub fn present_frame(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.
     if !app.host_ok {
         return false
     }
-    let damage = wlood.util.region.Rect { x0: 0, y0: 0, x1: app.out_w, y1: app.out_h }
+    if app.dmg_x1 <= app.dmg_x0 || app.dmg_y1 <= app.dmg_y0 {
+        return true
+    }
+    let damage = wlood.util.region.Rect { x0: app.dmg_x0, y0: app.dmg_y0, x1: app.dmg_x1, y1: app.dmg_y1 }
     let ok = wlood.backend.wayland.output.present_bytes(mut app.host, app.pixels.view_of(), app.out_w, app.out_h, damage)
     if ok {
         let _done = wlood.backend.wayland.output.wait_frame(mut app.host)
@@ -614,6 +625,14 @@ fn app_face_index(mut app: App, font: wlood.compositor.config.FontCfg) -> i64 ne
     }
     let size_px = ((font.size * 4.0 / 3.0) + 0.5).to_i64()
     let size_px = if size_px < 6 { 6 } else { size_px }
+    let key = "${font.name}|${font.weight}|${font.slant}|${size_px}"
+    let ki = 0u64
+    while ki < app.face_keys.len() {
+        if app.face_keys[ki] == key {
+            return ki.to_i64()
+        }
+        ki = ki + 1
+    }
     let (file, idx1) = wlood.util.font.match_family(font.name.clone(), if font.weight == "bold" { 200 } else { 80 }, if font.slant == "italic" || font.slant == "oblique" { 110 } else { 100 })
     let file = if idx1 == 0 {
         let (f2, i2) = wlood.util.font.match_family("sans".clone(), if font.weight == "bold" { 200 } else { 80 }, if font.slant == "italic" { 110 } else { 100 })
@@ -636,6 +655,7 @@ fn app_face_index(mut app: App, font: wlood.compositor.config.FontCfg) -> i64 ne
         return -1
     }
     app.faces.push(face)
+    app.face_keys.push(key)
     (app.faces.len() - 1).to_i64()
 }
 
@@ -842,9 +862,49 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
     }
 }
 
-fn draw_frame_cpu(mut app: App) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
-    // background clear (pixman path executes the same list)
-    fill_rect_pixels(mut app, 0, 0, app.out_w, app.out_h, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
+fn draw_frame_cpu(mut app: App, prev: Vec<DrawCmd>) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    // Damage-tracked compose (wlroots scene-damage model):
+    // the framebuffer is persistent; only the union of the
+    // previous and current window frame rects (plus splash
+    // text) is cleared to background and re-executed, and
+    // only that bbox is uploaded to the host on present.
+    if app.full_redraw {
+        app.dmg_x0 = 0
+        app.dmg_y0 = 0
+        app.dmg_x1 = app.out_w
+        app.dmg_y1 = app.out_h
+        app.full_redraw = false
+    } else {
+        app.dmg_x0 = app.out_w
+        app.dmg_y0 = app.out_h
+        app.dmg_x1 = 0
+        app.dmg_y1 = 0
+        for c in prev.view_of() {
+            if c.kind == DRAW_FRAME || (c.kind == DRAW_TEXT && c.win_id == 0) {
+                if c.x < app.dmg_x0 { app.dmg_x0 = c.x }
+                if c.y < app.dmg_y0 { app.dmg_y0 = c.y }
+                if c.x + c.w > app.dmg_x1 { app.dmg_x1 = c.x + c.w }
+                if c.y + c.h > app.dmg_y1 { app.dmg_y1 = c.y + c.h }
+            }
+        }
+        for c in app.last_frame.view_of() {
+            if c.kind == DRAW_FRAME || (c.kind == DRAW_TEXT && c.win_id == 0) {
+                if c.x < app.dmg_x0 { app.dmg_x0 = c.x }
+                if c.y < app.dmg_y0 { app.dmg_y0 = c.y }
+                if c.x + c.w > app.dmg_x1 { app.dmg_x1 = c.x + c.w }
+                if c.y + c.h > app.dmg_y1 { app.dmg_y1 = c.y + c.h }
+            }
+        }
+        if app.dmg_x0 < 0 { app.dmg_x0 = 0 }
+        if app.dmg_y0 < 0 { app.dmg_y0 = 0 }
+        if app.dmg_x1 > app.out_w { app.dmg_x1 = app.out_w }
+        if app.dmg_y1 > app.out_h { app.dmg_y1 = app.out_h }
+        if app.dmg_x1 < app.dmg_x0 { app.dmg_x1 = app.dmg_x0 }
+        if app.dmg_y1 < app.dmg_y0 { app.dmg_y1 = app.dmg_y0 }
+    }
+    if app.dmg_x1 > app.dmg_x0 && app.dmg_y1 > app.dmg_y0 {
+        fill_rect_pixels(mut app, app.dmg_x0, app.dmg_y0, app.dmg_x1 - app.dmg_x0, app.dmg_y1 - app.dmg_y0, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
+    }
     let i = 0u64
     while i < app.last_frame.len() {
         let cmd = app.last_frame[i].clone()
@@ -1225,9 +1285,10 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
         let sw = 14 * 18
         out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: (app.out_w - sw) / 2, y: app.out_h / 2 + 4, w: sw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: sub.clone(), r: 84, g: 88, b: 104 , surf_client: 0, surf_id: 0 })
     }
+    let prev_frame = app.last_frame.clone()
     app.last_frame = out
     app.frames = app.frames + 1
-    draw_frame_cpu(mut app)
+    draw_frame_cpu(mut app, prev_frame)
 }
 
 /// One app tick: server loop iteration + frame composition.
@@ -1282,6 +1343,7 @@ pub fn resize_output(mut app: App, w: i64, h: i64) needs { std.sys.Host } {
     }
     app.out_w = w
     app.out_h = h
+    app.full_redraw = true
     app.pixels = wlood.util.mem.filled_vec((w * h * 4).to_u64(), 0)
     app.gpu_ok = false
     app.renderer_kind = RENDER_PIXMAN
