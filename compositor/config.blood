@@ -1,0 +1,332 @@
+/// Window-manager configuration for the wlood compositor:
+/// a labwc/rc.xml-inspired line format parsed at the byte
+/// level. Settings (border.width, titlebar.height,
+/// window.radius, gap), desktop names, and keybinds mapping
+/// modifier+key combinations to actions. Unknown/malformed
+/// lines are counted as errors and skipped (labwc logs and
+/// continues the same way). Keys are keysym names as-is
+/// (e.g. Tab, Return, q, 1) matched case-sensitively;
+/// modifiers are single letters A=Alt C=Ctrl S=Shift W=Super
+/// joined with '-' before the key (e.g. A-Tab, C-A-Delete).
+namespace wlood.compositor.config
+
+pub const MOD_ALT: u32 = 1
+pub const MOD_CTRL: u32 = 2
+pub const MOD_SHIFT: u32 = 4
+pub const MOD_SUPER: u32 = 8
+
+@derive(Copy)
+pub enum ActionKind {
+    CloseWindow,
+    NextWindow,
+    PrevWindow,
+    GoToDesktop,
+    SendToDesktop,
+    ToggleMaximize,
+    ToggleFullscreen,
+    ToggleMinimize,
+    ToggleShade,
+    Execute,
+    Exit,
+    None,
+}
+
+pub struct Keybind {
+    pub mods: u32,
+    pub key: str,
+    pub action: ActionKind,
+    pub arg_num: i64,
+    pub arg_str: str,
+}
+
+pub struct Config {
+    pub border_width: i64,
+    pub titlebar_height: i64,
+    pub corner_radius: i64,
+    pub gap: i64,
+    pub desktops: Vec<str>,
+    pub keybinds: Vec<Keybind>,
+}
+
+/// labwc-ish defaults (4 desktops, plain border radius 8).
+pub fn default_config() -> Config {
+    let desktops: Vec<str> = std.Vec.new()
+    desktops.push("1".clone())
+    desktops.push("2".clone())
+    desktops.push("3".clone())
+    desktops.push("4".clone())
+    let binds: Vec<Keybind> = std.Vec.new()
+    binds.push(Keybind { mods: MOD_ALT, key: "Tab".clone(), action: ActionKind.NextWindow, arg_num: 0, arg_str: "".clone() })
+    binds.push(Keybind { mods: MOD_ALT | MOD_SHIFT, key: "Tab".clone(), action: ActionKind.PrevWindow, arg_num: 0, arg_str: "".clone() })
+    binds.push(Keybind { mods: MOD_ALT, key: "q".clone(), action: ActionKind.CloseWindow, arg_num: 0, arg_str: "".clone() })
+    binds.push(Keybind { mods: MOD_ALT, key: "F4".clone(), action: ActionKind.CloseWindow, arg_num: 0, arg_str: "".clone() })
+    binds.push(Keybind { mods: MOD_SUPER, key: "Return".clone(), action: ActionKind.Execute, arg_num: 0, arg_str: "foot".clone() })
+    Config {
+        border_width: 4, titlebar_height: 28, corner_radius: 8, gap: 0,
+        desktops, keybinds: binds,
+    }
+}
+
+fn tok_str(tok: [u8]) -> str {
+    str.from_utf8_lossy(tok)
+}
+
+fn trim_bounds(data: [u8], lo: u64, hi: u64) -> (u64, u64) {
+    let a = lo
+    let b = hi
+    while a < b && (data[a] == 32 || data[a] == 9 || data[a] == 13) {
+        a = a + 1
+    }
+    while b > a && (data[b - 1] == 32 || data[b - 1] == 9 || data[b - 1] == 13) {
+        b = b - 1
+    }
+    (a, b)
+}
+
+/// Split a byte range into whitespace-separated token ranges.
+/// Returns token ranges as (start,end) pairs packed in two vecs.
+fn token_ranges(data: [u8], lo: u64, hi: u64) -> (Vec<u64>, Vec<u64>) {
+    let starts: Vec<u64> = std.Vec.new()
+    let ends: Vec<u64> = std.Vec.new()
+    let i = lo
+    while i < hi {
+        while i < hi && (data[i] == 32 || data[i] == 9) {
+            i = i + 1
+        }
+        if i >= hi {
+            break
+        }
+        let start = i
+        while i < hi && data[i] != 32 && data[i] != 9 {
+            i = i + 1
+        }
+        starts.push(start)
+        ends.push(i)
+    }
+    (starts, ends)
+}
+
+fn parse_i64_tok(tok: [u8]) -> (bool, i64) {
+    let s = tok_str(tok)
+    let v = try { std.num.parse_i64(s)? } catch { _ => return (false, 0) }
+    (true, v)
+}
+
+/// Parse "A-Tab" / "C-A-Delete" / "F4" (as bytes) into (mods, key).
+pub fn parse_keybind_spec(spec: [u8]) -> (u32, str) {
+    let mods = 0u32
+    let last_dash: i64 = -1
+    let i = 0u64
+    while i < spec.len() {
+        if spec[i] == 45 {
+            last_dash = i.to_i64()
+        }
+        i = i + 1
+    }
+    if last_dash < 0 {
+        return (0, tok_str(spec))
+    }
+    let j = 0u64
+    while j < last_dash.to_u64() {
+        let c = spec[j]
+        if c == 65 {
+            mods = mods | MOD_ALT
+        }
+        if c == 67 {
+            mods = mods | MOD_CTRL
+        }
+        if c == 83 {
+            mods = mods | MOD_SHIFT
+        }
+        if c == 87 {
+            mods = mods | MOD_SUPER
+        }
+        j = j + 1
+    }
+    (mods, tok_str(spec[last_dash.to_u64() + 1 ..]))
+}
+
+fn action_from_name(name: str) -> ActionKind {
+    match name {
+        "CloseWindow" => ActionKind.CloseWindow,
+        "NextWindow" => ActionKind.NextWindow,
+        "PrevWindow" => ActionKind.PrevWindow,
+        "GoToDesktop" => ActionKind.GoToDesktop,
+        "SendToDesktop" => ActionKind.SendToDesktop,
+        "ToggleMaximize" => ActionKind.ToggleMaximize,
+        "ToggleFullscreen" => ActionKind.ToggleFullscreen,
+        "ToggleMinimize" => ActionKind.ToggleMinimize,
+        "ToggleShade" => ActionKind.ToggleShade,
+        "Execute" => ActionKind.Execute,
+        "Exit" => ActionKind.Exit,
+        _ => ActionKind.None,
+    }
+}
+
+/// Find a keybind by exact modifier+key match (-1 if none).
+pub fn find_bind(cfg: Config, mods: u32, key: str) -> i64 {
+    let i = 0u64
+    while i < cfg.keybinds.len() {
+        if cfg.keybinds[i].mods == mods && cfg.keybinds[i].key == key {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+/// Parse config text (bytes). Returns (config, error_lines).
+pub fn parse_config(data: [u8]) -> (Config, u64) {
+    let cfg = default_config()
+    // Keybinds in the file replace the defaults entirely.
+    cfg.keybinds = std.Vec.new()
+    let errors = 0u64
+    let i = 0u64
+    while i <= data.len() {
+        let line_lo = i
+        while i < data.len() && data[i] != 10 {
+            i = i + 1
+        }
+        let line_hi = i
+        i = i + 1
+        let (lo, hi) = trim_bounds(data, line_lo, line_hi)
+        if lo >= hi || data[lo] == 35 {
+            continue
+        }
+        let line = data[lo .. hi]
+        let (starts, ends) = token_ranges(line, 0, line.len())
+        if starts.len() == 0 {
+            continue
+        }
+        let first = tok_str(line[starts[0] .. ends[0]])
+        if first == "border.width" || first == "border.width:" || first == "titlebar.height" || first == "titlebar.height:" || first == "window.radius" || first == "window.radius:" || first == "gap" || first == "gap:" {
+            // "border.width: 6" arrives as one token "border.width:" + value,
+            // or "border.width:6"; handle token without colon too.
+            let (ok, val) = setting_value(line, starts, ends, first)
+            if !ok {
+                errors = errors + 1
+                continue
+            }
+            if first == "border.width" || first == "border.width:" {
+                cfg.border_width = val
+            }
+            if first == "titlebar.height" || first == "titlebar.height:" {
+                cfg.titlebar_height = val
+            }
+            if first == "window.radius" || first == "window.radius:" {
+                cfg.corner_radius = val
+            }
+            if first == "gap" || first == "gap:" {
+                cfg.gap = val
+            }
+            continue
+        }
+        if first == "desktop.names" || first == "desktop.names:" {
+            // rest of line after ':' is comma separated names
+            let names = parse_desktop_names(line)
+            if names.len() == 0 {
+                errors = errors + 1
+                continue
+            }
+            cfg.desktops = names
+            continue
+        }
+        if first == "keybind" {
+            if starts.len() < 3 {
+                errors = errors + 1
+                continue
+            }
+            let (mods, key) = parse_keybind_spec(line[starts[1] .. ends[1]])
+            let act_name = tok_str(line[starts[2] .. ends[2]])
+            let kind = action_from_name(act_name)
+            if kind is ActionKind.None {
+                errors = errors + 1
+                continue
+            }
+            let arg_num = 0i64
+            let arg_str = "".clone()
+            if starts.len() >= 4 {
+                let (ra, rb) = trim_bounds(line, starts[3], line.len())
+                arg_str = tok_str(line[ra .. rb])
+                let (num_ok, num) = parse_i64_tok(line[starts[3] .. ends[3]])
+                if num_ok {
+                    arg_num = num
+                }
+            }
+            cfg.keybinds.push(Keybind { mods, key, action: kind, arg_num, arg_str })
+            continue
+        }
+        errors = errors + 1
+    }
+    (cfg, errors)
+}
+
+fn setting_value(line: [u8], starts: Vec<u64>, ends: Vec<u64>, first: str) -> (bool, i64) {
+    // forms: "border.width:" "6" | "border.width:6" | "border.width" "6"
+    let _ = first
+    if starts.len() >= 2 {
+        return parse_i64_tok(line[starts[1] .. ends[1]])
+    }
+    // single token containing ':' — value after colon
+    let tok = line[starts[0] .. ends[0]]
+    let i = 0u64
+    while i < tok.len() {
+        if tok[i] == 58 {
+            return parse_i64_tok(tok[i + 1 ..])
+        }
+        i = i + 1
+    }
+    (false, 0)
+}
+
+fn parse_desktop_names(line: [u8]) -> Vec<str> {
+    let names: Vec<str> = std.Vec.new()
+    // find ':' then split remainder on ','
+    let colon: i64 = -1
+    let i = 0u64
+    while i < line.len() {
+        if line[i] == 58 {
+            colon = i.to_i64()
+            break
+        }
+        i = i + 1
+    }
+    if colon < 0 {
+        return names
+    }
+    let lo = colon.to_u64() + 1
+    let j = lo
+    while j <= line.len() {
+        if j == line.len() || line[j] == 44 {
+            let (a, b) = trim_bounds(line, lo, j)
+            if b > a {
+                names.push(tok_str(line[a .. b]))
+            }
+            lo = j + 1
+        }
+        j = j + 1
+    }
+    names
+}
+
+test "config: defaults, settings, desktops, keybinds, bad lines counted" {
+    let cfg = default_config()
+    assert cfg.border_width == 4 && cfg.corner_radius == 8 && cfg.desktops.len() == 4
+    assert find_bind(cfg, MOD_ALT, "Tab".clone()) >= 0
+    let (m, k) = parse_keybind_spec(b"C-A-Delete")
+    assert m == (MOD_CTRL | MOD_ALT) && k == "Delete"
+    let (m2, k2) = parse_keybind_spec(b"F4")
+    assert m2 == 0 && k2 == "F4"
+    let text = b"# comment\nborder.width: 6\ntitlebar.height: 32\nwindow.radius: 12\ngap: 2\ndesktop.names: Work, Web, Media\nkeybind A-q CloseWindow\nkeybind W-1 GoToDesktop 1\nkeybind W-Return Execute foot -e sh\nbogus line here\nkeybind A-x NoSuchAction\n"
+    let (cfg2, errs) = parse_config(text)
+    assert errs == 2
+    assert cfg2.border_width == 6 && cfg2.titlebar_height == 32 && cfg2.corner_radius == 12 && cfg2.gap == 2
+    assert cfg2.desktops.len() == 3 && cfg2.desktops[1] == "Web"
+    let bi = find_bind(cfg2, MOD_ALT, "q".clone())
+    assert bi >= 0 && cfg2.keybinds[bi.to_u64()].action is ActionKind.CloseWindow
+    let wi = find_bind(cfg2, MOD_SUPER, "1".clone())
+    assert wi >= 0 && cfg2.keybinds[wi.to_u64()].arg_num == 1
+    let ei = find_bind(cfg2, MOD_SUPER, "Return".clone())
+    assert ei >= 0 && cfg2.keybinds[ei.to_u64()].arg_str == "foot -e sh"
+    assert find_bind(cfg2, MOD_ALT, "x".clone()) == -1
+}

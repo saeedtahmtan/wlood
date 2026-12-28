@@ -1,0 +1,710 @@
+/// labwc-style window-manager core on top of wlood: stacking
+/// (front-first) window list with MRU focus order, virtual
+/// desktops/workspaces, maximize/fullscreen/minimize/shade
+/// states with saved geometry, SSD (server-side decoration)
+/// geometry derived from config (border + titlebar + plain
+/// corner radius), interactive move/resize grabs using the
+/// same edge arithmetic as tinywl, and keybind dispatch
+/// (config.Keybind -> Action). Protocol objects (xdg
+/// toplevels, seat, scene nodes) stay in wlood.types.*; this
+/// layer tracks windows by id and records side-effect
+/// requests (close, spawn, exit) for the server core to act
+/// on, matching wlood's model style.
+namespace wlood.compositor.wm
+
+pub const EDGE_TOP: i64 = 1
+pub const EDGE_BOTTOM: i64 = 2
+pub const EDGE_LEFT: i64 = 4
+pub const EDGE_RIGHT: i64 = 8
+
+pub const GRAB_NONE: i64 = 0
+pub const GRAB_MOVE: i64 = 1
+pub const GRAB_RESIZE: i64 = 2
+
+pub struct Window {
+    pub id: u64,
+    pub title: str,
+    pub app_id: str,
+    /// 0-based desktop index.
+    pub desktop: i64,
+    /// Content geometry in layout coords.
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+    pub saved_x: i64,
+    pub saved_y: i64,
+    pub saved_w: i64,
+    pub saved_h: i64,
+    pub maximized: bool,
+    pub fullscreen: bool,
+    pub minimized: bool,
+    pub shaded: bool,
+}
+
+@derive(Copy)
+pub struct Rect {
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+pub struct Wm {
+    pub cfg: wlood.compositor.config.Config,
+    /// Front-first stacking order.
+    pub windows: Vec<Window>,
+    /// Most-recently-used focus order, front = most recent.
+    pub mru: Vec<u64>,
+    pub focused_id: u64,
+    pub desktop: i64,
+    /// Work area (output rect inset by gap).
+    pub area_x: i64,
+    pub area_y: i64,
+    pub area_w: i64,
+    pub area_h: i64,
+    pub grab_mode: i64,
+    pub grab_id: u64,
+    pub grab_dx: f64,
+    pub grab_dy: f64,
+    pub grab_edges: i64,
+    pub grab_geo: Rect,
+    pub close_requests: Vec<u64>,
+    pub spawn_cmds: Vec<str>,
+    pub exit_requested: bool,
+}
+
+pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) -> Wm {
+    let gap = cfg.gap
+    Wm {
+        cfg: cfg.clone(),
+        windows: std.Vec.new(), mru: std.Vec.new(), focused_id: 0, desktop: 0,
+        area_x: gap, area_y: gap, area_w: area_w - 2 * gap, area_h: area_h - 2 * gap,
+        grab_mode: GRAB_NONE, grab_id: 0, grab_dx: 0.0, grab_dy: 0.0,
+        grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
+        close_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
+    }
+}
+
+pub fn window_index(windows: Vec<Window>, id: u64) -> i64 {
+    let i = 0u64
+    while i < windows.len() {
+        if windows[i].id == id {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+fn clone_window(t: Window) -> Window {
+    Window {
+        id: t.id, title: t.title.clone(), app_id: t.app_id.clone(), desktop: t.desktop,
+        x: t.x, y: t.y, w: t.w, h: t.h,
+        saved_x: t.saved_x, saved_y: t.saved_y, saved_w: t.saved_w, saved_h: t.saved_h,
+        maximized: t.maximized, fullscreen: t.fullscreen, minimized: t.minimized, shaded: t.shaded,
+    }
+}
+
+fn without_window(windows: Vec<Window>, drop_id: u64) -> Vec<Window> {
+    let out: Vec<Window> = std.Vec.new()
+    for t in windows.view_of() {
+        if t.id != drop_id {
+            out.push(clone_window(t))
+        }
+    }
+    out
+}
+
+fn mru_push_front(mru: Vec<u64>, id: u64) -> Vec<u64> {
+    let out: Vec<u64> = std.Vec.new()
+    out.push(id)
+    for v in mru.view_of() {
+        if v != id {
+            out.push(v)
+        }
+    }
+    out
+}
+
+fn mru_without(mru: Vec<u64>, drop_id: u64) -> Vec<u64> {
+    let out: Vec<u64> = std.Vec.new()
+    for v in mru.view_of() {
+        if v != drop_id {
+            out.push(v)
+        }
+    }
+    out
+}
+
+/// Raise window to front of stacking order (rebuild).
+fn raise_to_front(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = wm.windows[idx.to_u64()]
+    let rest = without_window(wm.windows.clone(), id)
+    let out: Vec<Window> = std.Vec.new()
+    out.push(clone_window(t))
+    for w in rest.view_of() {
+        out.push(clone_window(w))
+    }
+    wm.windows = out
+}
+
+fn visible_on_desktop(wm: Wm, id: u64) -> bool {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()]
+    t.desktop == wm.desktop && !t.minimized
+}
+
+/// Focus the most recent visible window on the current desktop.
+fn focus_top_mru(mut wm: Wm) {
+    let i = 0u64
+    while i < wm.mru.len() {
+        let id = wm.mru[i]
+        if visible_on_desktop(wm, id) {
+            wm.focused_id = id
+            raise_to_front(mut wm, id)
+            return
+        }
+        i = i + 1
+    }
+    wm.focused_id = 0
+}
+
+/// focus_window: raise, MRU to front, set focused. Minimized
+/// windows un-minimize when explicitly focused.
+pub fn focus_window(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let cur = clone_window(wm.windows[idx.to_u64()])
+    let unmin = Window {
+        id: cur.id, title: cur.title.clone(), app_id: cur.app_id.clone(), desktop: cur.desktop,
+        x: cur.x, y: cur.y, w: cur.w, h: cur.h,
+        saved_x: cur.saved_x, saved_y: cur.saved_y, saved_w: cur.saved_w, saved_h: cur.saved_h,
+        maximized: cur.maximized, fullscreen: cur.fullscreen, minimized: false, shaded: cur.shaded,
+    }
+    wm.windows[idx.to_u64()] = unmin
+    wm.desktop = cur.desktop
+    wm.mru = mru_push_front(wm.mru.clone(), id)
+    wm.focused_id = id
+    raise_to_front(mut wm, id)
+}
+
+/// add_window: new window on current desktop, front + focused.
+pub fn add_window(mut wm: Wm, id: u64, title: str, app_id: str, x: i64, y: i64, w: i64, h: i64) {
+    if window_index(wm.windows.clone(), id) >= 0 {
+        return
+    }
+    let win = Window {
+        id, title: title.clone(), app_id: app_id.clone(), desktop: wm.desktop,
+        x, y, w, h, saved_x: x, saved_y: y, saved_w: w, saved_h: h,
+        maximized: false, fullscreen: false, minimized: false, shaded: false,
+    }
+    let out: Vec<Window> = std.Vec.new()
+    out.push(win)
+    for t in wm.windows.view_of() {
+        out.push(clone_window(t))
+    }
+    wm.windows = out
+    wm.mru = mru_push_front(wm.mru.clone(), id)
+    wm.focused_id = id
+}
+
+/// remove_window (client destroyed it): drop, refocus.
+pub fn remove_window(mut wm: Wm, id: u64) {
+    wm.windows = without_window(wm.windows.clone(), id)
+    wm.mru = mru_without(wm.mru.clone(), id)
+    if wm.grab_id == id {
+        wm.grab_mode = GRAB_NONE
+        wm.grab_id = 0
+    }
+    if wm.focused_id == id {
+        focus_top_mru(mut wm)
+    }
+}
+
+/// close_focused (CloseWindow action): record request and
+/// remove; the server core sends the protocol close.
+pub fn close_window(mut wm: Wm, id: u64) {
+    if window_index(wm.windows.clone(), id) < 0 {
+        return
+    }
+    wm.close_requests.push(id)
+    remove_window(mut wm, id)
+}
+
+// -- SSD geometry --
+
+/// Outer frame rect: border on sides/bottom, titlebar on top.
+pub fn frame_rect(wm: Wm, win: Window) -> Rect {
+    let bw = wm.cfg.border_width
+    let th = if win.shaded { wm.cfg.titlebar_height } else { wm.cfg.titlebar_height }
+    Rect { x: win.x - bw, y: win.y - bw - th, w: win.w + 2 * bw, h: win.h + bw + th }
+}
+
+pub fn titlebar_rect(wm: Wm, win: Window) -> Rect {
+    let f = frame_rect(wm, win)
+    Rect { x: f.x, y: f.y, w: f.w, h: wm.cfg.titlebar_height + wm.cfg.border_width }
+}
+
+/// Content rect (shaded windows collapse to zero height).
+pub fn content_rect(wm: Wm, win: Window) -> Rect {
+    if win.shaded {
+        return Rect { x: win.x, y: win.y, w: win.w, h: 0 }
+    }
+    Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+}
+
+pub fn corner_radius(wm: Wm) -> i64 {
+    wm.cfg.corner_radius
+}
+
+// -- desktop helpers --
+
+pub fn desktop_count(wm: Wm) -> i64 {
+    wm.cfg.desktops.len().to_i64()
+}
+
+pub fn go_to_desktop(mut wm: Wm, index0: i64) {
+    let count = desktop_count(wm)
+    if count <= 0 {
+        return
+    }
+    let d = index0
+    if d < 0 {
+        d = 0
+    }
+    if d >= count {
+        d = count - 1
+    }
+    wm.desktop = d
+    focus_top_mru(mut wm)
+}
+
+pub fn cycle_desktop(mut wm: Wm, dir: i64) {
+    let count = desktop_count(wm)
+    if count <= 0 {
+        return
+    }
+    let d = wm.desktop + dir
+    if d < 0 {
+        d = count - 1
+    }
+    if d >= count {
+        d = 0
+    }
+    go_to_desktop(mut wm, d)
+}
+
+// -- window state actions --
+
+fn save_geo(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    wm.windows[idx.to_u64()].saved_x = t.x
+    wm.windows[idx.to_u64()].saved_y = t.y
+    wm.windows[idx.to_u64()].saved_w = t.w
+    wm.windows[idx.to_u64()].saved_h = t.h
+}
+
+pub fn toggle_maximize(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    if t.maximized {
+        wm.windows[idx.to_u64()].x = t.saved_x
+        wm.windows[idx.to_u64()].y = t.saved_y
+        wm.windows[idx.to_u64()].w = t.saved_w
+        wm.windows[idx.to_u64()].h = t.saved_h
+        wm.windows[idx.to_u64()].maximized = false
+    } else {
+        save_geo(mut wm, id)
+        let bw = wm.cfg.border_width
+        let th = wm.cfg.titlebar_height
+        wm.windows[idx.to_u64()].x = wm.area_x + bw
+        wm.windows[idx.to_u64()].y = wm.area_y + bw + th
+        wm.windows[idx.to_u64()].w = wm.area_w - 2 * bw
+        wm.windows[idx.to_u64()].h = wm.area_h - 2 * bw - th
+        wm.windows[idx.to_u64()].maximized = true
+    }
+}
+
+pub fn toggle_fullscreen(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = clone_window(wm.windows[idx.to_u64()])
+    if t.fullscreen {
+        wm.windows[idx.to_u64()].x = t.saved_x
+        wm.windows[idx.to_u64()].y = t.saved_y
+        wm.windows[idx.to_u64()].w = t.saved_w
+        wm.windows[idx.to_u64()].h = t.saved_h
+        wm.windows[idx.to_u64()].fullscreen = false
+    } else {
+        save_geo(mut wm, id)
+        wm.windows[idx.to_u64()].x = wm.area_x
+        wm.windows[idx.to_u64()].y = wm.area_y
+        wm.windows[idx.to_u64()].w = wm.area_w
+        wm.windows[idx.to_u64()].h = wm.area_h
+        wm.windows[idx.to_u64()].fullscreen = true
+    }
+}
+
+pub fn toggle_minimize(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let now_min = !wm.windows[idx.to_u64()].minimized
+    wm.windows[idx.to_u64()].minimized = now_min
+    if now_min && wm.focused_id == id {
+        focus_top_mru(mut wm)
+    }
+}
+
+pub fn toggle_shade(mut wm: Wm, id: u64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].shaded = !wm.windows[idx.to_u64()].shaded
+}
+
+pub fn send_to_desktop(mut wm: Wm, id: u64, index0: i64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let count = desktop_count(wm)
+    let d = index0
+    if d < 0 {
+        d = 0
+    }
+    if d >= count && count > 0 {
+        d = count - 1
+    }
+    wm.windows[idx.to_u64()].desktop = d
+    if wm.focused_id == id && d != wm.desktop {
+        focus_top_mru(mut wm)
+    }
+}
+
+/// Alt-Tab cycling: focus next/prev visible window in MRU
+/// order (wrapping), without disturbing the rest of the MRU.
+pub fn cycle_window(mut wm: Wm, dir: i64) {
+    // collect visible ids in MRU order
+    let vis: Vec<u64> = std.Vec.new()
+    let i = 0u64
+    while i < wm.mru.len() {
+        let id = wm.mru[i]
+        if visible_on_desktop(wm, id) {
+            vis.push(id)
+        }
+        i = i + 1
+    }
+    if vis.len() < 2 {
+        return
+    }
+    let cur_pos = {
+        let cp: i64 = -1
+        let k = 0u64
+        while k < vis.len() {
+            if vis[k] == wm.focused_id && cp < 0 {
+                cp = k.to_i64()
+            }
+            k = k + 1
+        }
+        cp
+    }
+    let pos: i64 = 0
+    if cur_pos >= 0 {
+        pos = cur_pos + dir
+        if pos < 0 {
+            pos = vis.len().to_i64() - 1
+        }
+        if pos >= vis.len().to_i64() {
+            pos = 0
+        }
+    }
+    // During the cycle MRU order is preserved (labwc commits
+    // it when the modifier is released, see cycle_release);
+    // only focus + stacking follow the cycle position.
+    let target = vis[pos.to_u64()]
+    wm.focused_id = target
+    raise_to_front(mut wm, target)
+}
+
+/// Commit the cycled focus into MRU order's front (called
+/// when the Alt modifier is released after cycling).
+pub fn cycle_release(mut wm: Wm) {
+    if wm.focused_id != 0 {
+        wm.mru = mru_push_front(wm.mru.clone(), wm.focused_id)
+    }
+}
+
+// -- grabs (move/resize) --
+
+pub fn begin_move(mut wm: Wm, id: u64, cursor_x: f64, cursor_y: f64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = wm.windows[idx.to_u64()]
+    wm.grab_mode = GRAB_MOVE
+    wm.grab_id = id
+    wm.grab_dx = cursor_x - t.x.to_f64()
+    wm.grab_dy = cursor_y - t.y.to_f64()
+}
+
+/// begin_resize: grab the frame edge nearest the cursor side
+/// (edges bitmask), like tinywl begin_interactive RESIZE.
+pub fn begin_resize(mut wm: Wm, id: u64, edges: i64, cursor_x: f64, cursor_y: f64) {
+    let idx = window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = wm.windows[idx.to_u64()]
+    let f = frame_rect(wm, t)
+    wm.grab_mode = GRAB_RESIZE
+    wm.grab_id = id
+    wm.grab_edges = edges
+    wm.grab_geo = f
+    let border_x = f.x.to_f64() + (if (edges & EDGE_RIGHT) != 0 { f.w.to_f64() } else { 0.0 })
+    let border_y = f.y.to_f64() + (if (edges & EDGE_BOTTOM) != 0 { f.h.to_f64() } else { 0.0 })
+    wm.grab_dx = cursor_x - border_x
+    wm.grab_dy = cursor_y - border_y
+}
+
+pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
+    if wm.grab_mode == GRAB_NONE || wm.grab_id == 0 {
+        return
+    }
+    let idx = window_index(wm.windows.clone(), wm.grab_id)
+    if idx < 0 {
+        return
+    }
+    if wm.grab_mode == GRAB_MOVE {
+        wm.windows[idx.to_u64()].x = (cursor_x - wm.grab_dx).to_i64()
+        wm.windows[idx.to_u64()].y = (cursor_y - wm.grab_dy).to_i64()
+        return
+    }
+    // resize: adjust grab frame box with min-size 1 clamps
+    let bw = wm.cfg.border_width
+    let th = wm.cfg.titlebar_height
+    let border_x = (cursor_x - wm.grab_dx).to_i64()
+    let border_y = (cursor_y - wm.grab_dy).to_i64()
+    let new_left = wm.grab_geo.x
+    let new_right = wm.grab_geo.x + wm.grab_geo.w
+    let new_top = wm.grab_geo.y
+    let new_bottom = wm.grab_geo.y + wm.grab_geo.h
+    if (wm.grab_edges & EDGE_TOP) != 0 {
+        new_top = border_y
+        if new_top >= new_bottom {
+            new_top = new_bottom - 1
+        }
+    } else if (wm.grab_edges & EDGE_BOTTOM) != 0 {
+        new_bottom = border_y
+        if new_bottom <= new_top {
+            new_bottom = new_top + 1
+        }
+    }
+    if (wm.grab_edges & EDGE_LEFT) != 0 {
+        new_left = border_x
+        if new_left >= new_right {
+            new_left = new_right - 1
+        }
+    } else if (wm.grab_edges & EDGE_RIGHT) != 0 {
+        new_right = border_x
+        if new_right <= new_left {
+            new_right = new_left + 1
+        }
+    }
+    wm.windows[idx.to_u64()].x = new_left + bw
+    wm.windows[idx.to_u64()].y = new_top + bw + th
+    wm.windows[idx.to_u64()].w = (new_right - new_left) - 2 * bw
+    wm.windows[idx.to_u64()].h = (new_bottom - new_top) - bw - th
+}
+
+pub fn end_grab(mut wm: Wm) {
+    wm.grab_mode = GRAB_NONE
+    wm.grab_id = 0
+}
+
+// -- action/keybind dispatch --
+
+/// Dispatch one action (from a keybind or other source).
+pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, arg_num: i64, arg_str: str) {
+    match action {
+        wlood.compositor.config.ActionKind.CloseWindow => {
+            if wm.focused_id != 0 {
+                close_window(mut wm, wm.focused_id)
+            }
+        }
+        wlood.compositor.config.ActionKind.NextWindow => cycle_window(mut wm, 1),
+        wlood.compositor.config.ActionKind.PrevWindow => cycle_window(mut wm, -1),
+        wlood.compositor.config.ActionKind.GoToDesktop => {
+            // config numbers are 1-based desktop numbers
+            go_to_desktop(mut wm, arg_num - 1)
+        }
+        wlood.compositor.config.ActionKind.SendToDesktop => {
+            if wm.focused_id != 0 {
+                send_to_desktop(mut wm, wm.focused_id, arg_num - 1)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleMaximize => {
+            if wm.focused_id != 0 {
+                toggle_maximize(mut wm, wm.focused_id)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleFullscreen => {
+            if wm.focused_id != 0 {
+                toggle_fullscreen(mut wm, wm.focused_id)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleMinimize => {
+            if wm.focused_id != 0 {
+                toggle_minimize(mut wm, wm.focused_id)
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleShade => {
+            if wm.focused_id != 0 {
+                toggle_shade(mut wm, wm.focused_id)
+            }
+        }
+        wlood.compositor.config.ActionKind.Execute => {
+            wm.spawn_cmds.push(arg_str.clone())
+        }
+        wlood.compositor.config.ActionKind.Exit => {
+            wm.exit_requested = true
+        }
+        wlood.compositor.config.ActionKind.None => {}
+    }
+}
+
+/// Handle a key press: look up the keybind (exact mods+key),
+/// dispatch it. Returns true when a bind consumed the key.
+pub fn handle_key(mut wm: Wm, mods: u32, key: str) -> bool {
+    let bi = wlood.compositor.config.find_bind(wm.cfg.clone(), mods, key.clone())
+    if bi < 0 {
+        return false
+    }
+    let b = wm.cfg.keybinds[bi.to_u64()]
+    dispatch_action(mut wm, b.action, b.arg_num, b.arg_str.clone())
+    true
+}
+
+test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/fullscreen save-restore, minimize, shade+SSD geometry, move/resize grabs, keybinds+execute+exit" {
+    let cfg = wlood.compositor.config.default_config()
+    cfg.desktops = std.Vec.new()
+    cfg.desktops.push("1".clone())
+    cfg.desktops.push("2".clone())
+    cfg.desktops.push("3".clone())
+    cfg.keybinds = std.Vec.new()
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "Tab".clone(), action: wlood.compositor.config.ActionKind.NextWindow, arg_num: 0, arg_str: "".clone() })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "q".clone(), action: wlood.compositor.config.ActionKind.CloseWindow, arg_num: 0, arg_str: "".clone() })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_SUPER, key: "2".clone(), action: wlood.compositor.config.ActionKind.GoToDesktop, arg_num: 2, arg_str: "".clone() })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_SUPER, key: "Return".clone(), action: wlood.compositor.config.ActionKind.Execute, arg_num: 0, arg_str: "foot".clone() })
+    let wm = create_wm(cfg, 1920, 1080)
+    assert wm.area_w == 1920 && wm.area_h == 1080
+    add_window(mut wm, 1, "One".clone(), "one".clone(), 10, 40, 400, 300)
+    add_window(mut wm, 2, "Two".clone(), "two".clone(), 500, 40, 400, 300)
+    add_window(mut wm, 3, "Three".clone(), "three".clone(), 900, 40, 400, 300)
+    assert wm.focused_id == 3 && wm.windows[0].id == 3
+    // SSD: border 4 titlebar 28 -> frame above/left of content
+    let f = frame_rect(wm, wm.windows[0])
+    assert f.x == 896 && f.y == 8 && f.w == 408 && f.h == 332
+    let tb = titlebar_rect(wm, wm.windows[0])
+    assert tb.y == 8 && tb.h == 32
+    assert corner_radius(wm) == 8
+    // alt-tab cycle through MRU: 3 -> 2 -> 1 -> wraps with prev
+    assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "Tab".clone())
+    assert wm.focused_id == 2
+    assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "Tab".clone())
+    assert wm.focused_id == 1
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.PrevWindow, 0, "".clone())
+    assert wm.focused_id == 2
+    assert !handle_key(mut wm, wlood.compositor.config.MOD_ALT, "z".clone())
+    // close via keybind records request, refocuses MRU
+    assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "q".clone())
+    assert wm.close_requests.len() == 1 && wm.close_requests[0] == 2
+    assert window_index(wm.windows.clone(), 2) == -1
+    assert wm.focused_id == 3
+    // maximize saves + fills work area, restore returns
+    toggle_maximize(mut wm, 1)
+    let wi = window_index(wm.windows.clone(), 1)
+    assert wm.windows[wi.to_u64()].maximized
+    assert wm.windows[wi.to_u64()].x == 4 && wm.windows[wi.to_u64()].y == 32
+    assert wm.windows[wi.to_u64()].w == 1912 && wm.windows[wi.to_u64()].h == 1044
+    toggle_maximize(mut wm, 1)
+    assert wm.windows[wi.to_u64()].x == 10 && wm.windows[wi.to_u64()].w == 400
+    // fullscreen zero inset, restore
+    toggle_fullscreen(mut wm, 1)
+    assert wm.windows[wi.to_u64()].x == 0 && wm.windows[wi.to_u64()].w == 1920
+    toggle_fullscreen(mut wm, 1)
+    assert wm.windows[wi.to_u64()].w == 400 && !wm.windows[wi.to_u64()].fullscreen
+    // shade collapses content height, SSD stays
+    toggle_shade(mut wm, 1)
+    let cr = content_rect(wm, wm.windows[wi.to_u64()])
+    assert cr.h == 0
+    toggle_shade(mut wm, 1)
+    assert content_rect(wm, wm.windows[wi.to_u64()]).h == 300
+    // minimize focused -> focus moves, unminimize via focus
+    focus_window(mut wm, 1)
+    toggle_minimize(mut wm, 1)
+    assert wm.focused_id == 3
+    focus_window(mut wm, 1)
+    assert wm.focused_id == 1 && !wm.windows[window_index(wm.windows.clone(), 1).to_u64()].minimized
+    // desktops: move window 1 to desktop 2, switch, switch back
+    send_to_desktop(mut wm, 1, 1)
+    assert wm.windows[window_index(wm.windows.clone(), 1).to_u64()].desktop == 1
+    assert wm.focused_id == 3
+    assert handle_key(mut wm, wlood.compositor.config.MOD_SUPER, "2".clone())
+    assert wm.desktop == 1 && wm.focused_id == 1
+    cycle_desktop(mut wm, 1)
+    assert wm.desktop == 2 && wm.focused_id == 0
+    cycle_desktop(mut wm, 1)
+    assert wm.desktop == 0 && wm.focused_id == 3
+    // execute + exit actions
+    assert handle_key(mut wm, wlood.compositor.config.MOD_SUPER, "Return".clone())
+    assert wm.spawn_cmds.len() == 1 && wm.spawn_cmds[0] == "foot"
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.Exit, 0, "".clone())
+    assert wm.exit_requested
+    // move grab: window 3 content (900,40), grab at (950,50), motion to (1000,90)
+    wm.exit_requested = false
+    begin_move(mut wm, 3, 950.0, 50.0)
+    grab_motion(mut wm, 1000.0, 90.0)
+    let w3 = window_index(wm.windows.clone(), 3)
+    assert wm.windows[w3.to_u64()].x == 950 && wm.windows[w3.to_u64()].y == 80
+    end_grab(mut wm)
+    assert wm.grab_mode == GRAB_NONE
+    // resize grab from right edge shrinks content width by delta
+    let before_w = wm.windows[w3.to_u64()].w
+    begin_resize(mut wm, 3, EDGE_RIGHT, 1350.0, 100.0)
+    grab_motion(mut wm, 1300.0, 100.0)
+    assert wm.windows[w3.to_u64()].w == before_w - 50
+    end_grab(mut wm)
+    // resize clamp: drag left edge past right -> frame width 1
+    begin_resize(mut wm, 3, EDGE_LEFT, 950.0, 100.0)
+    grab_motion(mut wm, 5000.0, 100.0)
+    assert wm.windows[w3.to_u64()].w + 2 * wm.cfg.border_width == 1
+    end_grab(mut wm)
+    // remove focused -> refocus next visible
+    go_to_desktop(mut wm, 0)
+    focus_window(mut wm, 3)
+    remove_window(mut wm, 3)
+    assert wm.focused_id == 0
+}

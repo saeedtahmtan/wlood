@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+
 /* SCM_RIGHTS fd passing for the Wayland wire (Blood has no
  * recvmsg/sendmsg-with-ancillary binding). Mirrors the design
  * wlroots gets from libwayland-client:
@@ -81,4 +83,68 @@ long wlood_send_fds(int fd, const void *buf, unsigned long len,
         first = 0;
     }
     return (long)len;
+}
+
+/* Server-side socket helpers for the compositor (compositor/server). */
+
+#include <stdlib.h>
+#include <sys/un.h>
+
+static int copy_bounded(char *dst, const char *src, unsigned long len,
+                        unsigned long cap) {
+    if (len >= cap)
+        return -1;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+    return 0;
+}
+
+int wlood_listen_unix(const char *path, unsigned long len) {
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (copy_bounded(addr.sun_path, path, len, sizeof(addr.sun_path)) < 0)
+        return -1;
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        return -1;
+    unlink(addr.sun_path);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(fd);
+        return -1;
+    }
+    if (listen(fd, 16) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+int wlood_accept(int fd) {
+    int cfd;
+    do {
+        cfd = accept4(fd, NULL, NULL, SOCK_CLOEXEC);
+    } while (cfd < 0 && errno == EINTR);
+    return cfd;
+}
+
+int wlood_spawn_shell(const char *cmd, unsigned long cmd_len,
+                      const char *env_name, unsigned long name_len,
+                      const char *env_val, unsigned long val_len) {
+    char cmd_buf[4096], name_buf[256], val_buf[4096];
+    if (copy_bounded(cmd_buf, cmd, cmd_len, sizeof(cmd_buf)) < 0)
+        return -1;
+    if (copy_bounded(name_buf, env_name, name_len, sizeof(name_buf)) < 0)
+        return -1;
+    if (copy_bounded(val_buf, env_val, val_len, sizeof(val_buf)) < 0)
+        return -1;
+    setenv(name_buf, val_buf, 1);
+    pid_t pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        execl("/bin/sh", "sh", "-c", cmd_buf, (char *)NULL);
+        _exit(127);
+    }
+    return (int)pid;
 }
