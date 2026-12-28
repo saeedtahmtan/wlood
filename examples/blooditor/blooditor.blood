@@ -800,6 +800,11 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
             if (px >> 24) != 0 {
                 let yy = (row / cmd.w.to_u64()).to_i64()
                 let xx = (row - (yy.to_u64() * cmd.w.to_u64())).to_i64()
+                let in_corner = cmd.radius > 0 && (xx < cmd.radius || xx >= cmd.w - cmd.radius) && (yy < cmd.radius || yy >= cmd.h - cmd.radius)
+                if in_corner && !wlood.compositor.wm.rounded_contains_rect(cmd.radius, cmd.corners, wlood.compositor.wm.Rect { x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h }, (cmd.x + xx).to_f64() + 0.5, (cmd.y + yy).to_f64() + 0.5) {
+                    row = row + 1
+                    continue
+                }
                 let at = (((cmd.y + yy) * app.out_w + (cmd.x + xx)) * 4).to_u64()
                 if at + 3 < app.pixels.len() {
                     app.pixels[at] = (px & 0xff).to_u8()
@@ -819,6 +824,11 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
         while dx < cmd.w {
             let sx = dx * surf.buf_w / cmd.w
             let at = (sy * surf.buf_w + sx).to_u64()
+            let in_corner2 = cmd.radius > 0 && (dx < cmd.radius || dx >= cmd.w - cmd.radius) && (dy < cmd.radius || dy >= cmd.h - cmd.radius)
+            if in_corner2 && !wlood.compositor.wm.rounded_contains_rect(cmd.radius, cmd.corners, wlood.compositor.wm.Rect { x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h }, (cmd.x + dx).to_f64() + 0.5, (cmd.y + dy).to_f64() + 0.5) {
+                dx = dx + 1
+                continue
+            }
             if at < surf.pixels.len() {
                 let px = surf.pixels[at]
                 let a = (px >> 24).to_i64()
@@ -1171,7 +1181,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
             // rects only for now — present uses CPU pixels)
             let si = buffer_surface_index(app.srv, t.id)
             if si >= 0 {
-                out.push(DrawCmd { kind: DRAW_BUFFER, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0 , surf_client: 0, surf_id: 0 })
+                out.push(DrawCmd { kind: DRAW_BUFFER, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: 0, g: 0, b: 0 , surf_client: 0, surf_id: 0 })
             }
             if t.decorations && !t.fullscreen {
                 let btns = button_rects(wm.clone(), t)
