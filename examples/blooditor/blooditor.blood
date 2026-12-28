@@ -1360,7 +1360,12 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
             let mx = (ev.x >> 8).to_f64()
             let my = (ev.y >> 8).to_f64()
             pointer_motion(mut app, mx, my)
-            wlood.examples.blooditor.server.seat_pointer_motion(mut app.srv, mx, my, ev.time.to_u32())
+            // labwc: during an interactive grab the seat does
+            // not forward pointer events to clients (and the
+            // client redraws they trigger only add lag)
+            if app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE {
+                wlood.examples.blooditor.server.seat_pointer_motion(mut app.srv, mx, my, ev.time.to_u32())
+            }
         }
         if ev.kind == 2 {
             // wl_pointer.leave: end any grab - the matching
@@ -1368,8 +1373,11 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
             wlood.compositor.wm.end_grab(mut app.srv.wm)
         }
         if ev.kind == 4 {
+            let was_grabbing = app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE
             pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, button_name(ev.button))
-            wlood.examples.blooditor.server.seat_pointer_button(mut app.srv, app.cursor_x, app.cursor_y, ev.time.to_u32(), ev.button, ev.state)
+            if !was_grabbing && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE {
+                wlood.examples.blooditor.server.seat_pointer_button(mut app.srv, app.cursor_x, app.cursor_y, ev.time.to_u32(), ev.button, ev.state)
+            }
         }
         if ev.kind == 9 {
             app.kb_mods = ev.state
@@ -1392,23 +1400,29 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
 }
 
 pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
-    // Present first (latency: first frame must not wait a
-    // full listener poll), then service clients.
+    // labwc/wlroots loop order: poll + apply input first,
+    // service clients, then render + present. (Previously we
+    // presented first and drained input afterwards, so every
+    // motion took effect a full frame late and dragged
+    // windows visibly trailed the cursor.)
+    if app.host_ok {
+        wlood.backend.wayland.backend.poll_events(mut app.host)
+    }
+    drain_host_input(mut app)
+    if app.host_ok && app.host.cfg_w > 0 && app.host.cfg_h > 0 && (app.host.cfg_w != app.out_w || app.host.cfg_h != app.out_h) {
+        resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
+    }
+    let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    if app.srv.maps != app.last_maps {
+        app.last_maps = app.srv.maps
+        let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: client window mapped (total ${app.srv.maps})\n"))? } catch { _ => {} }
+    }
     draw_frame(mut app)
     // NOTE: draw_frame_gpu renders to a texture target that
     // nested presenting never reads back (host present uses
     // the CPU pixels below), so running it per frame was pure
     // waste; it stays available for the GPU-present path.
     let _presented = present_frame(mut app)
-    let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
-    if app.srv.maps != app.last_maps {
-        app.last_maps = app.srv.maps
-        let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: client window mapped (total ${app.srv.maps})\n"))? } catch { _ => {} }
-    }
-    drain_host_input(mut app)
-    if app.host_ok && app.host.cfg_w > 0 && app.host.cfg_h > 0 && (app.host.cfg_w != app.out_w || app.host.cfg_h != app.out_h) {
-        resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
-    }
     let _cursor = apply_cursor(mut app)
     alive
 }
