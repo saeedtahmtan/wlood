@@ -29,8 +29,15 @@ blood build --dev
 
 ## Status
 
-- Library conversion: **223/223 files**, `blood check` clean, 292/292 tests passing.
-- `main.blood` is still a stub entry point — wiring the modules into a running
-  compositor (backend autocreate → seat → scene output loop, as in tinywl) is
-  the next step. Upstream tinywl reaches socket-ready in ~10 ms (pixman) /
-  ~140 ms (GLES2) in this environment; those are the startup targets to match.
+- Library conversion: **223/223 files**, `blood check` clean, 298/298 tests passing.
+- **blooditor** (`examples/blooditor/`, wired as the `wlood` entry point) is a
+  labwc-style compositor on top of wlood: real unix-socket server core
+  (wl_display sync/registry/bind), stacking WM with desktops, MRU focus,
+  maximize/fullscreen/minimize/shade, SSD decorations with plain corner radius,
+  keybind config (`compositor/config.blood`), pointer hit-testing with
+  move/resize grabs, and **GPU-first rendering** — GLES2/EGL (GBM dmabuf target,
+  plain-texture FBO fallback) with pixman CPU rendering as fallback.
+  Run it: `./wlood [-s startup-command]`, then clients connect via
+  `WAYLAND_DISPLAY=wayland-0` under `$XDG_RUNTIME_DIR`.
+- Next: per-protocol client dispatch beyond wl_display (compositor/surface,
+  xdg-shell, seat, layer-shell) and real output scanout.

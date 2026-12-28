@@ -1,0 +1,491 @@
+/// blooditor application layer: labwc-style input handling
+/// and frame composition on top of the wlood compositor WM
+/// (compositor.wm) and server core (blooditor.server).
+/// Pointer hit-testing mirrors labwc: titlebar drags move,
+/// border/corner drags resize (edge bitmask), content clicks
+/// focus. Frame composition emits SSD draw commands
+/// (frame/titlebar/content per window, back-to-front) with
+/// the plain corner radius from config — the same rects the
+/// scene renderer consumes.
+namespace wlood.examples.blooditor.blooditor
+
+pub const ZONE_NONE: i64 = 0
+pub const ZONE_TITLEBAR: i64 = 1
+pub const ZONE_BORDER: i64 = 2
+pub const ZONE_CONTENT: i64 = 3
+
+pub const DRAW_FRAME: i64 = 0
+pub const DRAW_TITLEBAR: i64 = 1
+pub const DRAW_CONTENT: i64 = 2
+
+pub const RENDER_PIXMAN: i64 = 0
+pub const RENDER_GLES2: i64 = 1
+
+/// Output size until a real output backend enumerates modes.
+pub const OUT_W: i64 = 1920
+pub const OUT_H: i64 = 1080
+
+fn color_for(kind: i64) -> wlood.render.pass.RenderColor {
+    match kind {
+        DRAW_FRAME => wlood.render.pass.RenderColor { r: 0.25, g: 0.25, b: 0.30, a: 1.0 },
+        DRAW_TITLEBAR => wlood.render.pass.RenderColor { r: 0.35, g: 0.36, b: 0.42, a: 1.0 },
+        _ => wlood.render.pass.RenderColor { r: 0.12, g: 0.12, b: 0.14, a: 1.0 },
+    }
+}
+
+fn bg_color() -> wlood.render.pass.RenderColor {
+    wlood.render.pass.RenderColor { r: 0.05, g: 0.05, b: 0.08, a: 1.0 }
+}
+
+fn empty_gpu_renderer() -> wlood.render.gles2.renderer.Gles2Renderer {
+    let tex_shader = wlood.render.gles2.renderer.TexShader { program: 0, proj: -1, tex_proj: -1, tex: -1, alpha: -1, pos_attrib: -1 }
+    wlood.render.gles2.renderer.Gles2Renderer {
+        egl: wlood.render.egl.Egl { display: 0, context: 0, has_modifiers: false, dmabuf_texture_formats: wlood.render.drm_format_set.new_set(), dmabuf_render_formats: wlood.render.drm_format_set.new_set() },
+        drm_fd: -1,
+        exts: wlood.render.gles2.renderer.Extensions { khr_debug: false, oes_egl_image_external: false, oes_egl_image: false, disjoint_timer_query: false, nv_pack_subimage: false },
+        pf_flags: wlood.render.gles2.renderer.ExtFlagsAlias { ext_texture_type_2_10_10_10_rev: false, oes_texture_half_float_linear: false, ext_texture_norm16: false },
+        khr_debug: false,
+        shaders: wlood.render.gles2.renderer.Shaders {
+            quad: wlood.render.gles2.renderer.QuadShader { program: 0, proj: -1, color: -1, pos_attrib: -1 },
+            tex_rgba: tex_shader, tex_rgbx: tex_shader, tex_ext: tex_shader,
+        },
+        shm_texture_formats: wlood.render.drm_format_set.new_set(),
+        buffers: std.Vec.new(),
+    }
+}
+
+pub struct DrawCmd {
+    pub kind: i64,
+    pub win_id: u64,
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+    pub radius: i64,
+}
+
+pub struct App {
+    pub srv: wlood.examples.blooditor.server.Server,
+    pub cursor_x: f64,
+    pub cursor_y: f64,
+    pub last_frame: Vec<DrawCmd>,
+    pub frames: u64,
+    /// Active renderer: RENDER_GLES2 when gpu_ok, else pixman CPU.
+    pub renderer_kind: i64,
+    pub gpu_ok: bool,
+    pub gpu: wlood.render.gles2.renderer.Gles2Renderer,
+    pub gb: wlood.render.gles2.renderer.GlesBuffer,
+    pub gbm_device: u64,
+    pub gpu_frames: u64,
+    /// CPU shadow framebuffer (ARGB8888 bytes, OUT_W x OUT_H):
+    /// the pixman-path execution of the draw list.
+    pub pixels: Vec<u8>,
+}
+
+pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App {
+    App {
+        srv, cursor_x: 0.0, cursor_y: 0.0, last_frame: std.Vec.new(), frames: 0,
+        renderer_kind: RENDER_PIXMAN, gpu_ok: false,
+        gpu: empty_gpu_renderer(),
+        gb: wlood.render.gles2.renderer.empty_buffer(0),
+        gbm_device: 0, gpu_frames: 0,
+        pixels: wlood.util.mem.filled_vec((OUT_W * OUT_H * 4).to_u64(), 0),
+    }
+}
+
+/// Initialize the GPU path first (preferred): EGL surfaceless
+/// or GBM-platform renderer via drm_fd, plus a GBM dmabuf
+/// render target whose EGLImage backs the GLES2 FBO. On any
+/// failure the pixman CPU path remains active.
+fn gpu_log(msg: str) needs { std.sys.Stdio } {
+    let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor gpu: ${msg}\n"))? } catch { _ => {} }
+}
+
+pub fn init_gpu(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio } {
+    let (rok, r) = wlood.render.gles2.renderer.create_with_drm_fd(drm_fd, true)
+    if !rok {
+        gpu_log("egl create_with_drm_fd failed, retrying surfaceless")
+        let (rok2, r2) = wlood.render.gles2.renderer.create_with_drm_fd(-1, true)
+        if !rok2 {
+            gpu_log("surfaceless egl also failed, staying on pixman")
+            return false
+        }
+        app.gpu = r2
+        app.renderer_kind = RENDER_GLES2
+        if drm_fd < 0 {
+            return false
+        }
+        return init_gpu_target(mut app, drm_fd)
+    }
+    if drm_fd < 0 {
+        // Surfaceless EGL: GBM target needs a render node,
+        // but a plain texture target works without one.
+        app.gpu = r
+        app.renderer_kind = RENDER_GLES2
+        return init_gpu_texture_target(mut app)
+    }
+    app.gpu = r
+    return init_gpu_target(mut app, drm_fd)
+}
+
+/// Plain GL texture render target (works surfaceless where
+/// GBM/EGLImage import is unavailable): allocates a texture,
+/// attaches it to a fresh FBO, and stores it as gb so
+/// begin_pass renders into it directly.
+pub fn init_gpu_texture_target(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, std.sys.Stdio } {
+    let (mok, saved) = wlood.render.egl.make_current(app.gpu.egl)
+    if !mok {
+        gpu_log("texture target: make_current failed")
+        return false
+    }
+    let tex = wlood.util.egl.EglShim.gles_gen_texture()
+    wlood.util.egl.EglShim.gles_bind_texture(wlood.util.egl.GL_TEXTURE_2D, tex)
+    wlood.util.egl.EglShim.gles_tex_parameteri(wlood.util.egl.GL_TEXTURE_2D, wlood.util.egl.GL_TEXTURE_MIN_FILTER, wlood.util.egl.GL_NEAREST)
+    wlood.util.egl.EglShim.gles_tex_parameteri(wlood.util.egl.GL_TEXTURE_2D, wlood.util.egl.GL_TEXTURE_MAG_FILTER, wlood.util.egl.GL_NEAREST)
+    let empty: Vec<u8> = std.Vec.new()
+    // internalformat GL_RGBA8 = 0x8058
+    wlood.util.egl.EglShim.gles_tex_image2d(wlood.util.egl.GL_TEXTURE_2D, 0, 0x8058, OUT_W.to_i32(), OUT_H.to_i32(), 0, wlood.util.egl.GL_RGBA, wlood.util.egl.GL_UNSIGNED_BYTE, empty.view_of(), 0)
+    let fbo = wlood.util.egl.EglShim.gles_gen_framebuffer()
+    wlood.util.egl.EglShim.gles_bind_framebuffer(wlood.util.egl.GL_FRAMEBUFFER, fbo)
+    wlood.util.egl.EglShim.gles_framebuffer_texture2d(wlood.util.egl.GL_FRAMEBUFFER, wlood.util.egl.GL_COLOR_ATTACHMENT0, wlood.util.egl.GL_TEXTURE_2D, tex, 0)
+    let status = wlood.util.egl.EglShim.gles_check_framebuffer_status(wlood.util.egl.GL_FRAMEBUFFER)
+    wlood.util.egl.EglShim.gles_bind_framebuffer(wlood.util.egl.GL_FRAMEBUFFER, 0)
+    wlood.util.egl.EglShim.gles_bind_texture(wlood.util.egl.GL_TEXTURE_2D, 0)
+    let _rc = wlood.render.egl.restore_context(saved)
+    if status != wlood.util.egl.GL_FRAMEBUFFER_COMPLETE {
+        gpu_log("texture target: framebuffer incomplete")
+        return false
+    }
+    app.gb = wlood.render.gles2.renderer.GlesBuffer { buffer_id: 424242, width: OUT_W, height: OUT_H, image: 0, fbo, rbo: 0, tex, external_only: false }
+    app.gpu_ok = true
+    app.renderer_kind = RENDER_GLES2
+    gpu_log("gles2 texture target ready")
+    true
+}
+
+fn init_gpu_target(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio } {
+    let r = app.gpu.clone()
+    let (gok, alloc) = wlood.render.allocator.gbm.create_allocator(drm_fd)
+    if !gok {
+        gpu_log("gbm device create failed, using texture target")
+        app.gpu = r
+        return init_gpu_texture_target(mut app)
+    }
+    let fmt = wlood.render.drm_format_set.format_init(wlood.render.drm_fourcc.XRGB8888)
+    let (bok, buf) = wlood.render.allocator.gbm.create_buffer(mut alloc.clone(), OUT_W, OUT_H, fmt)
+    if !bok {
+        gpu_log("gbm buffer create failed, using texture target")
+        wlood.render.allocator.gbm.destroy_allocator(mut alloc)
+        app.gpu = r
+        return init_gpu_texture_target(mut app)
+    }
+    let rr = r
+    let (tok, gb) = wlood.render.gles2.renderer.buffer_get_or_create(mut rr, buf)
+    if !tok {
+        gpu_log("egl image from dmabuf failed")
+        wlood.render.allocator.gbm.destroy_allocator(mut alloc)
+        wlood.render.gles2.renderer.destroy(rr)
+        return false
+    }
+    app.gpu = rr
+    app.gb = gb
+    app.gbm_device = alloc.device
+    app.gpu_ok = true
+    app.renderer_kind = RENDER_GLES2
+    gpu_log("gles2 target ready")
+    true
+}
+
+/// Execute the draw list on the GPU: clear to bg, one quad
+/// per SSD rect (frame/titlebar/content colors), submit.
+pub fn draw_frame_gpu(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem.Arena } {
+    if !app.gpu_ok {
+        return false
+    }
+    let fbo = wlood.render.gles2.renderer.buffer_get_fbo(mut app.gb)
+    if fbo == 0 {
+        return false
+    }
+    let (pok, pass) = wlood.render.gles2.pass.begin_pass(app.gpu.clone(), mut app.gb)
+    if !pok {
+        return false
+    }
+    let bg = wlood.render.pass.RectOptions {
+        box: wlood.util.box.Box { x: 0, y: 0, width: OUT_W, height: OUT_H },
+        color: bg_color(), has_clip: false,
+        clip: wlood.util.region.new_region(), blend_mode: wlood.render.pass.BLEND_NONE,
+    }
+    let _ok0 = wlood.render.gles2.pass.add_rect(mut pass, bg)
+    for cmd in app.last_frame.view_of() {
+        if cmd.h > 0 && cmd.w > 0 {
+            let opts = wlood.render.pass.RectOptions {
+                box: wlood.util.box.Box { x: cmd.x, y: cmd.y, width: cmd.w, height: cmd.h },
+                color: color_for(cmd.kind), has_clip: false,
+                clip: wlood.util.region.new_region(), blend_mode: wlood.render.pass.BLEND_NONE,
+            }
+            let _ok = wlood.render.gles2.pass.add_rect(mut pass, opts)
+        }
+    }
+    let submitted = wlood.render.gles2.pass.submit(mut pass)
+    if submitted {
+        app.gpu_frames = app.gpu_frames + 1
+    }
+    submitted
+}
+
+fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, kind: i64) {
+    let c = color_for(kind)
+    let (bb, gg, rr) = ((c.b * 255.0).to_u8(), (c.g * 255.0).to_u8(), (c.r * 255.0).to_u8())
+    let xa = if x0 < 0 { 0 } else { x0 }
+    let ya = if y0 < 0 { 0 } else { y0 }
+    let xb = if x0 + w > OUT_W { OUT_W } else { x0 + w }
+    let yb = if y0 + h > OUT_H { OUT_H } else { y0 + h }
+    let yy = ya
+    while yy < yb {
+        let xx = xa
+        while xx < xb {
+            let at = ((yy * OUT_W + xx) * 4).to_u64()
+            if at + 3 < app.pixels.len() {
+                app.pixels[at] = bb
+                app.pixels[at + 1] = gg
+                app.pixels[at + 2] = rr
+                app.pixels[at + 3] = 255
+            }
+            xx = xx + 1
+        }
+        yy = yy + 1
+    }
+}
+
+fn draw_frame_cpu(mut app: App) {
+    // background clear (pixman path executes the same list)
+    fill_rect_pixels(mut app, 0, 0, OUT_W, OUT_H, DRAW_CONTENT)
+    let i = 0u64
+    while i < app.last_frame.len() {
+        let cmd = app.last_frame[i]
+        if cmd.h > 0 && cmd.w > 0 {
+            fill_rect_pixels(mut app, cmd.x, cmd.y, cmd.w, cmd.h, cmd.kind)
+        }
+        i = i + 1
+    }
+}
+
+/// Hit-test (front-first): returns (found, win_id, zone, edges).
+pub fn hit_test(app: App, lx: f64, ly: f64) -> (bool, u64, i64, i64) {
+    let wm = app.srv.wm.clone()
+    let bw = wm.cfg.border_width
+    let th = wm.cfg.titlebar_height
+    let i = 0u64
+    while i < wm.windows.len() {
+        let t = wm.windows[i]
+        if !t.minimized {
+            let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
+            if lx >= f.x.to_f64() && lx < (f.x + f.w).to_f64() && ly >= f.y.to_f64() && ly < (f.y + f.h).to_f64() {
+                let edges = 0i64
+                if lx < (f.x + bw).to_f64() {
+                    edges = edges | wlood.compositor.wm.EDGE_LEFT
+                }
+                if lx >= (f.x + f.w - bw).to_f64() {
+                    edges = edges | wlood.compositor.wm.EDGE_RIGHT
+                }
+                if ly < (f.y + bw).to_f64() {
+                    edges = edges | wlood.compositor.wm.EDGE_TOP
+                }
+                if ly >= (f.y + f.h - bw).to_f64() {
+                    edges = edges | wlood.compositor.wm.EDGE_BOTTOM
+                }
+                if edges != 0 {
+                    return (true, t.id, ZONE_BORDER, edges)
+                }
+                if ly < t.y.to_f64() {
+                    let _ = th
+                    return (true, t.id, ZONE_TITLEBAR, 0)
+                }
+                return (true, t.id, ZONE_CONTENT, 0)
+            }
+        }
+        i = i + 1
+    }
+    (false, 0, ZONE_NONE, 0)
+}
+
+/// Pointer button: press focuses (+ starts move/resize grab
+/// by zone), release ends any grab.
+pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
+    app.cursor_x = lx
+    app.cursor_y = ly
+    if !pressed {
+        wlood.compositor.wm.end_grab(mut app.srv.wm)
+        return
+    }
+    let (found, id, zone, edges) = hit_test(app.clone(), lx, ly)
+    if !found {
+        return
+    }
+    wlood.compositor.wm.focus_window(mut app.srv.wm, id)
+    if zone == ZONE_TITLEBAR {
+        wlood.compositor.wm.begin_move(mut app.srv.wm, id, lx, ly)
+    }
+    if zone == ZONE_BORDER {
+        wlood.compositor.wm.begin_resize(mut app.srv.wm, id, edges, lx, ly)
+    }
+}
+
+pub fn pointer_motion(mut app: App, lx: f64, ly: f64) {
+    app.cursor_x = lx
+    app.cursor_y = ly
+    if app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
+        wlood.compositor.wm.grab_motion(mut app.srv.wm, lx, ly)
+    }
+}
+
+/// Keyboard input goes through the WM's keybind dispatch.
+pub fn key(mut app: App, mods: u32, key_name: str) -> bool {
+    wlood.compositor.wm.handle_key(mut app.srv.wm, mods, key_name.clone())
+}
+
+/// Compose one frame's draw list (back-to-front).
+pub fn draw_frame(mut app: App) {
+    let wm = app.srv.wm.clone()
+    let out: Vec<DrawCmd> = std.Vec.new()
+    let i = wm.windows.len()
+    while i > 0 {
+        i = i - 1
+        let t = wm.windows[i]
+        if !t.minimized {
+            let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
+            let tb = wlood.compositor.wm.titlebar_rect(wm.clone(), t)
+            let cr = wlood.compositor.wm.content_rect(wm.clone(), t)
+            out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: wm.cfg.corner_radius })
+            out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: wm.cfg.corner_radius })
+            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: wm.cfg.corner_radius })
+        }
+    }
+    app.last_frame = out
+    app.frames = app.frames + 1
+    draw_frame_cpu(mut app)
+}
+
+/// One app tick: server loop iteration + frame composition.
+/// Returns false when the server should stop.
+pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena } {
+    let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    draw_frame(mut app)
+    let _gpu = draw_frame_gpu(mut app)
+    alive
+}
+
+pub fn run(mut app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena } {
+    while tick(mut app, 100) {
+    }
+    wlood.examples.blooditor.server.shutdown(mut app.srv)
+}
+
+test "blooditor: hit zones, titlebar move grab, border resize grab, content focus, keys, draw list order/shade/minimize" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    let srv = wlood.examples.blooditor.server.create_server(move wm)
+    let app = create_app(move srv)
+    wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    wlood.compositor.wm.add_window(mut app.srv.wm, 2, "Two".clone(), "two".clone(), 600, 60, 400, 300)
+    // frame of win2: x=596,y=28 (titlebar 28 + border 4), content y=60
+    // content click focuses win2 (already focused)
+    pointer_button(mut app, 700.0, 200.0, true)
+    assert app.srv.wm.focused_id == 2 && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE
+    pointer_button(mut app, 700.0, 200.0, false)
+    // titlebar of win1 (y=45 is in titlebar band 28..60, x=200 content-x range)
+    let (found, hid, zone, _e) = hit_test(app.clone(), 200.0, 45.0)
+    assert found && hid == 1 && zone == ZONE_TITLEBAR
+    pointer_button(mut app, 200.0, 45.0, true)
+    assert app.srv.wm.focused_id == 1 && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_MOVE
+    pointer_motion(mut app, 250.0, 95.0)
+    pointer_button(mut app, 250.0, 95.0, false)
+    let w1 = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
+    assert app.srv.wm.windows[w1.to_u64()].x == 150 && app.srv.wm.windows[w1.to_u64()].y == 110
+    // right border of win1 now: frame x=146 w=408 -> right edge x in [550,554)
+    let (f2, _id2, z2, edges2) = hit_test(app.clone(), 552.0, 200.0)
+    assert f2 && z2 == ZONE_BORDER && (edges2 & wlood.compositor.wm.EDGE_RIGHT) != 0
+    pointer_button(mut app, 552.0, 200.0, true)
+    assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE
+    pointer_motion(mut app, 602.0, 200.0)
+    pointer_button(mut app, 602.0, 200.0, false)
+    assert app.srv.wm.windows[w1.to_u64()].w == 450
+    // miss
+    let (f3, _i3, z3, _e3) = hit_test(app.clone(), 1900.0, 1000.0)
+    assert !f3 && z3 == ZONE_NONE
+    // keybinds via default config: Alt-Tab cycles, Super-Return spawns foot
+    assert key(mut app, wlood.compositor.config.MOD_ALT, "Tab".clone())
+    assert app.srv.wm.focused_id != 1
+    assert key(mut app, wlood.compositor.config.MOD_SUPER, "Return".clone())
+    assert app.srv.wm.spawn_cmds.len() == 1 && app.srv.wm.spawn_cmds[0] == "foot"
+    // draw list: back-to-front, 3 cmds per visible window, radius from cfg
+    draw_frame(mut app)
+    assert app.last_frame.len() == 6 && app.frames == 1
+    assert app.last_frame[0].kind == DRAW_FRAME && app.last_frame[0].radius == 8
+    // shade win2 -> content h=0 but cmds still emitted; minimize win1 -> skipped
+    let cur_focus = app.srv.wm.focused_id
+    wlood.compositor.wm.toggle_shade(mut app.srv.wm, 2)
+    wlood.compositor.wm.toggle_minimize(mut app.srv.wm, 1)
+    draw_frame(mut app)
+    assert app.last_frame.len() == 3
+    assert app.last_frame[2].win_id == 2 && app.last_frame[2].h == 0
+    let _ = cur_focus
+}
+
+test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expected locations" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    let srv = wlood.examples.blooditor.server.create_server(move wm)
+    let app = create_app(move srv)
+    assert app.renderer_kind == RENDER_PIXMAN && !app.gpu_ok
+    wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    draw_frame(mut app)
+    // corner pixel is background (content color bg fill 0.12,0.12,0.14)
+    let corner = ((0 * OUT_W + 0) * 4).to_u64()
+    assert app.pixels[corner + 3] == 255
+    // titlebar pixel: win1 frame x=96,y=28, titlebar center (300, 45): color (0.35,0.36,0.42)
+    let at = ((45 * OUT_W + 300) * 4).to_u64()
+    assert app.pixels[at] == 107 && app.pixels[at + 1] == 91 && app.pixels[at + 2] == 89
+    // content pixel (300,200): (0.12,0.12,0.14) -> b=35,g=30,r=30
+    let at2 = ((200 * OUT_W + 300) * 4).to_u64()
+    assert app.pixels[at2] == 35 && app.pixels[at2 + 1] == 30 && app.pixels[at2 + 2] == 30
+}
+
+test "blooditor gpu: surfaceless EGL renderer initializes (target gated on render node)" {
+    provide { wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio.Capture } {
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = wlood.examples.blooditor.server.create_server(move wm)
+        let app = create_app(move srv)
+        let ok = init_gpu(mut app, -1)
+        // surfaceless renderer + plain texture target should
+        // succeed in this environment (llvmpipe); when it does,
+        // a drawn frame must land on the GPU target.
+        if ok {
+            assert app.gpu_ok && app.gpu.shaders.quad.program != 0
+            wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+            draw_frame(mut app)
+            assert draw_frame_gpu(mut app)
+            assert app.gpu_frames == 1
+            // readback: titlebar color (0.35,0.36,0.42) somewhere
+            // in the titlebar row band (GL Y origin may flip)
+            let (mok, saved) = wlood.render.egl.make_current(app.gpu.egl)
+            assert mok
+            wlood.util.egl.EglShim.gles_bind_framebuffer(wlood.util.egl.GL_FRAMEBUFFER, app.gb.fbo)
+            let px = std.buf.filled(4, 0u8)
+            let top_y = 45
+            let bot_y = OUT_H.to_i32() - 45
+            let _n1 = wlood.util.egl.EglShim.gles_read_pixels(300, bot_y, 1, 1, wlood.util.egl.GL_RGBA, wlood.util.egl.GL_UNSIGNED_BYTE, mut std.buf.view_of_mut(mut px))
+            let a_top = px.view_of()[0]
+            let _n2 = wlood.util.egl.EglShim.gles_read_pixels(300, top_y, 1, 1, wlood.util.egl.GL_RGBA, wlood.util.egl.GL_UNSIGNED_BYTE, mut std.buf.view_of_mut(mut px))
+            let a_bot = px.view_of()[0]
+            wlood.util.egl.EglShim.gles_bind_framebuffer(wlood.util.egl.GL_FRAMEBUFFER, 0)
+            let _rc = wlood.render.egl.restore_context(saved)
+            // titlebar blue channel ~107; bg blue ~20; content blue ~35
+            assert a_top == 107 || a_bot == 107
+        } else {
+            assert !app.gpu_ok
+            assert !draw_frame_gpu(mut app)
+        }
+    }
+}
