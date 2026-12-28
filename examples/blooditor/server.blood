@@ -1175,6 +1175,25 @@ pub fn seat_pointer_motion(mut srv: Server, lx: f64, ly: f64, time_ms: u32) need
     }
 }
 
+pub fn seat_pointer_axis(mut srv: Server, time_ms: u32, axis: u32, value: i32) needs { wlood.util.fdpass.FdPass } {
+    let i = 0u64
+    while i < srv.clients.len() {
+        if srv.clients[i].ptr_surface != 0 && srv.clients[i].ptr_obj != 0 {
+            let obj = srv.clients[i].ptr_obj
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, obj, 4)
+            wlood.util.wire.push_u32(mut out, time_ms)
+            wlood.util.wire.push_u32(mut out, axis)
+            wlood.util.wire.push_i32(mut out, value)
+            wlood.util.wire.finish_msg(mut out, a, obj, 4)
+            send_bytes_srv(mut srv, i, out)
+            send_pointer_frame(mut srv, i)
+            return
+        }
+        i = i + 1
+    }
+}
+
 pub fn seat_pointer_button(mut srv: Server, lx: f64, ly: f64, time_ms: u32, button: u32, state: u32) needs { wlood.util.fdpass.FdPass } {
     seat_pointer_motion(mut srv, lx, ly, time_ms)
     // current entered client

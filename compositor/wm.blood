@@ -90,6 +90,8 @@ pub struct Wm {
     pub cursor_x: f64,
     pub cursor_y: f64,
     pub reconfigure_requested: bool,
+    pub switcher_on: bool,
+    pub switcher_id: u64,
 }
 
 pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) -> Wm {
@@ -102,7 +104,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        show_desktop: false, desktop_hidden: std.Vec.new(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false,
+        show_desktop: false, desktop_hidden: std.Vec.new(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
     }
 }
 
@@ -982,6 +984,62 @@ pub fn send_to_desktop(mut wm: Wm, id: u64, index0: i64) {
 
 /// Alt-Tab cycling: focus next/prev visible window in MRU
 /// order (wrapping), without disturbing the rest of the MRU.
+/// Window-switcher candidates in MRU order (current desktop,
+/// including minimized windows - selecting one restores it).
+pub fn switcher_candidates(wm: Wm) -> Vec<u64> {
+    let out: Vec<u64> = std.Vec.new()
+    let i = 0u64
+    while i < wm.mru.len() {
+        let id = wm.mru[i]
+        let wi = window_index(wm.windows.clone(), id)
+        if wi >= 0 {
+            let t = wm.windows[wi.to_u64()]
+            if t.omnipresent || t.desktop == wm.desktop {
+                out.push(id)
+            }
+        }
+        i = i + 1
+    }
+    out
+}
+
+fn switcher_pos(cands: Vec<u64>, id: u64) -> i64 {
+    let pos: i64 = -1
+    let i = 0u64
+    while i < cands.len() {
+        if cands[i] == id && pos < 0 {
+            pos = i.to_i64()
+        }
+        i = i + 1
+    }
+    pos
+}
+
+/// Alt-Tab switcher step (labwc NextWindow/PreviousWindow
+/// non-immediate): opens the switcher or advances the
+/// highlight; focus changes only on Alt release.
+pub fn switcher_step(mut wm: Wm, dir: i64) {
+    let cands = switcher_candidates(wm.clone())
+    if cands.len() < 2 {
+        return
+    }
+    let n = cands.len().to_i64()
+    let cur = if wm.switcher_on { switcher_pos(cands.clone(), wm.switcher_id) } else { switcher_pos(cands.clone(), wm.focused_id) }
+    let base = if cur >= 0 { cur } else { 0 }
+    let np = if base + dir < 0 { base + dir + n } else if base + dir >= n { base + dir - n } else { base + dir }
+    wm.switcher_on = true
+    wm.switcher_id = cands[np.to_u64()]
+}
+
+pub fn switcher_commit(mut wm: Wm) {
+    let id = wm.switcher_id
+    wm.switcher_on = false
+    wm.switcher_id = 0
+    if id != 0 && window_index(wm.windows.clone(), id) >= 0 {
+        focus_window(mut wm, id)
+    }
+}
+
 pub fn cycle_window(mut wm: Wm, dir: i64) {
     // collect visible ids in MRU order
     let vis: Vec<u64> = std.Vec.new()
@@ -1191,8 +1249,8 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
                 kill_window(mut wm, fid)
             }
         }
-        wlood.compositor.config.ActionKind.NextWindow => cycle_window(mut wm, 1),
-        wlood.compositor.config.ActionKind.PrevWindow => cycle_window(mut wm, -1),
+        wlood.compositor.config.ActionKind.NextWindow => switcher_step(mut wm, 1),
+        wlood.compositor.config.ActionKind.PrevWindow => switcher_step(mut wm, -1),
         wlood.compositor.config.ActionKind.NextWindowImmediate => {
             cycle_window(mut wm, 1)
             cycle_release(mut wm)
@@ -1494,9 +1552,21 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
     }
 }
 
+/// Alt release commits the window switcher (labwc model).
+pub fn handle_key_release(mut wm: Wm, key: str) {
+    if wm.switcher_on && (key == "Alt_L" || key == "Alt_R") {
+        switcher_commit(mut wm)
+    }
+}
+
 /// Handle a key press: look up the keybind (exact mods+key),
 /// dispatch it. Returns true when a bind consumed the key.
 pub fn handle_key(mut wm: Wm, mods: u32, key: str) -> bool {
+    if wm.switcher_on && key == "Escape" {
+        wm.switcher_on = false
+        wm.switcher_id = 0
+        return true
+    }
     let bi = wlood.compositor.config.find_bind(wm.cfg.clone(), mods, key.clone())
     if bi < 0 {
         return false
@@ -1544,13 +1614,16 @@ test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/
     let tb = titlebar_rect(wm, wm.windows[0])
     assert tb.y == 11 && tb.h == 29
     assert corner_radius(wm) == 8
-    // alt-tab cycle through MRU: 3 -> 2 -> 1 -> wraps with prev
+    // alt-tab switcher (labwc): Tab opens/advances the dialog
+    // without changing focus; Alt release commits. MRU 3->2->1.
     assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "Tab".clone())
-    assert wm.focused_id == 2
+    assert wm.switcher_on && wm.switcher_id == 2 && wm.focused_id == 3
     assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "Tab".clone())
-    assert wm.focused_id == 1
+    assert wm.switcher_id == 1 && wm.focused_id == 3
     dispatch_action(mut wm, wlood.compositor.config.ActionKind.PrevWindow, 0, "".clone())
-    assert wm.focused_id == 2
+    assert wm.switcher_id == 2 && wm.focused_id == 3
+    handle_key_release(mut wm, "Alt_L".clone())
+    assert !wm.switcher_on && wm.focused_id == 2
     assert !handle_key(mut wm, wlood.compositor.config.MOD_ALT, "z".clone())
     // close via keybind records request, refocuses MRU
     assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "q".clone())

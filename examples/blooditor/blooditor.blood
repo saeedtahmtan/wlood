@@ -255,6 +255,10 @@ pub struct App {
     pub perf_draw_ms: i64,
     pub perf_present_ms: i64,
     pub surf_tex: Vec<SurfTex>,
+    pub last_click_ms: u64,
+    pub last_click_win: u64,
+    pub last_click_x: f64,
+    pub last_click_y: f64,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -277,6 +281,7 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         dmg_x0: 0, dmg_y0: 0, dmg_x1: OUT_W, dmg_y1: OUT_H, full_redraw: true, config_path: "".clone(),
         last_srv_messages: 0, perf_on: false, perf_frames: 0, perf_in_ms: 0, perf_draw_ms: 0, perf_present_ms: 0,
         surf_tex: std.Vec.new(),
+        last_click_ms: 0, last_click_win: 0, last_click_x: 0.0, last_click_y: 0.0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -1356,10 +1361,10 @@ pub fn button_name(code: u32) -> str {
 }
 
 pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
-    pointer_button_bt(mut app, lx, ly, pressed, "Left".clone())
+    pointer_button_bt(mut app, lx, ly, pressed, "Left".clone(), 0)
 }
 
-pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str) {
+pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str, time_ms: u64) {
     app.cursor_x = lx
     app.cursor_y = ly
     app.srv.wm.cursor_x = lx
@@ -1377,6 +1382,31 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
             }
         }
         return
+    }
+    // Double-click: same window+button within 500ms and a few
+    // px re-presses run the zone's DoubleClick bind instead
+    // (labwc default: TitleBar DoubleClick = ToggleMaximize).
+    if btn_name == "Left" && time_ms > 0 && id == app.last_click_win && app.last_click_ms > 0 && time_ms >= app.last_click_ms && time_ms - app.last_click_ms < 500 {
+        let ddx = lx - app.last_click_x
+        let ddy = ly - app.last_click_y
+        if ddx * ddx + ddy * ddy < 100.0 {
+            let dctx = if zone == ZONE_TITLEBAR { "TitleBar" } else if zone == ZONE_BORDER { "Frame" } else { "Client" }
+            let dmb = find_mousebind(app.srv.wm.cfg.clone(), dctx, "Left", "DoubleClick")
+            if dmb >= 0 {
+                let dacts = app.srv.wm.cfg.mousebinds[dmb.to_u64()].actions.clone()
+                for a in dacts.view_of() {
+                    wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
+                }
+                app.last_click_win = 0
+                return
+            }
+        }
+    }
+    if btn_name == "Left" {
+        app.last_click_ms = time_ms
+        app.last_click_win = id
+        app.last_click_x = lx
+        app.last_click_y = ly
     }
     // Mousebind layer (labwc contexts): TitleBar/Frame/Client
     // Left+Press binds override the built-in zone behavior.
@@ -1445,6 +1475,21 @@ pub fn pointer_motion(mut app: App, lx: f64, ly: f64) {
     app.srv.wm.cursor_y = ly
     if app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
         wlood.compositor.wm.grab_motion(mut app.srv.wm, lx, ly)
+        return
+    }
+    // Focus models (labwc core.focusModel): SloppyFocus focuses
+    // the window under the cursor; FocusFollowsMouse also
+    // unfocuses over the root desktop.
+    let model = app.srv.wm.cfg.focus_model.clone()
+    if model == "SloppyFocus" || model == "FocusFollowsMouse" {
+        let (found2, id2, _z2, _e2) = hit_test(app.srv.wm.clone(), lx, ly)
+        if found2 {
+            if app.srv.wm.focused_id != id2 {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, id2)
+            }
+        } else if model == "FocusFollowsMouse" {
+            app.srv.wm.focused_id = 0
+        }
     }
 }
 
@@ -1532,6 +1577,55 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
                         out.push(sc.clone())
                     }
                 }
+            }
+        }
+    }
+    // Window switcher OSD (labwc Alt-Tab dialog): centered
+    // box listing MRU candidates, highlighted row follows
+    // wm.switcher_id until Alt release commits.
+    if wm.switcher_on {
+        let cands = wlood.compositor.wm.switcher_candidates(wm.clone())
+        if cands.len() > 0 {
+            let box_w = 220i64
+            for cid in cands.view_of() {
+                let wi3 = wlood.compositor.wm.window_index(wm.windows.clone(), cid)
+                if wi3 >= 0 {
+                    let tw = estimate_width(wm.windows[wi3.to_u64()].title.clone(), 10.0).to_i64() + 28
+                    if tw > box_w {
+                        box_w = tw
+                    }
+                }
+            }
+            if box_w > app.out_w - 40 {
+                box_w = app.out_w - 40
+            }
+            let box_h = 12 + cands.len().to_i64() * 22
+            let bx = (app.out_w - box_w) / 2
+            let by = (app.out_h - box_h) / 2
+            out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: bx, y: by, w: box_w, h: box_h, radius: wm.cfg.corner_radius, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_FRAME.0, g: RGB_FRAME.1, b: RGB_FRAME.2 , surf_client: 0, surf_id: 0 })
+            let ri = 0u64
+            while ri < cands.len() {
+                let cid = cands[ri]
+                let wi4 = wlood.compositor.wm.window_index(wm.windows.clone(), cid)
+                let ry = by + 6 + ri.to_i64() * 22
+                let hot = cid == wm.switcher_id
+                if hot {
+                    let (hr, hg, hb) = rgb_of(wm.cfg.titlebar_active_bg)
+                    out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: 0, x: bx + 3, y: ry, w: box_w - 6, h: 19, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: hr, g: hg, b: hb , surf_client: 0, surf_id: 0 })
+                } else {
+                    out.push(DrawCmd { kind: DRAW_CONTENT, win_id: 0, x: bx + 3, y: ry, w: box_w - 6, h: 19, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 , surf_client: 0, surf_id: 0 })
+                }
+                if wi4 >= 0 {
+                    let title4 = wm.windows[wi4.to_u64()].title.clone()
+                    let shown4 = truncate_title_app(mut app, title4.clone(), hot, box_w - 24)
+                    let (txr, txg, txb) = if hot {
+                        rgb_of(wm.cfg.titlebar_active_text)
+                    } else {
+                        (RGB_TEXT_UNFOCUSED.0, RGB_TEXT_UNFOCUSED.1, RGB_TEXT_UNFOCUSED.2)
+                    }
+                    out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: bx + 10, y: ry + 2, w: box_w - 20, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown4, r: txr, g: txg, b: txb , surf_client: 0, surf_id: 0 })
+                }
+                ri = ri + 1
             }
         }
     }
@@ -1665,6 +1759,8 @@ pub fn key_name(code: u32) -> str {
         43 => "backslash",
         44 => "z", 45 => "x", 46 => "c", 47 => "v", 48 => "b", 49 => "n", 50 => "m",
         51 => "comma", 52 => "dot", 53 => "slash",
+        56 => "Alt_L",
+        100 => "Alt_R",
         57 => "space",
         59 => "F1", 60 => "F2", 61 => "F3", 62 => "F4", 63 => "F5", 64 => "F6",
         65 => "F7", 66 => "F8", 67 => "F9", 68 => "F10", 87 => "F11", 88 => "F12",
@@ -1723,7 +1819,7 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
         }
         if ev.kind == 4 {
             let was_grabbing = app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE
-            pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, button_name(ev.button))
+            pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, button_name(ev.button), ev.time)
             if app.perf_on {
                 let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor dbg button code=${ev.button} state=${ev.state} at ${app.cursor_x},${app.cursor_y} grab=${app.srv.wm.grab_mode} focused=${app.srv.wm.focused_id} nwin=${app.srv.wm.windows.len()}\n"))? } catch { _ => {} }
             }
@@ -1737,14 +1833,40 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
         }
         if ev.kind == 8 {
             let consumed = false
+            let kname = key_name(ev.key)
             if ev.state == 1 {
-                let name = key_name(ev.key)
-                if name != "" {
-                    consumed = wlood.compositor.wm.handle_key(mut app.srv.wm, wm_mods(app.kb_mods), name.clone())
+                if kname != "" {
+                    consumed = wlood.compositor.wm.handle_key(mut app.srv.wm, wm_mods(app.kb_mods), kname.clone())
                 }
             }
             if !consumed {
                 wlood.examples.blooditor.server.seat_keyboard_key(mut app.srv, ev.time.to_u32(), ev.key, ev.state)
+            }
+            if ev.state != 1 && kname != "" {
+                // Alt release commits the window switcher
+                wlood.compositor.wm.handle_key_release(mut app.srv.wm, kname.clone())
+            }
+        }
+        if ev.kind == 5 {
+            // Scroll: zone binds first (labwc TitleBar scroll =
+            // shade/unshade), else forward axis to the client
+            let dir = if ev.button == 1 {
+                if ev.axis > 0 { "Right" } else { "Left" }
+            } else if ev.axis > 0 {
+                "Down"
+            } else {
+                "Up"
+            }
+            let (sfound, _sid, szone, _se) = hit_test(app.srv.wm.clone(), app.cursor_x, app.cursor_y)
+            let sctx = if !sfound { "Root" } else if szone == ZONE_TITLEBAR { "TitleBar" } else if szone == ZONE_BORDER { "Frame" } else { "Client" }
+            let smb = find_mousebind(app.srv.wm.cfg.clone(), sctx, dir.clone(), "Scroll")
+            if smb >= 0 {
+                let sacts = app.srv.wm.cfg.mousebinds[smb.to_u64()].actions.clone()
+                for a in sacts.view_of() {
+                    wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
+                }
+            } else if app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE {
+                wlood.examples.blooditor.server.seat_pointer_axis(mut app.srv, ev.time.to_u32(), ev.button, ev.axis.to_i32())
             }
         }
     }
@@ -1873,8 +1995,11 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     // miss
     let (f3, _i3, z3, _e3) = hit_test(app.srv.wm.clone(), 1900.0, 1000.0)
     assert !f3 && z3 == ZONE_NONE
-    // keybinds via default config: Alt-Tab cycles, Super-Return spawns foot
+    // keybinds via default config: Alt-Tab opens the switcher,
+    // Alt release commits focus to the next window
     assert key(mut app, wlood.compositor.config.MOD_ALT, "Tab".clone())
+    assert app.srv.wm.switcher_on
+    wlood.compositor.wm.handle_key_release(mut app.srv.wm, "Alt_L".clone())
     assert app.srv.wm.focused_id != 1
     assert key(mut app, wlood.compositor.config.MOD_SUPER, "Return".clone())
     assert app.srv.wm.spawn_cmds.len() == 1 && app.srv.wm.spawn_cmds[0] == "foot"
@@ -2044,8 +2169,8 @@ fn click_title_button(mut app: App, kind: i64) {
         if bk == kind {
             let cx = (br.x + br.w / 2).to_f64()
             let cy = (br.y + br.h / 2).to_f64()
-            pointer_button_bt(mut app, cx, cy, true, "Left".clone())
-            pointer_button_bt(mut app, cx, cy, false, "Left".clone())
+            pointer_button_bt(mut app, cx, cy, true, "Left".clone(), 0)
+            pointer_button_bt(mut app, cx, cy, false, "Left".clone(), 0)
         }
     }
 }
@@ -2069,6 +2194,33 @@ test "blooditor buttons: maximize/unmaximize, minimize, close via titlebar butto
         assert !app.srv.wm.windows[wi.to_u64()].minimized
         click_title_button(mut app, BTN_CLOSE)
         assert app.srv.wm.windows.len() == 0 && app.srv.wm.close_requests.len() == 1
+        destroy_app(move app)
+    }
+}
+
+test "blooditor focus models + doubleclick maximize" {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = wlood.examples.blooditor.server.create_server(move wm)
+        let app = create_app(move srv)
+        wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+        wlood.compositor.wm.add_window(mut app.srv.wm, 2, "Two".clone(), "two".clone(), 600, 60, 400, 300)
+        assert app.srv.wm.focused_id == 2
+        app.srv.wm.cfg.focus_model = "SloppyFocus".clone()
+        pointer_motion(mut app, 200.0, 200.0)
+        assert app.srv.wm.focused_id == 1
+        app.srv.wm.cfg.focus_model = "FocusFollowsMouse".clone()
+        pointer_motion(mut app, 1500.0, 800.0)
+        assert app.srv.wm.focused_id == 0
+        app.srv.wm.cfg.focus_model = "ClickToFocus".clone()
+        // double-click titlebar of win1 (t=1000 press, t=1200 re-press)
+        pointer_button_bt(mut app, 200.0, 45.0, true, "Left".clone(), 1000)
+        pointer_button_bt(mut app, 200.0, 45.0, false, "Left".clone(), 1050)
+        pointer_button_bt(mut app, 202.0, 46.0, true, "Left".clone(), 1200)
+        let wi = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
+        assert app.srv.wm.windows[wi.to_u64()].maximized
+        pointer_button_bt(mut app, 202.0, 46.0, false, "Left".clone(), 1250)
         destroy_app(move app)
     }
 }
