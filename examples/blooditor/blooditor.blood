@@ -231,6 +231,8 @@ pub struct App {
     /// Host xkb depressed modifiers mask (for WM keybinds).
     pub kb_mods: u32,
     pub last_maps: u64,
+    pub ft_lib: u64,
+    pub faces: Vec<wlood.util.font.Face>,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -247,6 +249,8 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         cursor_serial: 0,
         kb_mods: 0,
         last_maps: 0,
+        ft_lib: 0,
+        faces: std.Vec.new(),
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -601,7 +605,133 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg:
     }
 }
 
-fn render_text_cpu(mut app: App, cmd: DrawCmd) {
+fn app_face_index(mut app: App, font: wlood.compositor.config.FontCfg) -> i64 needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    if app.ft_lib == 0 {
+        app.ft_lib = wlood.util.font.Freetype.init()
+        if app.ft_lib == 0 {
+            return -1
+        }
+    }
+    let size_px = ((font.size * 4.0 / 3.0) + 0.5).to_i64()
+    let size_px = if size_px < 6 { 6 } else { size_px }
+    let (file, idx1) = wlood.util.font.match_family(font.name.clone(), if font.weight == "bold" { 200 } else { 80 }, if font.slant == "italic" || font.slant == "oblique" { 110 } else { 100 })
+    let file = if idx1 == 0 {
+        let (f2, i2) = wlood.util.font.match_family("sans".clone(), if font.weight == "bold" { 200 } else { 80 }, if font.slant == "italic" { 110 } else { 100 })
+        if i2 == 0 {
+            return -1
+        }
+        f2
+    } else {
+        file
+    }
+    let i = 0u64
+    while i < app.faces.len() {
+        if app.faces[i].file == file && app.faces[i].size_px == size_px {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    let face = wlood.util.font.load_face(app.ft_lib, font.name.clone(), font.weight.clone(), font.slant.clone(), size_px)
+    if face.handle == 0 {
+        return -1
+    }
+    app.faces.push(face)
+    (app.faces.len() - 1).to_i64()
+}
+
+fn blend_px(mut app: App, x: i64, y: i64, r: i64, g: i64, b: i64, a: u8) {
+    if x < 0 || y < 0 || x >= app.out_w || y >= app.out_h || a == 0 {
+        return
+    }
+    let at = ((y * app.out_w + x) * 4).to_u64()
+    if at + 3 >= app.pixels.len() {
+        return
+    }
+    let av = a.to_i64()
+    app.pixels[at] = (((b * av) + app.pixels[at].to_i64() * (255 - av)) / 255).to_u8()
+    app.pixels[at + 1] = (((g * av) + app.pixels[at + 1].to_i64() * (255 - av)) / 255).to_u8()
+    app.pixels[at + 2] = (((r * av) + app.pixels[at + 2].to_i64() * (255 - av)) / 255).to_u8()
+    app.pixels[at + 3] = 255
+}
+
+fn render_text_cpu_real(mut app: App, cmd: DrawCmd, fi: i64) -> bool needs { wlood.util.font.Freetype } {
+    if fi < 0 || fi.to_u64() >= app.faces.len() {
+        return false
+    }
+    let size_px = app.faces[fi.to_u64()].size_px
+    let bytes: [u8] = cmd.text.clone()
+    let cps = wlood.util.font.decode_utf8(bytes)
+    let baseline = cmd.y + size_px
+    let pen_x = cmd.x
+    for cp in cps.view_of() {
+        let g = wlood.util.font.glyph_for(mut app.faces[fi.to_u64()], cp)
+        let gx0 = pen_x + g.left
+        let gy0 = baseline - g.top
+        let row = 0i64
+        while row < g.h {
+            let col = 0i64
+            while col < g.w {
+                let at = (row * g.w + col).to_u64()
+                if at < g.alpha.len() {
+                    let gx = gx0 + col
+                    if gx < cmd.x + cmd.w {
+                        blend_px(mut app, gx, gy0 + row, cmd.r, cmd.g, cmd.b, g.alpha[at])
+                    }
+                }
+                col = col + 1
+            }
+            row = row + 1
+        }
+        pen_x = pen_x + g.advance
+    }
+    true
+}
+
+/// Real-font width (advance sum), or -1 when the font is
+/// unavailable (callers keep the estimate fallback).
+fn app_text_width(mut app: App, font: wlood.compositor.config.FontCfg, text: str) -> i64 needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    let fi = app_face_index(mut app, font)
+    if fi < 0 {
+        return -1
+    }
+    wlood.util.font.text_width(mut app.faces[fi.to_u64()], text.clone())
+}
+
+fn truncate_title_app(mut app: App, text: str, focused: bool, avail: i64) -> str needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype, ui.WindowHost } {
+    let place = if focused { "ActiveWindow" } else { "InactiveWindow" }
+    let font = wlood.compositor.config.font_for(app.srv.wm.cfg.clone(), place.clone())
+    let w = app_text_width(mut app, font.clone(), text.clone())
+    if w < 0 {
+        return truncate_title(app.ui_shell, app.ui_ok, app.srv.wm.cfg.clone(), text.clone(), focused, avail)
+    }
+    if w <= avail {
+        return text.clone()
+    }
+    let bytes: [u8] = text
+    let n = bytes.len()
+    while n > 3 {
+        n = n - 1
+        let prefix = str.from_utf8_lossy(bytes[0 .. n])
+        let cand = "${prefix}..."
+        let cw = app_text_width(mut app, font.clone(), cand.clone())
+        if cw >= 0 && cw <= avail {
+            return cand
+        }
+        if cw < 0 {
+            return truncate_title(app.ui_shell, app.ui_ok, app.srv.wm.cfg.clone(), text.clone(), focused, avail)
+        }
+    }
+    "...".clone()
+}
+
+fn render_text_cpu(mut app: App, cmd: DrawCmd) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    let focused = cmd.win_id != 0 && cmd.win_id == app.srv.wm.focused_id
+    let place = if focused { "ActiveWindow" } else { "InactiveWindow" }
+    let font = wlood.compositor.config.font_for(app.srv.wm.cfg.clone(), place.clone())
+    let fi = app_face_index(mut app, font)
+    if render_text_cpu_real(mut app, cmd.clone(), fi) {
+        return
+    }
     let bytes: [u8] = cmd.text.clone()
     let ci = 0u64
     while ci < bytes.len() {
@@ -702,7 +832,7 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
     }
 }
 
-fn draw_frame_cpu(mut app: App) {
+fn draw_frame_cpu(mut app: App) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     // background clear (pixman path executes the same list)
     fill_rect_pixels(mut app, 0, 0, app.out_w, app.out_h, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
     let i = 0u64
@@ -1019,7 +1149,7 @@ fn symbol_cmds(win_id: u64, bk: i64, br: wlood.compositor.wm.Rect) -> Vec<DrawCm
 }
 
 /// Compose one frame's draw list (back-to-front).
-pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
+pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     let wm = app.srv.wm.clone()
     let out: Vec<DrawCmd> = std.Vec.new()
     let i = wm.windows.len()
@@ -1056,7 +1186,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost } {
                 let avail = btns_x - 6 - text_x
                 if avail > 8 {
                     let (txr, txg, txb) = rgb_of(if focused { wm.cfg.titlebar_active_text } else { wm.cfg.titlebar_inactive_text })
-                    let shown = truncate_title(app.ui_shell, app.ui_ok, wm.cfg.clone(), t.title.clone(), focused, avail)
+                    let shown = truncate_title_app(mut app, t.title.clone(), focused, avail)
                     out.push(DrawCmd { kind: DRAW_TEXT, win_id: t.id, x: text_x, y: tb.y + (tb.h - 16) / 2, w: avail, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown, r: txr, g: txg, b: txb , surf_client: 0, surf_id: 0 })
                 }
                 for (bk, br) in btns.view_of() {
@@ -1251,7 +1381,7 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
     wlood.examples.blooditor.server.seat_keyboard_focus(mut app.srv)
 }
 
-pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb } {
+pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     // Present first (latency: first frame must not wait a
     // full listener poll), then service clients.
     draw_frame(mut app)
@@ -1277,20 +1407,26 @@ pub fn init_gpu_hosted(mut app: App, drm_fd: i32) -> bool needs { wlood.util.egl
     init_gpu(mut app, drm_fd)
 }
 
-pub fn destroy_app(move app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+pub fn destroy_app(move app: App) needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Freetype } {
+    for i in 0 .. app.faces.len() {
+        wlood.util.font.free_face(mut app.faces[i])
+    }
+    if app.ft_lib != 0 {
+        wlood.util.font.Freetype.done(app.ft_lib)
+    }
     let srv = move app.srv
     wlood.examples.blooditor.server.shutdown(mut srv)
     wlood.backend.wayland.backend.destroy_client(move app.host)
 }
 
-pub fn run(mut app: App) needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb } {
+pub fn run(mut app: App) needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     while tick(mut app, 100) {
     }
     wlood.examples.blooditor.server.shutdown(mut app.srv)
 }
 
 test "blooditor: hit zones, titlebar move grab, border resize grab, content focus, keys, draw list order/shade/minimize" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1355,7 +1491,7 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     }
 
 test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expected locations" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1378,7 +1514,7 @@ test "blooditor pixels: CPU execution writes bg/titlebar/content colors at expec
     }
 
 test "blooditor gpu: surfaceless EGL renderer initializes (target gated on render node)" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio.Capture } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, std.sys.Stdio.Capture, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
         let cfg = wlood.compositor.config.default_config()
         let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
         let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1418,7 +1554,7 @@ test "blooditor gpu: surfaceless EGL renderer initializes (target gated on rende
 }
 
 test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title text pixels, rounded corner cut" {
-    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass } {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
         let cfg = wlood.compositor.config.default_config()
         let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
         let srv = wlood.examples.blooditor.server.create_server(move wm)
@@ -1437,12 +1573,23 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
             if c.kind == DRAW_BUTTON { seen_buttons = seen_buttons + 1 }
         }
         assert seen_icon && seen_text && seen_buttons == 3
-        // glyph 'O' row0 = 0x3C (00111100): col3 set at scale2 -> pixel (text_x+6, text_y) is text color (active #000000 on #e1dedb titlebar)
-        let at = ((text_y * OUT_W + text_x + 6) * 4).to_u64()
-        assert app.pixels[at + 2] == 0
-        assert app.pixels[at + 1] == 0
-        assert app.pixels[at] == 0
-        assert app.pixels[at + 3] == 255
+        // title text pixels: real-font (or mini fallback) glyphs
+        // blend toward the text color (active #000000 on the
+        // #e1dedb titlebar) somewhere in the text band
+        let text_dark = false
+        let ty = text_y
+        while ty < text_y + 14 {
+            let tx = text_x
+            while tx < text_x + 120 {
+                let at = ((ty * OUT_W + tx) * 4).to_u64()
+                if app.pixels[at + 2] < 60 && app.pixels[at + 1] < 60 && app.pixels[at] < 60 {
+                    text_dark = true
+                }
+                tx = tx + 1
+            }
+            ty = ty + 1
+        }
+        assert text_dark
         // rounded corner cut: frame corner pixel (96,28) stays background
         let corner_at = ((28 * OUT_W + 96) * 4).to_u64()
         assert app.pixels[corner_at] == 20
