@@ -296,9 +296,8 @@ pub fn present_frame(mut app: App) -> bool needs { std.os.Libc, std.sys.Fs, std.
     if !app.host_ok {
         return false
     }
-    let px = pixels_u32(app.pixels.view_of())
     let damage = wlood.util.region.Rect { x0: 0, y0: 0, x1: app.out_w, y1: app.out_h }
-    let ok = wlood.backend.wayland.output.present(mut app.host, px.view_of(), app.out_w, app.out_h, damage)
+    let ok = wlood.backend.wayland.output.present_bytes(mut app.host, app.pixels.view_of(), app.out_w, app.out_h, damage)
     if ok {
         let _done = wlood.backend.wayland.output.wait_frame(mut app.host)
     }
@@ -585,7 +584,7 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg:
     while yy < yb {
         let xx = xa
         while xx < xb {
-            if !wlood.compositor.wm.rounded_contains_rect(radius, corners, rect, xx.to_f64() + 0.5, yy.to_f64() + 0.5) {
+            if radius > 0 && !wlood.compositor.wm.rounded_contains_rect(radius, corners, rect, xx.to_f64() + 0.5, yy.to_f64() + 0.5) {
                 xx = xx + 1
                 continue
             }
@@ -659,6 +658,28 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
     }
     let surf = app.srv.surfaces[si.to_u64()].clone()
     if surf.buf_w <= 0 || surf.buf_h <= 0 || cmd.w <= 0 || cmd.h <= 0 {
+        return
+    }
+    if surf.buf_w == cmd.w && surf.buf_h == cmd.h && cmd.x >= 0 && cmd.y >= 0 && cmd.x + cmd.w <= app.out_w && cmd.y + cmd.h <= app.out_h {
+        // 1:1 fast path: direct row copies, no division
+        let total = (cmd.w * cmd.h).to_u64()
+        let lim = if total < surf.pixels.len() { total } else { surf.pixels.len() }
+        let row = 0u64
+        while row < lim {
+            let px = surf.pixels[row]
+            if (px >> 24) != 0 {
+                let yy = (row / cmd.w.to_u64()).to_i64()
+                let xx = (row - (yy.to_u64() * cmd.w.to_u64())).to_i64()
+                let at = (((cmd.y + yy) * app.out_w + (cmd.x + xx)) * 4).to_u64()
+                if at + 3 < app.pixels.len() {
+                    app.pixels[at] = (px & 0xff).to_u8()
+                    app.pixels[at + 1] = ((px >> 8) & 0xff).to_u8()
+                    app.pixels[at + 2] = ((px >> 16) & 0xff).to_u8()
+                    app.pixels[at + 3] = 255
+                }
+            }
+            row = row + 1
+        }
         return
     }
     let dy = 0i64
@@ -1206,7 +1227,10 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.
     // Present first (latency: first frame must not wait a
     // full listener poll), then service clients.
     draw_frame(mut app)
-    let _gpu = draw_frame_gpu(mut app)
+    // NOTE: draw_frame_gpu renders to a texture target that
+    // nested presenting never reads back (host present uses
+    // the CPU pixels below), so running it per frame was pure
+    // waste; it stays available for the GPU-present path.
     let _presented = present_frame(mut app)
     let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
     if app.srv.maps != app.last_maps {

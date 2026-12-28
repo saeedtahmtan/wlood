@@ -148,11 +148,67 @@ pub fn present(mut b: wlood.backend.wayland.backend.WaylandBackend, pixels: [u32
     true
 }
 
+/// Bulk present: pwrite the CPU framebuffer straight into the
+/// pool file (the host reads it through its MAP_SHARED mmap of
+/// the same file), then the usual attach+damage+frame+commit.
+/// One syscall range-copy instead of per-texel pin stores.
+pub fn present_bytes(mut b: wlood.backend.wayland.backend.WaylandBackend, bytes: [u8], w: i64, h: i64, damage: wlood.util.region.Rect) -> bool needs { std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Host, std.sys.Signals, std.sys.Net, std.Unsafe, wlood.util.fdpass.FdPass } {
+    if !ensure_pool(mut b, w, h) {
+        return false
+    }
+    let path = pool_path()
+    let file = try { std.sys.Fs.open(path.clone(), std.sys.OpenHow.ReadWrite)? } catch { _ => return false }
+    let raw = file.borrow().raw_fd()
+    let want = bytes.len().to_i64()
+    let off = 0i64
+    let ok = want > 0
+    while off < want {
+        let chunk = if want - off > 1048576 { 1048576 } else { want - off }
+        let slice = bytes[off.to_u64() .. (off + chunk).to_u64()]
+        let n = wlood.util.fdpass.FdPass.pwrite(raw, slice, off)
+        if n <= 0 {
+            ok = false
+            break
+        }
+        off = off + n
+    }
+    std.os.close_quiet(move file)
+    if !ok {
+        return false
+    }
+    let at = wlood.backend.wayland.backend.begin_req(mut b, b.surface, 1)
+    wlood.util.wire.push_u32(mut b.out, b.wl_buffer)
+    wlood.util.wire.push_i32(mut b.out, 0)
+    wlood.util.wire.push_i32(mut b.out, 0)
+    wlood.backend.wayland.backend.finish_req(mut b, at, b.surface, 1)
+    let dmg_opcode: u16 = if b.comp_ver >= 4 { 9 } else { 2 }
+    let dx0 = if damage.x0 < 0 { 0 } else { damage.x0 }
+    let dy0 = if damage.y0 < 0 { 0 } else { damage.y0 }
+    let dx1 = if damage.x1 > w { w } else { damage.x1 }
+    let dy1 = if damage.y1 > h { h } else { damage.y1 }
+    let at2 = wlood.backend.wayland.backend.begin_req(mut b, b.surface, dmg_opcode)
+    wlood.util.wire.push_i32(mut b.out, dx0.to_i32())
+    wlood.util.wire.push_i32(mut b.out, dy0.to_i32())
+    wlood.util.wire.push_i32(mut b.out, (dx1 - dx0).to_i32())
+    wlood.util.wire.push_i32(mut b.out, (dy1 - dy0).to_i32())
+    wlood.backend.wayland.backend.finish_req(mut b, at2, b.surface, dmg_opcode)
+    b.frame_cb = wlood.backend.wayland.backend.alloc_id(mut b)
+    let at3 = wlood.backend.wayland.backend.begin_req(mut b, b.surface, 3)
+    wlood.util.wire.push_u32(mut b.out, b.frame_cb)
+    wlood.backend.wayland.backend.finish_req(mut b, at3, b.surface, 3)
+    let at4 = wlood.backend.wayland.backend.begin_req(mut b, b.surface, 6)
+    wlood.backend.wayland.backend.finish_req(mut b, at4, b.surface, 6)
+    wlood.backend.wayland.backend.flush(mut b)
+    b.frame_pending = true
+    b.frame_done = false
+    true
+}
+
 /// Wait for the frame callback (surface_frame_callback in C
 /// fires output frame event; here blocking poll loop).
 pub fn wait_frame(mut b: wlood.backend.wayland.backend.WaylandBackend) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Host } {
     let guard = 0u64
-    while !b.frame_done && guard < 100000 {
+    while !b.frame_done && guard < 24 {
         let ready = std.os.term_poll(b.raw, 1, 5)
         if ready > 0 {
             wlood.backend.wayland.backend.poll_events(mut b)

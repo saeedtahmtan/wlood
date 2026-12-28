@@ -483,7 +483,11 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
     if !srv.running {
         return false
     }
-    if srv.listen_fd >= 0 {
+    if srv.listen_fd >= 0 && srv.clients.len() == 0 {
+        // Idle (no clients): block on the listener. With
+        // clients connected, accept_pending polls at 0 each
+        // tick and ticks run continuously - blocking here
+        // would add up to timeout_ms of input latency per frame.
         let _ready = std.os.term_poll(srv.listen_fd, 1, timeout_ms)
     }
     accept_pending(mut srv)
