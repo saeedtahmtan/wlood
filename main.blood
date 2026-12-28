@@ -204,6 +204,12 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     let sock_name = wlood.examples.blooditor.server.socket_name(srv.socket_path.clone())
     let _pid_rc = wlood.util.fdpass.FdPass.setenv("BLOODITOR_PID".clone(), "${wlood.util.fdpass.FdPass.getpid()}")
     let app = wlood.examples.blooditor.blooditor.create_app(move srv)
+    app.config_path = cpath.clone()
+    let perf_env = std.sys.Env.var("BLOODITOR_PERF")
+    match perf_env {
+        .Some(_) => { app.perf_on = true }
+        .None => {}
+    }
     if args.startup != "" {
         app.srv.wm.spawn_cmds.push(args.startup.clone())
     }

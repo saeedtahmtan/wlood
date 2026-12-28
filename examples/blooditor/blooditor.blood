@@ -239,6 +239,13 @@ pub struct App {
     pub dmg_x1: i64,
     pub dmg_y1: i64,
     pub full_redraw: bool,
+    pub config_path: str,
+    pub last_srv_messages: u64,
+    pub perf_on: bool,
+    pub perf_frames: u64,
+    pub perf_in_ms: i64,
+    pub perf_draw_ms: i64,
+    pub perf_present_ms: i64,
 }
 
 pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs { std.os.Libc } {
@@ -258,7 +265,8 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         ft_lib: 0,
         faces: std.Vec.new(),
         face_keys: std.Vec.new(),
-        dmg_x0: 0, dmg_y0: 0, dmg_x1: OUT_W, dmg_y1: OUT_H, full_redraw: true,
+        dmg_x0: 0, dmg_y0: 0, dmg_x1: OUT_W, dmg_y1: OUT_H, full_redraw: true, config_path: "".clone(),
+        last_srv_messages: 0, perf_on: false, perf_frames: 0, perf_in_ms: 0, perf_draw_ms: 0, perf_present_ms: 0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
         host: wlood.backend.wayland.backend.new_empty(),
@@ -907,7 +915,32 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
     }
 }
 
+fn cmds_equal(a: Vec<DrawCmd>, b: Vec<DrawCmd>) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    let i = 0u64
+    while i < a.len() {
+        let (x, y) = (a[i].clone(), b[i].clone())
+        if x.kind != y.kind || x.win_id != y.win_id || x.x != y.x || x.y != y.y || x.w != y.w || x.h != y.h || x.radius != y.radius || x.corners != y.corners || x.text != y.text || x.r != y.r || x.g != y.g || x.b != y.b || x.surf_client != y.surf_client || x.surf_id != y.surf_id {
+            return false
+        }
+        i = i + 1
+    }
+    true
+}
+
 fn draw_frame_cpu(mut app: App, prev: Vec<DrawCmd>) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    // Idle fast path: identical draw list and no new client
+    // messages (hence no new buffer commits) since last frame
+    // - skip compose and present entirely.
+    if !app.full_redraw && app.srv.messages == app.last_srv_messages && cmds_equal(prev.clone(), app.last_frame.clone()) {
+        app.dmg_x0 = 0
+        app.dmg_y0 = 0
+        app.dmg_x1 = 0
+        app.dmg_y1 = 0
+        return
+    }
     // Damage-tracked compose (wlroots scene-damage model):
     // the framebuffer is persistent; only the union of the
     // previous and current window frame rects (plus splash
@@ -950,6 +983,7 @@ fn draw_frame_cpu(mut app: App, prev: Vec<DrawCmd>) needs { wlood.util.font.Font
     if app.dmg_x1 > app.dmg_x0 && app.dmg_y1 > app.dmg_y0 {
         fill_rect_pixels(mut app, app.dmg_x0, app.dmg_y0, app.dmg_x1 - app.dmg_x0, app.dmg_y1 - app.dmg_y0, RGB_BG.0, RGB_BG.1, RGB_BG.2, 0, wlood.compositor.wm.CORNERS_ALL)
     }
+    app.last_srv_messages = app.srv.messages
     let i = 0u64
     while i < app.last_frame.len() {
         let cmd = app.last_frame[i].clone()
@@ -1148,6 +1182,8 @@ pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) {
 pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str) {
     app.cursor_x = lx
     app.cursor_y = ly
+    app.srv.wm.cursor_x = lx
+    app.srv.wm.cursor_y = ly
     if !pressed {
         wlood.compositor.wm.end_grab(mut app.srv.wm)
         return
@@ -1225,6 +1261,8 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
 pub fn pointer_motion(mut app: App, lx: f64, ly: f64) {
     app.cursor_x = lx
     app.cursor_y = ly
+    app.srv.wm.cursor_x = lx
+    app.srv.wm.cursor_y = ly
     if app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
         wlood.compositor.wm.grab_motion(mut app.srv.wm, lx, ly)
     }
@@ -1510,16 +1548,31 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
     wlood.examples.blooditor.server.seat_keyboard_focus(mut app.srv)
 }
 
-pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.sys.Fs, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     // labwc/wlroots loop order: poll + apply input first,
     // service clients, then render + present. (Previously we
     // presented first and drained input afterwards, so every
     // motion took effect a full frame late and dragged
     // windows visibly trailed the cursor.)
+    let perf_t0 = if app.perf_on { wlood.util.time.now_msec() } else { 0 }
     if app.host_ok {
         wlood.backend.wayland.backend.poll_events(mut app.host)
     }
     drain_host_input(mut app)
+    if app.srv.wm.reconfigure_requested {
+        app.srv.wm.reconfigure_requested = false
+        if app.config_path != "" {
+            let cdata = try { std.sys.Fs.read(app.config_path.clone())? } catch { _ => std.Vec.new() }
+            if cdata.len() > 0 {
+                let (parsed, _errs, ok) = wlood.compositor.config.parse_config_json(cdata.view_of())
+                if ok {
+                    app.srv.wm.cfg = parsed
+                    app.full_redraw = true
+                    let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: configuration reloaded\n"))? } catch { _ => {} }
+                }
+            }
+        }
+    }
     if app.host_ok && app.host.cfg_w > 0 && app.host.cfg_h > 0 && (app.host.cfg_w != app.out_w || app.host.cfg_h != app.out_h) {
         resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
     }
@@ -1528,7 +1581,9 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.
         app.last_maps = app.srv.maps
         let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: client window mapped (total ${app.srv.maps})\n"))? } catch { _ => {} }
     }
+    let perf_t1 = if app.perf_on { wlood.util.time.now_msec() } else { 0 }
     draw_frame(mut app)
+    let perf_t2 = if app.perf_on { wlood.util.time.now_msec() } else { 0 }
     if app.host_ok && (app.dmg_x1 <= app.dmg_x0 || app.dmg_y1 <= app.dmg_y0) {
         // Nothing to present: pace the loop on host input
         // instead of busy-spinning (present's frame wait
@@ -1540,6 +1595,22 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.
     // the CPU pixels below), so running it per frame was pure
     // waste; it stays available for the GPU-present path.
     let _presented = present_frame(mut app)
+    if app.perf_on {
+        let perf_t3 = wlood.util.time.now_msec()
+        app.perf_in_ms = app.perf_in_ms + (perf_t1 - perf_t0)
+        app.perf_draw_ms = app.perf_draw_ms + (perf_t2 - perf_t1)
+        app.perf_present_ms = app.perf_present_ms + (perf_t3 - perf_t2)
+        app.perf_frames = app.perf_frames + 1
+        if app.perf_frames >= 120 {
+            let n = app.perf_frames.to_f64()
+            let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor perf ms/frame x10: input+server=${app.perf_in_ms * 10 / app.perf_frames.to_i64()} draw=${app.perf_draw_ms * 10 / app.perf_frames.to_i64()} present+wait=${app.perf_present_ms * 10 / app.perf_frames.to_i64()}
+"))? } catch { _ => {} }
+            app.perf_frames = 0
+            app.perf_in_ms = 0
+            app.perf_draw_ms = 0
+            app.perf_present_ms = 0
+        }
+    }
     let _cursor = apply_cursor(mut app)
     alive
 }

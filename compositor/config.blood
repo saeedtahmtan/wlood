@@ -45,6 +45,18 @@ pub enum ActionKind {
     Unfocus,
     SnapToEdge,
     ToggleSnapToEdge,
+    UnSnap,
+    ToggleShowDesktop,
+    ToggleAlwaysOnBottom,
+    MoveTo,
+    ResizeTo,
+    MoveToCursor,
+    FitToOutput,
+    SetDecorations,
+    ToggleKeybinds,
+    HideCursor,
+    WarpCursor,
+    Reconfigure,
     MoveToEdge,
     GrowToEdge,
     ShrinkToEdge,
@@ -145,6 +157,11 @@ pub struct Config {
     pub titlebar_inactive_text: u32,
     pub border_color: u32,
     pub border_color_inactive: u32,
+    /// Raise window when focused (labwc autoRaise, default yes).
+    /// focusModel is applied in the app layer (pointer_motion).
+    pub auto_raise: bool,
+    /// none|ClickToFocus|SloppyFocus|FocusFollowsMouse (labwc core.focusModel).
+    pub focus_model: str,
 }
 
 pub fn single_action(kind: ActionKind, arg_num: i64, arg_str: str) -> Vec<ActionCall> {
@@ -197,6 +214,8 @@ pub fn default_config() -> Config {
         titlebar_inactive_text: 0x000000,
         border_color: 0xaaaaaa,
         border_color_inactive: 0xaaaaaa,
+        auto_raise: true,
+        focus_model: "ClickToFocus".clone(),
     }
 }
 
@@ -309,6 +328,18 @@ fn action_from_name(name: str) -> ActionKind {
         "Unfocus" => ActionKind.Unfocus,
         "SnapToEdge" => ActionKind.SnapToEdge,
         "ToggleSnapToEdge" => ActionKind.ToggleSnapToEdge,
+        "UnSnap" => ActionKind.UnSnap,
+        "ToggleShowDesktop" => ActionKind.ToggleShowDesktop,
+        "ToggleAlwaysOnBottom" => ActionKind.ToggleAlwaysOnBottom,
+        "MoveTo" => ActionKind.MoveTo,
+        "ResizeTo" => ActionKind.ResizeTo,
+        "MoveToCursor" => ActionKind.MoveToCursor,
+        "FitToOutput" => ActionKind.FitToOutput,
+        "SetDecorations" => ActionKind.SetDecorations,
+        "ToggleKeybinds" => ActionKind.ToggleKeybinds,
+        "HideCursor" => ActionKind.HideCursor,
+        "WarpCursor" => ActionKind.WarpCursor,
+        "Reconfigure" => ActionKind.Reconfigure,
         "MoveToEdge" => ActionKind.MoveToEdge,
         "GrowToEdge" => ActionKind.GrowToEdge,
         "ShrinkToEdge" => ActionKind.ShrinkToEdge,
@@ -632,6 +663,14 @@ fn actions_from_json(v: wlood.compositor.json.Value) -> Vec<ActionCall> {
             let dy = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "y"))
             arg_str = "${dx},${dy}"
         }
+        if wlood.compositor.json.has(item.clone(), "w") && wlood.compositor.json.has(item.clone(), "h") {
+            let dw = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "w"))
+            let dh = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "h"))
+            arg_str = "${dw},${dh}"
+        }
+        if wlood.compositor.json.has(item.clone(), "decorations") {
+            arg_num = if wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "decorations")) { 1 } else { 0 }
+        }
         out.push(ActionCall { kind, arg_num, arg_str })
     }
     out
@@ -668,6 +707,12 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         let core = wlood.compositor.json.get(get.clone(), "core")
         if wlood.compositor.json.has(core.clone(), "gap") {
             cfg.gap = wlood.compositor.json.as_i64(wlood.compositor.json.get(core.clone(), "gap"))
+        }
+        if wlood.compositor.json.has(core.clone(), "autoRaise") {
+            cfg.auto_raise = wlood.compositor.json.as_bool(wlood.compositor.json.get(core.clone(), "autoRaise"))
+        }
+        if wlood.compositor.json.has(core.clone(), "focusModel") {
+            cfg.focus_model = wlood.compositor.json.as_str(wlood.compositor.json.get(core.clone(), "focusModel"))
         }
     }
     if wlood.compositor.json.has(get.clone(), "theme") {

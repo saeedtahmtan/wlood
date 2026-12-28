@@ -42,6 +42,7 @@ pub struct Window {
     pub shaded: bool,
     pub decorations: bool,
     pub always_on_top: bool,
+    pub always_on_bottom: bool,
     pub omnipresent: bool,
     /// Snap state: 0 = unsnapped, else EDGE_* bitmask.
     pub snapped_edge: i64,
@@ -82,6 +83,13 @@ pub struct Wm {
     /// Cascade placement cursor (labwc default policy).
     pub cascade_next_x: i64,
     pub cascade_next_y: i64,
+    pub show_desktop: bool,
+    pub desktop_hidden: Vec<u64>,
+    pub keybinds_disabled: bool,
+    pub cursor_hidden: bool,
+    pub cursor_x: f64,
+    pub cursor_y: f64,
+    pub reconfigure_requested: bool,
 }
 
 pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) -> Wm {
@@ -94,6 +102,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
+        show_desktop: false, desktop_hidden: std.Vec.new(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false,
     }
 }
 
@@ -114,7 +123,7 @@ fn clone_window(t: Window) -> Window {
         x: t.x, y: t.y, w: t.w, h: t.h,
         saved_x: t.saved_x, saved_y: t.saved_y, saved_w: t.saved_w, saved_h: t.saved_h,
         maximized: t.maximized, fullscreen: t.fullscreen, minimized: t.minimized, shaded: t.shaded,
-        decorations: t.decorations, always_on_top: t.always_on_top, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge,
+        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge,
     }
 }
 
@@ -191,6 +200,28 @@ fn focus_top_mru(mut wm: Wm) {
 
 /// focus_window: raise, MRU to front, set focused. Minimized
 /// windows un-minimize when explicitly focused.
+/// Enforce stacking layers (front-first list): always-on-top
+/// windows above normal windows above always-on-bottom ones,
+/// preserving relative order inside each layer (labwc view
+/// stacking with layering).
+pub fn restack(mut wm: Wm) {
+    let layers: Vec<Vec<Window>> = std.Vec.new()
+    layers.push(std.Vec.new())
+    layers.push(std.Vec.new())
+    layers.push(std.Vec.new())
+    for t in wm.windows.view_of() {
+        let layer = if t.always_on_top { 0u64 } else if t.always_on_bottom { 2u64 } else { 1u64 }
+        layers[layer].push(t.clone())
+    }
+    let out: Vec<Window> = std.Vec.new()
+    for layer in layers.view_of() {
+        for t in layer.view_of() {
+            out.push(t.clone())
+        }
+    }
+    wm.windows = out
+}
+
 pub fn focus_window(mut wm: Wm, id: u64) {
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
@@ -202,11 +233,15 @@ pub fn focus_window(mut wm: Wm, id: u64) {
         x: cur.x, y: cur.y, w: cur.w, h: cur.h,
         saved_x: cur.saved_x, saved_y: cur.saved_y, saved_w: cur.saved_w, saved_h: cur.saved_h,
         maximized: cur.maximized, fullscreen: cur.fullscreen, minimized: false, shaded: cur.shaded,
-        decorations: cur.decorations, always_on_top: cur.always_on_top, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge,
+        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge,
     }
     wm.windows[idx.to_u64()] = unmin
     wm.desktop = cur.desktop
     wm.mru = mru_push_front(wm.mru.clone(), id)
+    if wm.cfg.auto_raise {
+        raise_to_front(mut wm, id)
+        restack(mut wm)
+    }
     wm.focused_id = id
     raise_to_front(mut wm, id)
 }
@@ -220,7 +255,7 @@ pub fn add_window(mut wm: Wm, id: u64, title: str, app_id: str, x: i64, y: i64, 
         id, title: title.clone(), app_id: app_id.clone(), desktop: wm.desktop,
         x, y, w, h, saved_x: x, saved_y: y, saved_w: w, saved_h: h,
         maximized: false, fullscreen: false, minimized: false, shaded: false,
-        decorations: true, always_on_top: false, omnipresent: false, snapped_edge: 0,
+        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0,
     }
     let win = apply_rules(wm.clone(), win)
     let out: Vec<Window> = std.Vec.new()
@@ -587,6 +622,10 @@ pub fn toggle_always_on_top(mut wm: Wm, id: u64) {
         return
     }
     wm.windows[idx.to_u64()].always_on_top = !wm.windows[idx.to_u64()].always_on_top
+    if wm.windows[idx.to_u64()].always_on_top {
+        wm.windows[idx.to_u64()].always_on_bottom = false
+    }
+    restack(mut wm)
 }
 
 pub fn toggle_omnipresent(mut wm: Wm, id: u64) {
@@ -616,6 +655,7 @@ pub fn lower_window(mut wm: Wm, id: u64) {
     }
     out.push(t)
     wm.windows = out
+    restack(mut wm)
 }
 
 /// labwc cascade placement: next position advances by the
@@ -1314,6 +1354,138 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
         wlood.compositor.config.ActionKind.ShowMenu => {
             wm.menu_requests.push(arg_str.clone())
         }
+        wlood.compositor.config.ActionKind.ToggleShowDesktop => {
+            if !wm.show_desktop {
+                let hidden: Vec<u64> = std.Vec.new()
+                for t in wm.windows.view_of() {
+                    if !t.minimized {
+                        hidden.push(t.id)
+                    }
+                }
+                wm.desktop_hidden = hidden
+                wm.show_desktop = true
+                for wid in wm.desktop_hidden.clone().view_of() {
+                    set_minimized(mut wm, wid, true)
+                }
+            } else {
+                let hidden = wm.desktop_hidden.clone()
+                wm.desktop_hidden = std.Vec.new()
+                wm.show_desktop = false
+                for wid in hidden.view_of() {
+                    set_minimized(mut wm, wid, false)
+                }
+                if hidden.len() > 0 {
+                    focus_window(mut wm, hidden[0])
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.UnSnap => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                if t.snapped_edge != 0 {
+                    wm.windows[idx.to_u64()].x = t.saved_x
+                    wm.windows[idx.to_u64()].y = t.saved_y
+                    wm.windows[idx.to_u64()].w = t.saved_w
+                    wm.windows[idx.to_u64()].h = t.saved_h
+                    wm.windows[idx.to_u64()].snapped_edge = 0
+                } else if t.maximized {
+                    set_maximized(mut wm, fid, false)
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleAlwaysOnBottom => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                wm.windows[idx.to_u64()].always_on_bottom = !wm.windows[idx.to_u64()].always_on_bottom
+                if wm.windows[idx.to_u64()].always_on_bottom {
+                    wm.windows[idx.to_u64()].always_on_top = false
+                }
+                restack(mut wm)
+            }
+        }
+        wlood.compositor.config.ActionKind.MoveTo => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                if !t.fullscreen {
+                    let (px, py) = parse_pair(arg_str.clone())
+                    let (il, it, _, _) = frame_insets(wm.clone(), t)
+                    wm.windows[idx.to_u64()].x = px + il
+                    wm.windows[idx.to_u64()].y = py + it
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.ResizeTo => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                if !t.fullscreen {
+                    let (pw, ph) = parse_pair(arg_str.clone())
+                    let (_, it, _, ib) = frame_insets(wm.clone(), t)
+                    let il2 = if t.decorations { wm.cfg.border_width } else { 0 }
+                    if t.maximized {
+                        wm.windows[idx.to_u64()].maximized = false
+                    }
+                    wm.windows[idx.to_u64()].snapped_edge = 0
+                    let nw = pw - 2 * il2
+                    let nh = ph - it - ib
+                    wm.windows[idx.to_u64()].w = if nw < 1 { 1 } else { nw }
+                    wm.windows[idx.to_u64()].h = if nh < 1 { 1 } else { nh }
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.MoveToCursor => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                if !t.fullscreen {
+                    let (il, it, _, _) = frame_insets(wm.clone(), t)
+                    wm.windows[idx.to_u64()].x = wm.cursor_x.to_i64() + il
+                    wm.windows[idx.to_u64()].y = wm.cursor_y.to_i64() + it
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.FitToOutput => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                if t.snapped_edge == 0 && !t.maximized && !t.fullscreen {
+                    save_geo(mut wm, fid)
+                }
+                let g = maximized_content_geo(wm.clone(), t.decorations)
+                wm.windows[idx.to_u64()].x = g.x
+                wm.windows[idx.to_u64()].y = g.y
+                wm.windows[idx.to_u64()].w = g.w
+                wm.windows[idx.to_u64()].h = g.h
+                wm.windows[idx.to_u64()].snapped_edge = 0
+                wm.windows[idx.to_u64()].maximized = false
+            }
+        }
+        wlood.compositor.config.ActionKind.SetDecorations => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                wm.windows[idx.to_u64()].decorations = arg_num != 0
+            }
+        }
+        wlood.compositor.config.ActionKind.ToggleKeybinds => {
+            wm.keybinds_disabled = !wm.keybinds_disabled
+        }
+        wlood.compositor.config.ActionKind.HideCursor => {
+            wm.cursor_hidden = !wm.cursor_hidden
+        }
+        wlood.compositor.config.ActionKind.WarpCursor => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                let f = frame_rect(wm.clone(), t)
+                wm.cursor_x = (f.x + f.w / 2).to_f64()
+                wm.cursor_y = (f.y + f.h / 2).to_f64()
+            }
+        }
+        wlood.compositor.config.ActionKind.Reconfigure => {
+            wm.reconfigure_requested = true
+        }
         // Interactive ops: handled by the mousebind layer in
         // blooditor (grab begins), no-op as keybind actions.
         wlood.compositor.config.ActionKind.Move => {}
@@ -1328,6 +1500,19 @@ pub fn handle_key(mut wm: Wm, mods: u32, key: str) -> bool {
     let bi = wlood.compositor.config.find_bind(wm.cfg.clone(), mods, key.clone())
     if bi < 0 {
         return false
+    }
+    if wm.keybinds_disabled {
+        // labwc ToggleKeybinds: only the toggle bind itself
+        // remains active while keybinds are disabled
+        let allows = false
+        for a in wm.cfg.keybinds[bi.to_u64()].actions.view_of() {
+            if a.kind is wlood.compositor.config.ActionKind.ToggleKeybinds {
+                allows = true
+            }
+        }
+        if !allows {
+            return false
+        }
     }
     let acts = wm.cfg.keybinds[bi.to_u64()].actions.clone()
     for a in acts.view_of() {
@@ -1545,4 +1730,60 @@ test "wm basics: rules, cascade, snap halves+toggle, move/grow/shrink edge, rela
     assert corner_inset(8, 0) == 5
     assert corner_inset(8, 7) == 0
     assert corner_inset(0, 0) == 0
+}
+
+test "wm actions batch: show-desktop, unsnap, always-on-bottom layering, moveto/resizeto/fit, set-decorations, toggle-keybinds, focus raise" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = create_wm(cfg, 1920, 1080)
+    add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    add_window(mut wm, 2, "Two".clone(), "two".clone(), 300, 200, 400, 300)
+    // focus raises (autoRaise default)
+    focus_window(mut wm, 1)
+    assert wm.windows[0].id == 1
+    // always-on-bottom sinks below normal windows
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleAlwaysOnBottom, 0, "".clone())
+    assert wm.windows[wm.windows.len() - 1].id == 1
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleAlwaysOnBottom, 0, "".clone())
+    // show desktop hides all, toggling restores
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleShowDesktop, 0, "".clone())
+    assert wm.show_desktop && wm.windows[0].minimized && wm.windows[1].minimized
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleShowDesktop, 0, "".clone())
+    assert !wm.show_desktop && !wm.windows[0].minimized && !wm.windows[1].minimized
+    // snap + unsnap restores saved geometry
+    let w1 = window_index(wm.windows.clone(), 1)
+    let (ox, oy) = (wm.windows[w1.to_u64()].x, wm.windows[w1.to_u64()].y)
+    snap_to_edge(mut wm, 1, EDGE_LEFT)
+    assert wm.windows[w1.to_u64()].snapped_edge == EDGE_LEFT
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.UnSnap, 0, "".clone())
+    // focused may be 2 after show-desktop restore; unsnap via direct call on 1
+    unsnap(mut wm, 1)
+    assert wm.windows[w1.to_u64()].x == ox && wm.windows[w1.to_u64()].y == oy
+    // MoveTo takes frame coords (content inset by border 1)
+    focus_window(mut wm, 1)
+    let w1 = window_index(wm.windows.clone(), 1)
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.MoveTo, 0, "50,60".clone())
+    assert wm.windows[w1.to_u64()].x == 51 && wm.windows[w1.to_u64()].y == 89
+    // ResizeTo takes frame dims
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.ResizeTo, 0, "202,102".clone())
+    assert wm.windows[w1.to_u64()].w == 200 && wm.windows[w1.to_u64()].h == 72
+    // FitToOutput fills the work area (frame = area)
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.FitToOutput, 0, "".clone())
+    assert wm.windows[w1.to_u64()].w == 1918 && wm.windows[w1.to_u64()].h == 1050
+    // SetDecorations via arg
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.SetDecorations, 0, "".clone())
+    assert !wm.windows[w1.to_u64()].decorations
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.SetDecorations, 1, "".clone())
+    assert wm.windows[w1.to_u64()].decorations
+    // ToggleKeybinds blocks other binds but not itself
+    wm.cfg.keybinds.push(wlood.compositor.config.Keybind { mods: wlood.compositor.config.MOD_ALT, key: "F5".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.ToggleKeybinds, 0, "".clone()) })
+    assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "F5".clone())
+    assert wm.keybinds_disabled
+    assert !handle_key(mut wm, wlood.compositor.config.MOD_ALT, "Tab".clone())
+    assert handle_key(mut wm, wlood.compositor.config.MOD_ALT, "F5".clone())
+    assert !wm.keybinds_disabled
+    // MoveToCursor uses tracked cursor (frame origin at cursor)
+    wm.cursor_x = 10.0
+    wm.cursor_y = 20.0
+    dispatch_action(mut wm, wlood.compositor.config.ActionKind.MoveToCursor, 0, "".clone())
+    assert wm.windows[w1.to_u64()].x == 11 && wm.windows[w1.to_u64()].y == 49
 }
