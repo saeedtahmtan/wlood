@@ -594,23 +594,67 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg:
     let ya = if y0 < 0 { 0 } else { y0 }
     let xb = if x0 + w > app.out_w { app.out_w } else { x0 + w }
     let yb = if y0 + h > app.out_h { app.out_h } else { y0 + h }
-    let rect = wlood.compositor.wm.Rect { x: x0, y: y0, w, h }
+    if xb <= xa || yb <= ya {
+        return
+    }
+    let r = radius
+    if r > w / 2 {
+        r = w / 2
+    }
+    if r > h / 2 {
+        r = h / 2
+    }
+    if r < 0 {
+        r = 0
+    }
+    // Per-row spans: rounded-corner insets are computed once
+    // per row (corner_inset), then the span is written with
+    // sequential stores - no per-pixel geometry calls.
     let yy = ya
     while yy < yb {
-        let xx = xa
-        while xx < xb {
-            if radius > 0 && !wlood.compositor.wm.rounded_contains_rect(radius, corners, rect, xx.to_f64() + 0.5, yy.to_f64() + 0.5) {
-                xx = xx + 1
-                continue
+        let li = 0i64
+        let ri = 0i64
+        if r > 0 {
+            let dy_top = yy - y0
+            let dy_bot = (y0 + h - 1) - yy
+            if dy_top >= 0 && dy_top < r {
+                if (corners & wlood.compositor.wm.CORNER_TL) != 0 {
+                    li = wlood.compositor.wm.corner_inset(r, dy_top)
+                }
+                if (corners & wlood.compositor.wm.CORNER_TR) != 0 {
+                    ri = wlood.compositor.wm.corner_inset(r, dy_top)
+                }
             }
-            let at = ((yy * app.out_w + xx) * 4).to_u64()
-            if at + 3 < app.pixels.len() {
-                app.pixels[at] = bb
-                app.pixels[at + 1] = gg
-                app.pixels[at + 2] = rr
-                app.pixels[at + 3] = 255
+            if dy_bot >= 0 && dy_bot < r {
+                if (corners & wlood.compositor.wm.CORNER_BL) != 0 {
+                    let v = wlood.compositor.wm.corner_inset(r, dy_bot)
+                    if v > li {
+                        li = v
+                    }
+                }
+                if (corners & wlood.compositor.wm.CORNER_BR) != 0 {
+                    let v = wlood.compositor.wm.corner_inset(r, dy_bot)
+                    if v > ri {
+                        ri = v
+                    }
+                }
             }
-            xx = xx + 1
+        }
+        let sx0 = if x0 + li > xa { x0 + li } else { xa }
+        let sx1 = if x0 + w - ri < xb { x0 + w - ri } else { xb }
+        if sx1 > sx0 {
+            let at = ((yy * app.out_w + sx0) * 4).to_u64()
+            let x = sx0
+            if at + ((sx1 - sx0) * 4).to_u64() <= app.pixels.len() {
+                while x < sx1 {
+                    app.pixels[at] = bb
+                    app.pixels[at + 1] = gg
+                    app.pixels[at + 2] = rr
+                    app.pixels[at + 3] = 255
+                    at = at + 4
+                    x = x + 1
+                }
+            }
         }
         yy = yy + 1
     }
@@ -811,29 +855,30 @@ fn blit_buffer_cpu(mut app: App, cmd: DrawCmd) {
         return
     }
     if surf.buf_w == cmd.w && surf.buf_h == cmd.h && cmd.x >= 0 && cmd.y >= 0 && cmd.x + cmd.w <= app.out_w && cmd.y + cmd.h <= app.out_h {
-        // 1:1 fast path: direct row copies, no division
-        let total = (cmd.w * cmd.h).to_u64()
-        let lim = if total < surf.pixels.len() { total } else { surf.pixels.len() }
-        let row = 0u64
-        while row < lim {
-            let px = surf.pixels[row]
-            if (px >> 24) != 0 {
-                let yy = (row / cmd.w.to_u64()).to_i64()
-                let xx = (row - (yy.to_u64() * cmd.w.to_u64())).to_i64()
-                let in_corner = cmd.radius > 0 && (xx < cmd.radius || xx >= cmd.w - cmd.radius) && (yy < cmd.radius || yy >= cmd.h - cmd.radius)
-                if in_corner && !wlood.compositor.wm.rounded_contains_rect(cmd.radius, cmd.corners, wlood.compositor.wm.Rect { x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h }, (cmd.x + xx).to_f64() + 0.5, (cmd.y + yy).to_f64() + 0.5) {
-                    row = row + 1
-                    continue
+        // 1:1 fast path: direct nested loops, no division
+        let dy = 0i64
+        while dy < cmd.h {
+            let dx = 0i64
+            while dx < cmd.w {
+                let at = (dy * surf.buf_w + dx).to_u64()
+                if at < surf.pixels.len() {
+                    let pxv = surf.pixels[at]
+                    if (pxv >> 24) != 0 {
+                        let in_corner = cmd.radius > 0 && (dx < cmd.radius || dx >= cmd.w - cmd.radius) && (dy < cmd.radius || dy >= cmd.h - cmd.radius)
+                        if !(in_corner && !wlood.compositor.wm.rounded_contains_rect(cmd.radius, cmd.corners, wlood.compositor.wm.Rect { x: cmd.x, y: cmd.y, w: cmd.w, h: cmd.h }, (cmd.x + dx).to_f64() + 0.5, (cmd.y + dy).to_f64() + 0.5)) {
+                            let oat = (((cmd.y + dy) * app.out_w + (cmd.x + dx)) * 4).to_u64()
+                            if oat + 3 < app.pixels.len() {
+                                app.pixels[oat] = (pxv & 0xff).to_u8()
+                                app.pixels[oat + 1] = ((pxv >> 8) & 0xff).to_u8()
+                                app.pixels[oat + 2] = ((pxv >> 16) & 0xff).to_u8()
+                                app.pixels[oat + 3] = 255
+                            }
+                        }
+                    }
                 }
-                let at = (((cmd.y + yy) * app.out_w + (cmd.x + xx)) * 4).to_u64()
-                if at + 3 < app.pixels.len() {
-                    app.pixels[at] = (px & 0xff).to_u8()
-                    app.pixels[at + 1] = ((px >> 8) & 0xff).to_u8()
-                    app.pixels[at + 2] = ((px >> 16) & 0xff).to_u8()
-                    app.pixels[at + 3] = 255
-                }
+                dx = dx + 1
             }
-            row = row + 1
+            dy = dy + 1
         }
         return
     }
@@ -1236,10 +1281,14 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
             let (tr, tg, tb2) = rgb_of(if focused { wm.cfg.titlebar_active_bg } else { wm.cfg.titlebar_inactive_bg })
             out.push(DrawCmd { kind: DRAW_FRAME, win_id: t.id, x: f.x, y: f.y, w: f.w, h: f.h, radius: rad, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: fr, g: fg, b: fb2 , surf_client: 0, surf_id: 0 })
             out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: t.id, x: tb.x, y: tb.y, w: tb.w, h: tb.h, radius: rad, corners: wlood.compositor.wm.CORNER_TL | wlood.compositor.wm.CORNER_TR, text: "".clone(), r: tr, g: tg, b: tb2 , surf_client: 0, surf_id: 0 })
-            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 , surf_client: 0, surf_id: 0 })
             // client buffer snapshot (CPU-presented; GPU draws
-            // rects only for now — present uses CPU pixels)
+            // rects only for now — present uses CPU pixels).
+            // The content-color fill is skipped when a buffer
+            // will blit over the whole rect anyway.
             let si = buffer_surface_index(app.srv, t.id)
+            if si < 0 {
+                out.push(DrawCmd { kind: DRAW_CONTENT, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 , surf_client: 0, surf_id: 0 })
+            }
             if si >= 0 {
                 out.push(DrawCmd { kind: DRAW_BUFFER, win_id: t.id, x: cr.x, y: cr.y, w: cr.w, h: cr.h, radius: rad, corners: wlood.compositor.wm.CORNER_BL | wlood.compositor.wm.CORNER_BR, text: "".clone(), r: 0, g: 0, b: 0 , surf_client: 0, surf_id: 0 })
             }
@@ -1480,6 +1529,12 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.os.
         let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: client window mapped (total ${app.srv.maps})\n"))? } catch { _ => {} }
     }
     draw_frame(mut app)
+    if app.host_ok && (app.dmg_x1 <= app.dmg_x0 || app.dmg_y1 <= app.dmg_y0) {
+        // Nothing to present: pace the loop on host input
+        // instead of busy-spinning (present's frame wait
+        // normally provides the pacing)
+        let _ready = std.os.term_poll(app.host.raw, 1, 8)
+    }
     // NOTE: draw_frame_gpu renders to a texture target that
     // nested presenting never reads back (host present uses
     // the CPU pixels below), so running it per frame was pure
