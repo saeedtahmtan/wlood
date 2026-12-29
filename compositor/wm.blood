@@ -48,6 +48,9 @@ pub struct Window {
     pub snapped_edge: i64,
     /// Presentation hint from wp_tearing_control (0 vsync, 1 async).
     pub tearing_hint: i64,
+    /// Set by the ShowDesktop action when it minimized this view
+    /// (labwc view->was_minimized_by_show_desktop_action).
+    pub was_minimized_by_show_desktop: bool,
 }
 
 @derive(Copy)
@@ -85,8 +88,7 @@ pub struct Wm {
     /// Cascade placement cursor (labwc default policy).
     pub cascade_next_x: i64,
     pub cascade_next_y: i64,
-    pub show_desktop: bool,
-    pub desktop_hidden: Vec<u64>,
+    pub sd_state: wlood.examples.labwc.src.show_desktop.ShowDesktopState,
     pub keybinds_disabled: bool,
     pub cursor_hidden: bool,
     pub cursor_x: f64,
@@ -106,7 +108,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        show_desktop: false, desktop_hidden: std.Vec.new(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
     }
 }
 
@@ -127,7 +129,7 @@ fn clone_window(t: Window) -> Window {
         x: t.x, y: t.y, w: t.w, h: t.h,
         saved_x: t.saved_x, saved_y: t.saved_y, saved_w: t.saved_w, saved_h: t.saved_h,
         maximized: t.maximized, fullscreen: t.fullscreen, minimized: t.minimized, shaded: t.shaded,
-        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge, tearing_hint: t.tearing_hint,
+        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge, tearing_hint: t.tearing_hint, was_minimized_by_show_desktop: t.was_minimized_by_show_desktop,
     }
 }
 
@@ -237,7 +239,7 @@ pub fn focus_window(mut wm: Wm, id: u64) {
         x: cur.x, y: cur.y, w: cur.w, h: cur.h,
         saved_x: cur.saved_x, saved_y: cur.saved_y, saved_w: cur.saved_w, saved_h: cur.saved_h,
         maximized: cur.maximized, fullscreen: cur.fullscreen, minimized: false, shaded: cur.shaded,
-        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge, tearing_hint: cur.tearing_hint,
+        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge, tearing_hint: cur.tearing_hint, was_minimized_by_show_desktop: cur.was_minimized_by_show_desktop,
     }
     wm.windows[idx.to_u64()] = unmin
     wm.desktop = cur.desktop
@@ -259,7 +261,7 @@ pub fn add_window(mut wm: Wm, id: u64, title: str, app_id: str, x: i64, y: i64, 
         id, title: title.clone(), app_id: app_id.clone(), desktop: wm.desktop,
         x, y, w, h, saved_x: x, saved_y: y, saved_w: w, saved_h: h,
         maximized: false, fullscreen: false, minimized: false, shaded: false,
-        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0, tearing_hint: 0,
+        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0, tearing_hint: 0, was_minimized_by_show_desktop: false,
     }
     let win = apply_rules(wm.clone(), win)
     let out: Vec<Window> = std.Vec.new()
@@ -1439,29 +1441,10 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
             wm.menu_requests.push(arg_str.clone())
         }
         wlood.compositor.config.ActionKind.ToggleShowDesktop => {
-            if !wm.show_desktop {
-                let hidden: Vec<u64> = std.Vec.new()
-                for t in wm.windows.view_of() {
-                    if !t.minimized {
-                        hidden.push(t.id)
-                    }
-                }
-                wm.desktop_hidden = hidden
-                wm.show_desktop = true
-                for wid in wm.desktop_hidden.clone().view_of() {
-                    set_minimized(mut wm, wid, true)
-                }
-            } else {
-                let hidden = wm.desktop_hidden.clone()
-                wm.desktop_hidden = std.Vec.new()
-                wm.show_desktop = false
-                for wid in hidden.view_of() {
-                    set_minimized(mut wm, wid, false)
-                }
-                if hidden.len() > 0 {
-                    focus_window(mut wm, hidden[0])
-                }
-            }
+            let st = std.mem.replace(mut wm.sd_state, wlood.examples.labwc.src.show_desktop.new_state())
+            let st2 = st
+            wlood.examples.labwc.src.show_desktop.show_desktop_toggle(mut wm, mut st2)
+            wm.sd_state = st2
         }
         wlood.compositor.config.ActionKind.UnSnap => {
             let idx = window_index(wm.windows.clone(), fid)
@@ -1845,9 +1828,9 @@ test "wm actions batch: show-desktop, unsnap, always-on-bottom layering, moveto/
     dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleAlwaysOnBottom, 0, "".clone())
     // show desktop hides all, toggling restores
     dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleShowDesktop, 0, "".clone())
-    assert wm.show_desktop && wm.windows[0].minimized && wm.windows[1].minimized
+    assert wm.sd_state.is_showing_desktop && wm.windows[0].minimized && wm.windows[1].minimized
     dispatch_action(mut wm, wlood.compositor.config.ActionKind.ToggleShowDesktop, 0, "".clone())
-    assert !wm.show_desktop && !wm.windows[0].minimized && !wm.windows[1].minimized
+    assert !wm.sd_state.is_showing_desktop && !wm.windows[0].minimized && !wm.windows[1].minimized
     // snap + unsnap restores saved geometry
     let w1 = window_index(wm.windows.clone(), 1)
     let (ox, oy) = (wm.windows[w1.to_u64()].x, wm.windows[w1.to_u64()].y)

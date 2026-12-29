@@ -1,0 +1,89 @@
+/// Ported line-by-line from labwc src/show-desktop.c
+/// (file-by-file mirror). The C file-static `is_showing_desktop`
+/// becomes explicit ShowDesktopState threaded by the caller;
+/// per-view tracking uses Window.was_minimized_by_show_desktop
+/// (labwc view->was_minimized_by_show_desktop_action).
+/// minimize_views iterates in reverse (wl_array_for_each_reverse).
+namespace wlood.examples.labwc.src.show_desktop
+
+pub struct ShowDesktopState {
+    pub is_showing_desktop: bool,
+}
+
+pub fn new_state() -> ShowDesktopState {
+    ShowDesktopState { is_showing_desktop: false }
+}
+
+fn minimize_views(mut wm: wlood.compositor.wm.Wm, views: Vec<u64>, minimize: bool) {
+    let i = views.len().to_i64() - 1
+    while i >= 0 {
+        wlood.compositor.wm.set_minimized(mut wm, views[i.to_u64()], minimize)
+        i = i - 1
+    }
+}
+
+fn show(mut wm: wlood.compositor.wm.Wm, mut state: ShowDesktopState) {
+    let views: Vec<u64> = std.Vec.new()
+    let i = 0u64
+    while i < wm.windows.len() {
+        let t = wm.windows[i].clone()
+        if !(t.minimized) && (t.omnipresent || t.desktop == wm.desktop) {
+            wm.windows[i].was_minimized_by_show_desktop = true
+            views.push(t.id)
+        }
+        i = i + 1
+    }
+    minimize_views(mut wm, views.clone(), true)
+    state.is_showing_desktop = true
+}
+
+fn restore(mut wm: wlood.compositor.wm.Wm, mut state: ShowDesktopState) {
+    let views: Vec<u64> = std.Vec.new()
+    let i = 0u64
+    while i < wm.windows.len() {
+        let t = wm.windows[i].clone()
+        if t.was_minimized_by_show_desktop && (t.omnipresent || t.desktop == wm.desktop) {
+            views.push(t.id)
+        }
+        i = i + 1
+    }
+    minimize_views(mut wm, views.clone(), false)
+    show_desktop_reset(mut wm, mut state)
+}
+
+pub fn show_desktop_toggle(mut wm: wlood.compositor.wm.Wm, mut state: ShowDesktopState) {
+    if state.is_showing_desktop {
+        restore(mut wm, mut state)
+    } else {
+        show(mut wm, mut state)
+    }
+}
+
+pub fn show_desktop_reset(mut wm: wlood.compositor.wm.Wm, mut state: ShowDesktopState) {
+    state.is_showing_desktop = false
+    let i = 0u64
+    while i < wm.windows.len() {
+        wm.windows[i].was_minimized_by_show_desktop = false
+        i = i + 1
+    }
+}
+
+test "labwc show_desktop: hide/restore only touches flagged views on current desktop" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 300, 200, 400, 300)
+    // win2 pre-minimized manually: show must not flag it
+    wlood.compositor.wm.set_minimized(mut wm, 2, true)
+    let state = new_state()
+    show_desktop_toggle(mut wm, mut state)
+    assert state.is_showing_desktop
+    let i1 = wlood.compositor.wm.window_index(wm.windows.clone(), 1)
+    let i2 = wlood.compositor.wm.window_index(wm.windows.clone(), 2)
+    assert wm.windows[i1.to_u64()].minimized && wm.windows[i1.to_u64()].was_minimized_by_show_desktop
+    assert wm.windows[i2.to_u64()].minimized && !wm.windows[i2.to_u64()].was_minimized_by_show_desktop
+    show_desktop_toggle(mut wm, mut state)
+    assert !state.is_showing_desktop
+    assert !wm.windows[i1.to_u64()].minimized && wm.windows[i2.to_u64()].minimized
+    assert !wm.windows[i1.to_u64()].was_minimized_by_show_desktop
+}
