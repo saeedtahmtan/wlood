@@ -138,7 +138,7 @@ pub struct PosRec {
 
 pub struct Server {
     pub wm: wlood.compositor.wm.Wm,
-    pub idle: wlood.examples.labwc.src.idle.IdleManager,
+    pub idle: wlood.examples.labwc.src.idle.LabIdleManager,
     pub listen_fd: i32,
     pub socket_path: str,
     pub clients: Vec<Client>,

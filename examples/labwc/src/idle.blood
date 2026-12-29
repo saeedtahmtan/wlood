@@ -11,18 +11,22 @@ pub struct IdleTimeout {
     pub idle_sent: bool,
 }
 
-pub struct IdleManager {
+pub struct LabIdleInhibitor {
+    pub obj: u32,
+}
+
+pub struct LabIdleManager {
     pub created: bool,
-    pub inhibitors: Vec<u32>,
+    pub inhibitors: Vec<LabIdleInhibitor>,
     pub timeouts: Vec<IdleTimeout>,
     pub last_activity_ms: i64,
 }
 
-pub fn new_manager() -> IdleManager {
-    IdleManager { created: false, inhibitors: std.Vec.new(), timeouts: std.Vec.new(), last_activity_ms: 0 }
+pub fn new_manager() -> LabIdleManager {
+    LabIdleManager { created: false, inhibitors: std.Vec.new(), timeouts: std.Vec.new(), last_activity_ms: 0 }
 }
 
-pub fn idle_manager_create() -> IdleManager {
+pub fn idle_manager_create() -> LabIdleManager {
     let m = new_manager()
     m.created = true
     m.clone()
@@ -30,28 +34,28 @@ pub fn idle_manager_create() -> IdleManager {
 
 /// handle_idle_inhibitor_new equivalent: returns updated
 /// manager (inhibited while any inhibitor exists).
-pub fn handle_idle_inhibitor_new(mgr_in: IdleManager, inhibitor_obj: u32) -> IdleManager {
+pub fn handle_idle_inhibitor_new(mgr_in: LabIdleManager, inhibitor_obj: u32) -> LabIdleManager {
     let mgr = mgr_in.clone()
     if !mgr.created {
         return mgr.clone()
     }
-    mgr.inhibitors.push(inhibitor_obj)
+    mgr.inhibitors.push(LabIdleInhibitor { obj: inhibitor_obj })
     mgr.clone()
 }
 
-pub fn idle_inhibited(mgr: IdleManager) -> bool {
+pub fn idle_inhibited(mgr: LabIdleManager) -> bool {
     mgr.inhibitors.len() > 0 && mgr.created
 }
 
 /// handle_idle_inhibitor_destroy equivalent: remove the
 /// inhibitor; still_inhibited mirrors C's >1 check before
 /// removal (another inhibitor remains after this one dies).
-pub fn handle_idle_inhibitor_destroy(mgr_in: IdleManager, inhibitor_obj: u32) -> (IdleManager, bool) {
+pub fn handle_idle_inhibitor_destroy(mgr_in: LabIdleManager, inhibitor_obj: u32) -> (LabIdleManager, bool) {
     let mgr = mgr_in.clone()
-    let keep: Vec<u32> = std.Vec.new()
+    let keep: Vec<LabIdleInhibitor> = std.Vec.new()
     for o in mgr.inhibitors.view_of() {
-        if o != inhibitor_obj {
-            keep.push(o)
+        if o.obj != inhibitor_obj {
+            keep.push(o.clone())
         }
     }
     mgr.inhibitors = keep.clone()
@@ -59,7 +63,7 @@ pub fn handle_idle_inhibitor_destroy(mgr_in: IdleManager, inhibitor_obj: u32) ->
     (mgr.clone(), still)
 }
 
-pub fn idle_add_timeout(mgr_in: IdleManager, client: u64, obj: u32, timeout_ms: i64) -> IdleManager {
+pub fn idle_add_timeout(mgr_in: LabIdleManager, client: u64, obj: u32, timeout_ms: i64) -> LabIdleManager {
     let mgr = mgr_in.clone()
     if !mgr.created {
         return mgr.clone()
@@ -69,7 +73,7 @@ pub fn idle_add_timeout(mgr_in: IdleManager, client: u64, obj: u32, timeout_ms: 
 }
 
 
-pub fn idle_remove_timeout_for(mgr_in: IdleManager, client: u64, obj: u32) -> IdleManager {
+pub fn idle_remove_timeout_for(mgr_in: LabIdleManager, client: u64, obj: u32) -> LabIdleManager {
     let mgr = mgr_in.clone()
     let keep: Vec<IdleTimeout> = std.Vec.new()
     for t in mgr.timeouts.view_of() {
@@ -82,7 +86,7 @@ pub fn idle_remove_timeout_for(mgr_in: IdleManager, client: u64, obj: u32) -> Id
 }
 
 /// idle_manager_notify_activity equivalent.
-pub fn idle_manager_notify_activity(mgr_in: IdleManager, now_ms: i64) -> IdleManager {
+pub fn idle_manager_notify_activity(mgr_in: LabIdleManager, now_ms: i64) -> LabIdleManager {
     let mgr = mgr_in.clone()
     if !mgr.created {
         return mgr.clone()
@@ -101,7 +105,7 @@ pub fn idle_manager_notify_activity(mgr_in: IdleManager, now_ms: i64) -> IdleMan
 /// Tick: returns (manager, events) where events are
 /// (client, obj, is_idle). Inhibited managers resume any
 /// idle-sent timeouts; otherwise timeouts fire once.
-pub fn idle_tick(mgr_in: IdleManager, now_ms: i64) -> (IdleManager, Vec<(u64, u32, bool)>) {
+pub fn idle_tick(mgr_in: LabIdleManager, now_ms: i64) -> (LabIdleManager, Vec<(u64, u32, bool)>) {
     let mgr = mgr_in.clone()
     let events: Vec<(u64, u32, bool)> = std.Vec.new()
     if !mgr.created {
@@ -127,7 +131,7 @@ pub fn idle_tick(mgr_in: IdleManager, now_ms: i64) -> (IdleManager, Vec<(u64, u3
     (mgr.clone(), events.clone())
 }
 
-pub fn handle_inhibitor_manager_destroy(mgr_in: IdleManager) -> IdleManager {
+pub fn handle_inhibitor_manager_destroy(mgr_in: LabIdleManager) -> LabIdleManager {
     let mgr = mgr_in.clone()
     mgr.created = false
     mgr.inhibitors = std.Vec.new()
