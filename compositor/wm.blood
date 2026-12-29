@@ -95,6 +95,8 @@ pub struct Wm {
     pub keybinds_disabled: bool,
     pub cursor_hidden: bool,
     pub held_mods: u32,
+    pub now_ms: i64,
+    pub overlay: wlood.examples.labwc.src.overlay.OverlayState,
     pub cursor_x: f64,
     pub cursor_y: f64,
     pub reconfigure_requested: bool,
@@ -112,7 +114,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, now_ms: 0, overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
     }
 }
 
@@ -1249,6 +1251,17 @@ pub fn begin_resize(mut wm: Wm, id: u64, edges: i64, cursor_x: f64, cursor_y: f6
     wm.grab_dy = cursor_y - border_y
 }
 
+fn overlay_refresh(mut wm: Wm) {
+    let idx = window_index(wm.windows.clone(), wm.grab_id)
+    if idx < 0 {
+        wm.overlay = wlood.examples.labwc.src.overlay.overlay_finish(wm.overlay.clone())
+        return
+    }
+    let win = clone_window(wm.windows[idx.to_u64()])
+    let updated = wlood.examples.labwc.src.overlay.overlay_update_state(wm.clone(), win.clone(), wm.now_ms)
+    wm.overlay = wlood.examples.labwc.src.overlay.overlay_tick(updated.clone(), wm.now_ms)
+}
+
 pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
     if wm.grab_mode == GRAB_NONE || wm.grab_id == 0 {
         return
@@ -1266,6 +1279,7 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
             let prop_y = (cursor_y - wm.grab_dy).to_i64()
             let (unsnapped, _ux, _uy) = wlood.examples.labwc.src.resistance.resistance_unsnap_apply(wm.clone(), wm.grab_id, prop_x, prop_y)
             if !unsnapped {
+                wm.overlay = wlood.examples.labwc.src.overlay.overlay_finish(wm.overlay.clone())
                 return
             }
             // First motion of a snapped/maximized window: restore
@@ -1291,12 +1305,14 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
             wm.windows[idx.to_u64()].maximized = false
             wm.grab_dx = cursor_x - wm.windows[idx.to_u64()].x.to_f64()
             wm.grab_dy = cursor_y - wm.windows[idx.to_u64()].y.to_f64()
+            overlay_refresh(mut wm)
             return
         }
         wlood.examples.labwc.src.edges.edges_calculate_visibility(mut wm, wm.grab_id)
         let (mx, my) = wlood.examples.labwc.src.resistance.resistance_move_apply(wm.clone(), wm.grab_id, (cursor_x - wm.grab_dx).to_i64(), (cursor_y - wm.grab_dy).to_i64())
         wm.windows[idx.to_u64()].x = mx
         wm.windows[idx.to_u64()].y = my
+        overlay_refresh(mut wm)
         return
     }
     // resize: adjust grab frame box with min-size 1 clamps
@@ -1356,6 +1372,7 @@ pub fn end_grab(mut wm: Wm) {
         let cy = wm.cursor_y.to_i64()
         wlood.examples.labwc.src.interactive.interactive_finish_move(mut wm, gid, cx, cy)
     }
+    wm.overlay = wlood.examples.labwc.src.overlay.overlay_finish(wm.overlay.clone())
     wm.grab_mode = GRAB_NONE
     wm.grab_id = 0
 }
@@ -1811,6 +1828,16 @@ test "wm: add/stack/focus/MRU, alt-tab cycle, close refocus, desktops, maximize/
     assert wm.windows[w3.to_u64()].x == 950 && wm.windows[w3.to_u64()].y == 80
     end_grab(mut wm)
     assert wm.grab_mode == GRAB_NONE
+    // snap overlay preview during move: drag to left edge
+    wm.cfg.snap_overlay_delay_outer = 0
+    wm.cursor_x = 5.0
+    wm.cursor_y = 500.0
+    begin_move(mut wm, 3, 60.0, 500.0)
+    grab_motion(mut wm, 5.0, 500.0)
+    assert wm.overlay.has_rect && wm.overlay.rect.x == wm.area_x && wm.overlay.rect.w == 960
+    end_grab(mut wm)
+    assert !wm.overlay.has_rect
+    wm.cfg.snap_overlay_delay_outer = 500
     // resize grab from right edge shrinks content width by delta
     let before_w = wm.windows[w3.to_u64()].w
     begin_resize(mut wm, 3, EDGE_RIGHT, 1350.0, 100.0)

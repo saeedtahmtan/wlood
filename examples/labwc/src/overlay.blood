@@ -1,0 +1,200 @@
+/// Ported line-by-line from labwc src/overlay.c +
+/// view_get_edge_snap_box from src/view.c (file-by-file
+/// mirror). Scene rects become an OverlayState rect plus a
+/// show-at timestamp (the C wl_event_loop timer).
+namespace wlood.examples.labwc.src.overlay
+
+pub struct OverlayState {
+    pub active_edge: i64,
+    pub active_region: str,
+    pub rect: wlood.compositor.wm.Rect,
+    pub has_rect: bool,
+    pub show_at_ms: i64,
+    pub pending_edge: i64,
+    pub pending_box: wlood.compositor.wm.Rect,
+    pub has_pending: bool,
+}
+
+pub fn new_overlay() -> OverlayState {
+    OverlayState {
+        active_edge: 0,
+        active_region: "".clone(),
+        rect: wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 },
+        has_rect: false,
+        show_at_ms: 0,
+        pending_edge: 0,
+        pending_box: wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 },
+        has_pending: false,
+    }
+}
+
+pub fn overlay_finish(state_in: OverlayState) -> OverlayState {
+    let _ = state_in
+    new_overlay()
+}
+
+/// view_get_edge_snap_box equivalent (view==NULL form used
+/// for overlays: frame box in layout coords; margins are
+/// added by the caller when a view is given).
+pub fn get_edge_snap_box(edge: i64, usable: wlood.compositor.wm.Rect, gap: i64, snap_top_maximize: bool) -> wlood.compositor.wm.Rect {
+    if edge == wlood.examples.labwc.src.common.edge.EDGE_TOP && snap_top_maximize {
+        return usable.clone()
+    }
+    let x1 = gap
+    let y1 = gap
+    let x2 = usable.w - gap
+    let y2 = usable.h - gap
+    if (edge & wlood.examples.labwc.src.common.edge.EDGE_RIGHT) != 0 {
+        x1 = (usable.w + gap) / 2
+    }
+    if (edge & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 {
+        x2 = (usable.w - gap) / 2
+    }
+    if (edge & wlood.examples.labwc.src.common.edge.EDGE_BOTTOM) != 0 {
+        y1 = (usable.h + gap) / 2
+    }
+    if (edge & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0 {
+        y2 = (usable.h - gap) / 2
+    }
+    wlood.compositor.wm.Rect { x: x1 + usable.x, y: y1 + usable.y, w: x2 - x1, h: y2 - y1 }
+}
+
+/// get_edge_snap_box with a view (content_Box form): shrink
+/// the frame box by SSD margins.
+pub fn view_edge_snap_box(edge: i64, usable: wlood.compositor.wm.Rect, gap: i64, snap_top_maximize: bool, ml: i64, mt: i64, mr: i64, mb: i64) -> wlood.compositor.wm.Rect {
+    let dst = get_edge_snap_box(edge, usable.clone(), gap, snap_top_maximize)
+    dst.x = dst.x + ml
+    dst.y = dst.y + mt
+    dst.w = dst.w - ml - mr
+    dst.h = dst.h - mt - mb
+    dst.clone()
+}
+
+/// show_overlay equivalent.
+pub fn show_overlay(state_in: OverlayState, box: wlood.compositor.wm.Rect, now_ms: i64) -> OverlayState {
+    let state = state_in.clone()
+    state.rect = box.clone()
+    state.has_rect = true
+    state.show_at_ms = now_ms
+    state.has_pending = false
+    state.clone()
+}
+
+/// handle_edge_overlay_timeout equivalent.
+pub fn handle_edge_overlay_timeout(state_in: OverlayState, box: wlood.compositor.wm.Rect, now_ms: i64) -> OverlayState {
+    show_overlay(state_in.clone(), box.clone(), now_ms)
+}
+
+/// show_region_overlay equivalent.
+pub fn show_region_overlay(state_in: OverlayState, region_name: str, box: wlood.compositor.wm.Rect, now_ms: i64) -> OverlayState {
+    let state = state_in.clone()
+    if state.active_region == region_name && state.has_rect {
+        return state.clone()
+    }
+    let fresh = new_overlay()
+    fresh.active_region = region_name.clone()
+    show_overlay(fresh.clone(), box.clone(), now_ms)
+}
+
+/// show_edge_overlay equivalent (single output: no adjacent
+/// output, so delay is always the outer delay; delay > 0
+/// parks the box as pending until show_at).
+pub fn show_edge_overlay(state_in: OverlayState, edge: i64, box: wlood.compositor.wm.Rect, delay_ms: i64, now_ms: i64, enabled: bool) -> OverlayState {
+    let state = state_in.clone()
+    if !enabled {
+        return state.clone()
+    }
+    if state.active_edge == edge && (state.has_rect || state.has_pending) {
+        return state.clone()
+    }
+    let fresh = new_overlay()
+    fresh.active_edge = edge
+    if delay_ms > 0 {
+        fresh.has_pending = true
+        fresh.pending_edge = edge
+        fresh.pending_box = box.clone()
+        fresh.show_at_ms = now_ms + delay_ms
+        return fresh.clone()
+    }
+    handle_edge_overlay_timeout(fresh.clone(), box.clone(), now_ms)
+}
+
+/// Timer expiry check: promote a pending overlay whose
+/// delay elapsed (called with the current time).
+pub fn overlay_tick(state_in: OverlayState, now_ms: i64) -> OverlayState {
+    let state = state_in.clone()
+    if state.has_pending && now_ms >= state.show_at_ms {
+        state.rect = state.pending_box.clone()
+        state.has_rect = true
+        state.has_pending = false
+        state.show_at_ms = now_ms
+    }
+    state.clone()
+}
+
+pub fn overlay_visible(state: OverlayState, now_ms: i64) -> bool {
+    state.has_rect && now_ms >= state.show_at_ms
+}
+
+/// overlay_update equivalent: region snap preview first,
+/// then edge snap preview, else finish. Requires a floating
+/// grabbed window (not maximized/snapped/fullscreen).
+pub fn overlay_update_state(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, now_ms: i64) -> OverlayState {
+    let state = wm.overlay.clone()
+    if win.maximized || win.snapped_edge != 0 || win.fullscreen {
+        return overlay_finish(state.clone())
+    }
+    // region preview (modifier-held closest containing)
+    let (rfound, reg) = wlood.examples.labwc.src.regions.regions_from_cursor(wm.clone(), true, false)
+    if rfound {
+        let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+        let box = wlood.examples.labwc.src.regions.region_snap_box(reg.clone(), usable.clone(), wm.cfg.gap)
+        let _ = win
+        return show_region_overlay(state.clone(), reg.name.clone(), box.clone(), now_ms)
+    }
+    // edge preview, delayed by snap_overlay_delay_outer
+    let cx = wm.cursor_x.to_i64()
+    let cy = wm.cursor_y.to_i64()
+    let (efound, e1, e2) = wlood.examples.labwc.src.interactive.edge_from_cursor(wm.clone(), cx, cy)
+    if efound {
+        let edge = e1 | e2
+        let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+        let box = get_edge_snap_box(edge, usable.clone(), wm.cfg.gap, wm.cfg.snap_top_maximize)
+        return show_edge_overlay(state.clone(), edge, box.clone(), wm.cfg.snap_overlay_delay_outer, now_ms, wm.cfg.snap_overlay_enabled)
+    }
+    overlay_finish(state.clone())
+}
+
+test "labwc overlay: edge snap box halves+gap, top maximize full, pending delay, region dedupe" {
+    let usable = wlood.compositor.wm.Rect { x: 0, y: 0, w: 1920, h: 1080 }
+    let left = get_edge_snap_box(wlood.examples.labwc.src.common.edge.EDGE_LEFT, usable.clone(), 0, true)
+    assert left.x == 0 && left.w == 960 && left.h == 1080
+    let right = get_edge_snap_box(wlood.examples.labwc.src.common.edge.EDGE_RIGHT, usable.clone(), 0, true)
+    assert right.x == 960 && right.w == 960
+    let top = get_edge_snap_box(wlood.examples.labwc.src.common.edge.EDGE_TOP, usable.clone(), 0, true)
+    assert top.w == 1920 && top.h == 1080
+    let top2 = get_edge_snap_box(wlood.examples.labwc.src.common.edge.EDGE_TOP, usable.clone(), 0, false)
+    assert top2.h == 540 && top2.w == 1920
+    // gap: left box x2=(1920-8)/2=956, x1=8 -> w=948
+    let lg = get_edge_snap_box(wlood.examples.labwc.src.common.edge.EDGE_LEFT, usable.clone(), 8, true)
+    assert lg.x == 8 && lg.w == 948
+    // corner TL: halves both axes
+    let tl = get_edge_snap_box(wlood.examples.labwc.src.common.edge.EDGE_TOP | wlood.examples.labwc.src.common.edge.EDGE_LEFT, usable.clone(), 0, false)
+    assert tl.w == 960 && tl.h == 540
+    // delayed edge overlay: pending until show_at
+    let st = show_edge_overlay(new_overlay(), wlood.examples.labwc.src.common.edge.EDGE_LEFT, left.clone(), 500, 1000, true)
+    assert !st.has_rect && st.has_pending && st.show_at_ms == 1500
+    let st2 = overlay_tick(st.clone(), 1200)
+    assert !st2.has_rect
+    let st3 = overlay_tick(st2.clone(), 1500)
+    assert st3.has_rect && st3.rect.w == 960 && overlay_visible(st3.clone(), 1500)
+    // disabled: no-op
+    let st4 = show_edge_overlay(new_overlay(), wlood.examples.labwc.src.common.edge.EDGE_LEFT, left.clone(), 0, 0, false)
+    assert !st4.has_rect && !st4.has_pending
+    // region dedupe
+    let r1 = show_region_overlay(new_overlay(), "left".clone(), left.clone(), 0)
+    let r2 = show_region_overlay(r1.clone(), "left".clone(), right.clone(), 10)
+    assert r2.rect.w == 960 && r2.rect.x == 0
+    let fin = overlay_finish(r1.clone())
+    assert !fin.has_rect && fin.active_region == ""
+}

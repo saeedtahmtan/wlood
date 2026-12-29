@@ -1611,7 +1611,8 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
 }
 
 pub fn pointer_motion(mut app: App, lx: f64, ly: f64) {
-    wlood.examples.blooditor.server.idle_activity(mut app.srv, wlood.util.time.now_msec())
+    app.srv.wm.now_ms = wlood.util.time.now_msec()
+    wlood.examples.blooditor.server.idle_activity(mut app.srv, app.srv.wm.now_ms)
     app.cursor_x = lx
     app.cursor_y = ly
     app.srv.wm.cursor_x = lx
@@ -2001,6 +2002,15 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
     // Window switcher OSD (labwc Alt-Tab dialog): centered
     // box listing MRU candidates, highlighted row follows
     // wm.switcher_id until Alt release commits.
+    if wlood.examples.labwc.src.overlay.overlay_visible(wm.overlay.clone(), wm.now_ms) {
+        let ov = wm.overlay.rect.clone()
+        let bw3 = 3i64
+        let (orr, og, ob) = rgb_of(wm.cfg.titlebar_active_bg)
+        out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: ov.x, y: ov.y, w: ov.w, h: bw3, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: orr, g: og, b: ob, surf_client: 0, surf_id: 0 })
+        out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: ov.x, y: ov.y + ov.h - bw3, w: ov.w, h: bw3, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: orr, g: og, b: ob, surf_client: 0, surf_id: 0 })
+        out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: ov.x, y: ov.y, w: bw3, h: ov.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: orr, g: og, b: ob, surf_client: 0, surf_id: 0 })
+        out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: ov.x + ov.w - bw3, y: ov.y, w: bw3, h: ov.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: orr, g: og, b: ob, surf_client: 0, surf_id: 0 })
+    }
     if wm.switcher_on {
         let cands = wlood.compositor.wm.switcher_candidates(wm.clone())
         if cands.len() > 0 {

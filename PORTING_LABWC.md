@@ -90,7 +90,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/output-state.c | examples/labwc/src/output_state.blood | 43 | ported |
 | src/output-virtual.c | examples/labwc/src/output_virtual.blood | 138 | ported |
 | src/output.c | examples/labwc/src/output.blood | 1397 | pending |
-| src/overlay.c | examples/labwc/src/overlay.blood | 180 | pending |
+| src/overlay.c | examples/labwc/src/overlay.blood | 180 | ported |
 | src/placement.c | examples/labwc/src/placement.blood | 522 | ported |
 | src/regions.c | examples/labwc/src/regions.blood | 276 | ported |
 | src/resistance.c | examples/labwc/src/resistance.blood | 193 | ported |
