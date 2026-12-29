@@ -1,0 +1,210 @@
+/// Ported line-by-line from labwc src/ssd/resize-indicator.c
+/// (file-by-file mirror). Shows "W x H" (in size-hint
+/// increments) during resize and "x , y" during move.
+/// Font metrics are params (font_height/font_width of the
+/// OSD font); padding/border come from theme defaults
+/// (osd classic padding 4, osd border falls back to the
+/// window border width).
+namespace wlood.examples.labwc.src.ssd.resize_indicator
+
+pub const LAB_RESIZE_INDICATOR_NEVER: i64 = 0
+pub const LAB_RESIZE_INDICATOR_ALWAYS: i64 = 1
+pub const LAB_RESIZE_INDICATOR_NON_PIXEL: i64 = 2
+
+pub const INPUT_STATE_RESIZE: i64 = 1
+pub const INPUT_STATE_MOVE: i64 = 2
+
+pub const OSD_PADDING: i64 = 4
+
+pub struct ResizeIndicator {
+    pub created: bool,
+    pub shown: bool,
+    pub width: i64,
+    pub height: i64,
+}
+
+pub fn new_indicator() -> ResizeIndicator {
+    ResizeIndicator { created: false, shown: false, width: 0, height: 0 }
+}
+
+pub fn osd_border_width(cfg: wlood.compositor.config.Config) -> i64 {
+    cfg.border_width
+}
+
+pub fn resize_indicator_height(font_height: i64, cfg: wlood.compositor.config.Config) -> i64 {
+    font_height + 2 * OSD_PADDING + 2 * osd_border_width(cfg.clone())
+}
+
+pub fn resize_indicator_set_size(indicator_in: ResizeIndicator, text_width: i64, cfg: wlood.compositor.config.Config) -> ResizeIndicator {
+    let indicator = indicator_in.clone()
+    indicator.width = text_width + 2 * OSD_PADDING + 2 * osd_border_width(cfg.clone())
+    indicator.clone()
+}
+
+/// wants_indicator equivalent. mode is the rc.resize_indicator
+/// enum; in_resize is server input mode == RESIZE.
+pub fn wants_indicator(mode: i64, in_resize: bool, width_inc: i64, height_inc: i64) -> bool {
+    if mode == LAB_RESIZE_INDICATOR_NON_PIXEL {
+        if !in_resize {
+            return false
+        }
+        if width_inc != 0 && height_inc != 0 {
+            return true
+        }
+    }
+    mode == LAB_RESIZE_INDICATOR_ALWAYS
+}
+
+/// Indicator text: resize shows cell counts from size hints,
+/// move shows the content position minus SSD margin.
+pub fn resize_indicator_text(in_resize: bool, view_x: i64, view_y: i64, view_w: i64, view_h: i64, margin_left: i64, margin_top: i64, base_w: i64, base_h: i64, width_inc: i64, height_inc: i64) -> str {
+    if in_resize {
+        return resize_text(view_w, view_h, base_w, base_h, width_inc, height_inc)
+    }
+    move_text(view_x - margin_left, view_y - margin_top)
+}
+
+fn extend_bytes(mut out: Vec<u8>, part: Vec<u8>) -> Vec<u8> {
+    for b in part.view_of() {
+        out.push(b)
+    }
+    out.clone()
+}
+
+fn str_bytes(s: str) -> Vec<u8> {
+    let bytes: [u8] = s
+    let out: Vec<u8> = std.Vec.new()
+    let i = 0u64
+    while i < bytes.len() {
+        out.push(bytes[i])
+        i = i + 1
+    }
+    out.clone()
+}
+
+pub fn move_text(x: i64, y: i64) -> str {
+    // "x , y" with labwc spacing (snprintf "%d , %d")
+    let bytes = decimal_bytes(x)
+    let bytes = extend_bytes(mut bytes, str_bytes(" , ".clone()))
+    let bytes = extend_bytes(mut bytes, decimal_bytes(y))
+    str.from_utf8_lossy(bytes.clone())
+}
+
+fn decimal_bytes(v: i64) -> Vec<u8> {
+    let out: Vec<u8> = std.Vec.new()
+    if v == 0 {
+        out.push(48u8)
+        return out.clone()
+    }
+    let neg = v < 0
+    let n = if neg { -v } else { v }
+    let digits: Vec<u8> = std.Vec.new()
+    while n > 0 {
+        digits.push(48u8 + (n % 10).to_u8())
+        n = n / 10
+    }
+    if neg {
+        out.push(45u8)
+    }
+    let i = digits.len()
+    while i > 0 {
+        i = i - 1
+        out.push(digits[i])
+    }
+    out.clone()
+}
+
+fn decimal(v: i64) -> str {
+    str.from_utf8_lossy(decimal_bytes(v))
+}
+
+pub fn resize_text(view_w: i64, view_h: i64, base_w: i64, base_h: i64, width_inc: i64, height_inc: i64) -> str {
+    let dw = view_w - base_w
+    if dw < 0 {
+        dw = 0
+    }
+    let dh = view_h - base_h
+    if dh < 0 {
+        dh = 0
+    }
+    let wi = if width_inc > 1 { width_inc } else { 1 }
+    let hi = if height_inc > 1 { height_inc } else { 1 }
+    let bytes = decimal_bytes(dw / wi)
+    let bytes = extend_bytes(mut bytes, str_bytes(" x ".clone()))
+    let bytes = extend_bytes(mut bytes, decimal_bytes(dh / hi))
+    str.from_utf8_lossy(bytes.clone())
+}
+
+/// Centered indicator position relative to the view origin.
+pub fn resize_indicator_position(view_box_x: i64, view_box_y: i64, view_cur_x: i64, view_cur_y: i64, view_box_w: i64, view_box_h: i64, ind_width: i64, ind_height: i64) -> (i64, i64) {
+    ((view_box_x - view_cur_x + (view_box_w - ind_width) / 2), (view_box_y - view_cur_y + (view_box_h - ind_height) / 2))
+}
+
+pub fn resize_indicator_show(indicator_in: ResizeIndicator, mode: i64, in_resize: bool, width_inc: i64, height_inc: i64) -> ResizeIndicator {
+    let indicator = indicator_in.clone()
+    if !wants_indicator(mode, in_resize, width_inc, height_inc) {
+        return indicator.clone()
+    }
+    indicator.created = true
+    indicator.shown = true
+    indicator.clone()
+}
+
+pub fn resize_indicator_hide(indicator_in: ResizeIndicator) -> ResizeIndicator {
+    let indicator = indicator_in.clone()
+    if !indicator.created {
+        return indicator.clone()
+    }
+    indicator.shown = false
+    indicator.clone()
+}
+
+pub fn resize_indicator_update(indicator_in: ResizeIndicator, mode: i64, in_resize: bool, text_width: i64, font_height: i64, cfg: wlood.compositor.config.Config, view_box_x: i64, view_box_y: i64, view_cur_x: i64, view_cur_y: i64, view_box_w: i64, view_box_h: i64, width_inc: i64, height_inc: i64) -> (ResizeIndicator, i64, i64) {
+    let indicator = resize_indicator_show(indicator_in.clone(), mode, in_resize, width_inc, height_inc)
+    if !indicator.shown {
+        return (indicator.clone(), 0, 0)
+    }
+    indicator = resize_indicator_set_size(indicator.clone(), text_width, cfg.clone())
+    indicator.height = resize_indicator_height(font_height, cfg.clone())
+    let (x, y) = resize_indicator_position(view_box_x, view_box_y, view_cur_x, view_cur_y, view_box_w, view_box_h, indicator.width, indicator.height)
+    (indicator.clone(), x, y)
+}
+
+pub fn resize_indicator_reconfigure(indicator_in: ResizeIndicator, mode: i64, in_resize: bool, width_inc: i64, height_inc: i64, font_height: i64, cfg: wlood.compositor.config.Config) -> ResizeIndicator {
+    let indicator = indicator_in.clone()
+    indicator.height = resize_indicator_height(font_height, cfg.clone())
+    if indicator.created && indicator.shown {
+        if wants_indicator(mode, in_resize, width_inc, height_inc) {
+            return indicator.clone()
+        }
+        return resize_indicator_hide(indicator.clone())
+    }
+    if wants_indicator(mode, in_resize, width_inc, height_inc) {
+        return resize_indicator_show(indicator.clone(), mode, in_resize, width_inc, height_inc)
+    }
+    indicator.clone()
+}
+
+test "labwc resize_indicator: wants rules, text, geometry" {
+    assert wants_indicator(LAB_RESIZE_INDICATOR_ALWAYS, false, 0, 0)
+    assert !wants_indicator(LAB_RESIZE_INDICATOR_NEVER, true, 8, 16)
+    assert wants_indicator(LAB_RESIZE_INDICATOR_NON_PIXEL, true, 8, 16)
+    assert !wants_indicator(LAB_RESIZE_INDICATOR_NON_PIXEL, true, 0, 16)
+    assert !wants_indicator(LAB_RESIZE_INDICATOR_NON_PIXEL, false, 8, 16)
+    // 800x600 window, base 0, increments 8x16 -> 100 x 37
+    assert resize_text(800, 600, 0, 0, 8, 16) == "100 x 37"
+    assert resize_text(800, 600, 0, 0, 0, 0) == "800 x 600"
+    assert move_text(120, 45) == "120 , 45"
+    let cfg = wlood.compositor.config.default_config()
+    // height = font 20 + 2*4 + 2*1 = 30; width = text 100 + 8 + 2 = 110
+    assert resize_indicator_height(20, cfg.clone()) == 30
+    let ind = resize_indicator_set_size(new_indicator(), 100, cfg.clone())
+    assert ind.width == 110
+    let (x, y) = resize_indicator_position(100, 100, 100, 100, 800, 600, 110, 30)
+    assert x == 345 && y == 285
+    let shown = resize_indicator_show(new_indicator(), LAB_RESIZE_INDICATOR_ALWAYS, false, 0, 0)
+    assert shown.created && shown.shown
+    let hidden = resize_indicator_hide(shown.clone())
+    assert !hidden.shown
+    let _t = resize_indicator_text(false, 120, 45, 800, 600, 0, 0, 0, 0, 8, 16)
+}

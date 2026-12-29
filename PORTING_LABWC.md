@@ -105,13 +105,13 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/show-desktop.c | examples/labwc/src/show_desktop.blood | 78 | ported |
 | src/snap-constraints.c | examples/labwc/src/snap_constraints.blood | 206 | ported |
 | src/snap.c | examples/labwc/src/snap.blood | 284 | ported |
-| src/ssd/resize-indicator.c | examples/labwc/src/ssd/resize-indicator.blood | 219 | pending |
+| src/ssd/resize-indicator.c | examples/labwc/src/ssd/resize_indicator.blood | 219 | ported |
 | src/ssd/ssd-border.c | examples/labwc/src/ssd/ssd_border.blood | 166 | ported |
 | src/ssd/ssd-button.c | examples/labwc/src/ssd/ssd_button.blood | 87 | ported |
 | src/ssd/ssd-extents.c | examples/labwc/src/ssd/ssd_extents.blood | 163 | ported |
-| src/ssd/ssd-shadow.c | examples/labwc/src/ssd/ssd-shadow.blood | 286 | pending |
-| src/ssd/ssd-titlebar.c | examples/labwc/src/ssd/ssd-titlebar.blood | 521 | pending |
-| src/ssd/ssd.c | examples/labwc/src/ssd/ssd.blood | 389 | pending |
+| src/ssd/ssd-shadow.c | examples/labwc/src/ssd/ssd_shadow.blood | 286 | ported |
+| src/ssd/ssd-titlebar.c | examples/labwc/src/ssd/ssd_titlebar.blood | 521 | ported |
+| src/ssd/ssd.c | examples/labwc/src/ssd/ssd.blood | 389 | ported |
 | src/tearing.c | examples/labwc/src/tearing.blood | 59 | ported |
 | src/theme.c | examples/labwc/src/theme.blood | 1914 | pending |
 | src/view-impl-common.c | examples/labwc/src/view-impl-common.blood | 118 | pending |

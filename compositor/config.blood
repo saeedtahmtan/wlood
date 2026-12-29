@@ -142,6 +142,16 @@ pub struct Config {
     pub titlebar_height: i64,
     pub corner_radius: i64,
     pub resize_minimum_area: i64,
+    pub hide_maximized_titlebar: bool,
+    pub resize_corner_range: i64,
+    pub button_width: i64,
+    pub button_height: i64,
+    pub button_spacing: i64,
+    pub titlebar_padding_width: i64,
+    pub shadows_enabled: bool,
+    pub shadows_on_tiled: bool,
+    pub shadow_size_active: i64,
+    pub shadow_size_inactive: i64,
     pub gap: i64,
     pub placement_policy: str,
     /// Cascade placement offsets (labwc default policy).
@@ -237,7 +247,7 @@ pub fn default_config() -> Config {
     fonts.push(font_default("MenuItem".clone()))
     fonts.push(font_default("OnScreenDisplay".clone()))
     Config {
-        border_width: 1, titlebar_height: 28, corner_radius: 8, resize_minimum_area: 8, gap: 0,
+        border_width: 1, titlebar_height: 28, corner_radius: 8, resize_minimum_area: 8, hide_maximized_titlebar: false, resize_corner_range: -1, button_width: 26, button_height: 26, button_spacing: 0, titlebar_padding_width: 0, shadows_enabled: false, shadows_on_tiled: false, shadow_size_active: 60, shadow_size_inactive: 40, gap: 0,
         placement_policy: "cascade".clone(),
         cascade_x: 32, cascade_y: 32,
         desktops, keybinds: binds, rules: std.Vec.new(), window_rules: std.Vec.new(),
@@ -762,6 +772,32 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(th.clone(), "borderWidth") {
             cfg.border_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "borderWidth"))
+        }
+        if wlood.compositor.json.has(th.clone(), "maximizedDecoration") {
+            let md = wlood.compositor.json.as_str(wlood.compositor.json.get(th.clone(), "maximizedDecoration"))
+            if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(md.clone(), "none".clone()) {
+                cfg.hide_maximized_titlebar = true
+            } else if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(md.clone(), "titlebar".clone()) {
+                cfg.hide_maximized_titlebar = false
+            }
+        }
+        if wlood.compositor.json.has(th.clone(), "buttonWidth") {
+            cfg.button_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "buttonWidth"))
+        }
+        if wlood.compositor.json.has(th.clone(), "buttonHeight") {
+            cfg.button_height = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "buttonHeight"))
+        }
+        if wlood.compositor.json.has(th.clone(), "buttonSpacing") {
+            cfg.button_spacing = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "buttonSpacing"))
+        }
+        if wlood.compositor.json.has(th.clone(), "titlebarPaddingWidth") {
+            cfg.titlebar_padding_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "titlebarPaddingWidth"))
+        }
+        if wlood.compositor.json.has(th.clone(), "dropShadows") {
+            cfg.shadows_enabled = wlood.compositor.json.as_bool(wlood.compositor.json.get(th.clone(), "dropShadows"))
+        }
+        if wlood.compositor.json.has(th.clone(), "resizeCornerRange") {
+            cfg.resize_corner_range = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "resizeCornerRange"))
         }
         if wlood.compositor.json.has(th.clone(), "resizeMinimumArea") {
             let rma = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "resizeMinimumArea"))

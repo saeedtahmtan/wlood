@@ -1,0 +1,417 @@
+/// Ported line-by-line from labwc src/ssd/ssd-titlebar.c
+/// (file-by-file mirror) + fill_title_layout/fill_section
+/// from src/config/rcxml.c. Scene buffers become absolute
+/// layout geometry computed from the WM config metrics
+/// (button 26x26 spacing 0 padding 0 by default, corner
+/// width = max(corner_radius, 5)). Active/inactive subtree
+/// duplication collapses to one rect set (color by caller).
+namespace wlood.examples.labwc.src.ssd.ssd_titlebar
+
+pub const LAB_BS_DEFAULT: i64 = 0
+pub const LAB_BS_HOVERED: i64 = 1
+pub const LAB_BS_TOGGLED: i64 = 2
+pub const LAB_BS_ROUNDED: i64 = 4
+
+pub const JUSTIFY_LEFT: i64 = 0
+pub const JUSTIFY_CENTER: i64 = 1
+pub const JUSTIFY_RIGHT: i64 = 2
+
+pub struct TitleButton {
+    pub node_type: i64,
+    pub rect: wlood.compositor.wm.Rect,
+    pub enabled: bool,
+    pub state_set: i64,
+}
+
+pub struct TitlebarLayout {
+    pub bar: wlood.compositor.wm.Rect,
+    pub corner_left: wlood.compositor.wm.Rect,
+    pub corner_right: wlood.compositor.wm.Rect,
+    pub corners_enabled: bool,
+    pub buttons: Vec<TitleButton>,
+    pub offset_left: i64,
+    pub offset_right: i64,
+    pub squared: bool,
+    pub visible: bool,
+    pub geometry_width: i64,
+}
+
+fn button_type_of(identifier: str) -> i64 {
+    if identifier == "icon" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_WINDOW_ICON
+    }
+    if identifier == "menu" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_WINDOW_MENU
+    }
+        if identifier == "iconify" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_ICONIFY
+    }
+    if identifier == "max" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_MAXIMIZE
+    }
+    if identifier == "close" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE
+    }
+    if identifier == "shade" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_SHADE
+    }
+    if identifier == "desk" {
+        return wlood.examples.labwc.src.common.node_type.NODE_BUTTON_OMNIPRESENT
+    }
+    wlood.examples.labwc.src.common.node_type.NODE_NONE
+}
+
+fn split_char(s: str, sep: u8) -> Vec<str> {
+    let bytes: [u8] = s
+    let out: Vec<str> = std.Vec.new()
+    let start = 0u64
+    let i = 0u64
+    while i <= bytes.len() {
+        if i == bytes.len() || bytes[i] == sep {
+            out.push(str.from_utf8_lossy(bytes[start .. i]))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    out
+}
+
+fn fill_section(content: str, seen: Vec<i64>) -> (Vec<i64>, Vec<i64>) {
+    let buttons: Vec<i64> = std.Vec.new()
+    let seen_out = seen.clone()
+    for identifier in split_char(content.clone(), 44).view_of() {
+        if identifier.len() == 0 {
+            continue
+        }
+        let ty = button_type_of(identifier.clone())
+        if ty == wlood.examples.labwc.src.common.node_type.NODE_NONE {
+            continue
+        }
+        let dup = false
+        for s in seen_out.view_of() {
+            if s == ty {
+                dup = true
+            }
+        }
+        if dup {
+            continue
+        }
+        seen_out.push(ty)
+        buttons.push(ty)
+    }
+    (buttons.clone(), seen_out.clone())
+}
+
+/// fill_title_layout equivalent. Returns (left, right);
+/// invalid (no colon) yields two empty lists.
+pub fn fill_title_layout(layout: str) -> (Vec<i64>, Vec<i64>) {
+    let parts = split_char(layout.clone(), 58)
+    if parts.len() != 2 {
+        return (std.Vec.new(), std.Vec.new())
+    }
+    let (left, seen) = fill_section(parts[0].clone(), std.Vec.new())
+    let (right, _seen2) = fill_section(parts[1].clone(), seen.clone())
+    (left.clone(), right.clone())
+}
+
+pub fn ssd_should_be_squared(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
+    wlood.examples.labwc.src.ssd.ssd.ssd_should_be_squared(wm.clone(), win.clone())
+}
+
+/// update_visible_buttons equivalent: returns the visible
+/// (left, right) button counts that fit the titlebar width.
+pub fn update_visible_buttons(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, count_left_in: i64, count_right_in: i64) -> (i64, i64) {
+    let cfg = wm.cfg.clone()
+    let width = win.w - 2 * cfg.titlebar_padding_width
+    if width < 0 {
+        width = 0
+    }
+    let bw = if cfg.button_width > 0 { cfg.button_width } else { 1 }
+    let spacing = cfg.button_spacing
+    let left = count_left_in
+    let right = count_right_in
+    while width < (bw + spacing) * (left + right) {
+        if left > right {
+            left = left - 1
+        } else {
+            right = right - 1
+        }
+    }
+    (left, right)
+}
+
+pub fn get_title_offsets(cfg: wlood.compositor.config.Config, visible_left: i64, visible_right: i64) -> (i64, i64) {
+    let step = cfg.button_width + cfg.button_spacing
+    (cfg.titlebar_padding_width + visible_left * step, cfg.titlebar_padding_width + visible_right * step)
+}
+
+/// ssd_update_title_positions equivalent for one title:
+/// returns (x relative to content x, enabled).
+pub fn ssd_update_title_positions(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, justify: i64, title_width: i64, offset_left: i64, offset_right: i64) -> (i64, bool) {
+    let width = win.w
+    let title_bg_width = width - offset_left - offset_right
+    if title_bg_width <= 0 {
+        return (0, false)
+    }
+    if justify == JUSTIFY_CENTER {
+        let m = if offset_left > offset_right { offset_left } else { offset_right }
+        if title_width + m * 2 <= width {
+            return ((width - title_width) / 2, true)
+        }
+        return (offset_left + (title_bg_width - title_width) / 2, true)
+    }
+    if justify == JUSTIFY_RIGHT {
+        return (offset_left + title_bg_width - title_width, true)
+    }
+    (offset_left, true)
+}
+
+fn empty_layout(win: wlood.compositor.wm.Window) -> TitlebarLayout {
+    let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    let _ = win
+    TitlebarLayout {
+        bar: zero.clone(), corner_left: zero.clone(), corner_right: zero.clone(),
+        corners_enabled: false, buttons: std.Vec.new(),
+        offset_left: 0, offset_right: 0, squared: false, visible: false,
+        geometry_width: -1,
+    }
+}
+
+/// Core geometry computation shared by create/update.
+fn compute_layout(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> TitlebarLayout {
+    let cfg = wm.cfg.clone()
+    let visible = wlood.examples.labwc.src.ssd.ssd.view_titlebar_visible(wm.clone(), win.clone())
+    let layout = empty_layout(win.clone())
+    if !visible {
+        layout.visible = false
+        layout.geometry_width = win.w
+        return layout.clone()
+    }
+    layout.visible = true
+    layout.geometry_width = win.w
+    let maximized = win.maximized
+    let squared = ssd_should_be_squared(wm.clone(), win.clone())
+    layout.squared = maximized || squared
+    let cw = wlood.examples.labwc.src.ssd.ssd.ssd_get_corner_width(cfg.clone())
+    let bw = cfg.border_width
+    let th = cfg.titlebar_height
+    let top_y = win.y - th
+    let bg_offset = if layout.squared { 0 } else { cw }
+    let bar_w = win.w - bg_offset * 2
+    if bar_w < 0 {
+        bar_w = 0
+    }
+    layout.bar = wlood.compositor.wm.Rect { x: win.x + bg_offset, y: top_y, w: bar_w, h: th }
+    let csize = cw + bw
+    layout.corner_left = wlood.compositor.wm.Rect { x: win.x - bw, y: top_y - bw, w: csize, h: csize }
+    layout.corner_right = wlood.compositor.wm.Rect { x: win.x + win.w - cw, y: top_y - bw, w: csize, h: csize }
+    layout.corners_enabled = !layout.squared
+    let (left_types, right_types) = fill_title_layout(cfg.titlebar_layout.clone())
+    let (vis_l, vis_r) = update_visible_buttons(wm.clone(), win.clone(), left_types.len().to_i64(), right_types.len().to_i64())
+    let btn_y = top_y + (th - cfg.button_height) / 2
+    let buttons: Vec<TitleButton> = std.Vec.new()
+    let x = win.x + cfg.titlebar_padding_width
+    let li = 0u64
+    while li < left_types.len() {
+        let ty = left_types[li]
+        buttons.push(TitleButton {
+            node_type: ty,
+            rect: wlood.compositor.wm.Rect { x, y: btn_y, w: cfg.button_width, h: cfg.button_height },
+            enabled: li.to_i64() < vis_l,
+            state_set: if layout.squared { LAB_BS_DEFAULT } else { LAB_BS_ROUNDED },
+        })
+        x = x + cfg.button_width + cfg.button_spacing
+        li = li + 1
+    }
+    // right buttons: reverse order from the right edge
+    let rx = win.x + win.w - cfg.titlebar_padding_width + cfg.button_spacing
+    let ri = right_types.len().to_i64()
+    while ri > 0 {
+        ri = ri - 1
+        rx = rx - (cfg.button_width + cfg.button_spacing)
+        let ty = right_types[ri.to_u64()]
+        // visibility counts from the left of the right list
+        let vis_index = right_types.len().to_i64() - 1 - ri
+        buttons.push(TitleButton {
+            node_type: ty,
+            rect: wlood.compositor.wm.Rect { x: rx, y: btn_y, w: cfg.button_width, h: cfg.button_height },
+            enabled: vis_index < vis_r,
+            state_set: if layout.squared { LAB_BS_DEFAULT } else { LAB_BS_ROUNDED },
+        })
+    }
+    layout.buttons = buttons.clone()
+    let (ol, orr) = get_title_offsets(cfg.clone(), vis_l, vis_r)
+    layout.offset_left = ol
+    layout.offset_right = orr
+    layout.clone()
+}
+
+pub fn ssd_titlebar_create(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> TitlebarLayout {
+    compute_layout(wm.clone(), win.clone())
+}
+
+pub fn ssd_titlebar_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, prev: TitlebarLayout) -> TitlebarLayout {
+    // C early-outs on unchanged width after state toggles;
+    // geometry is a pure function of (wm, win) here.
+    let _ = prev
+    compute_layout(wm.clone(), win.clone())
+}
+
+pub fn ssd_titlebar_destroy(mut layout: TitlebarLayout) -> TitlebarLayout {
+    let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    layout.bar = zero.clone()
+    layout.corner_left = zero.clone()
+    layout.corner_right = zero.clone()
+    layout.buttons = std.Vec.new()
+    layout.visible = false
+    layout.geometry_width = -1
+    layout.clone()
+}
+
+/// set_squared_corners equivalent applied to a layout.
+pub fn set_squared_corners(layout_in: TitlebarLayout, win: wlood.compositor.wm.Window, cfg: wlood.compositor.config.Config, enable: bool) -> TitlebarLayout {
+    let layout = layout_in.clone()
+    layout.squared = enable
+    layout.corners_enabled = !enable
+    let cw = wlood.examples.labwc.src.ssd.ssd.ssd_get_corner_width(cfg.clone())
+    let bg_offset = if enable { 0 } else { cw }
+    let bar_w = win.w - bg_offset * 2
+    if bar_w < 0 {
+        bar_w = 0
+    }
+    layout.bar.x = win.x + bg_offset
+    layout.bar.w = bar_w
+    // corner buttons (first left, first right) toggle ROUNDED
+    let i = 0u64
+    while i < layout.buttons.len() {
+        let b = layout.buttons[i].clone()
+        if enable {
+            b.state_set = b.state_set & ~LAB_BS_ROUNDED
+        } else {
+            b.state_set = b.state_set | LAB_BS_ROUNDED
+        }
+        layout.buttons[i] = b
+        i = i + 1
+        if i == 1 {
+            break
+        }
+    }
+    layout.clone()
+}
+
+pub fn update_button_state(layout_in: TitlebarLayout, index: u64, state: i64, enable: bool) -> TitlebarLayout {
+    let layout = layout_in.clone()
+    if index < layout.buttons.len() {
+        let b = layout.buttons[index].clone()
+        if enable {
+            b.state_set = b.state_set | state
+        } else {
+            b.state_set = b.state_set & ~state
+        }
+        layout.buttons[index] = b
+    }
+    layout.clone()
+}
+
+pub fn set_alt_button_icon(layout_in: TitlebarLayout, node_type: i64, enable: bool) -> TitlebarLayout {
+    let layout = layout_in.clone()
+    let i = 0u64
+    while i < layout.buttons.len() {
+        let b = layout.buttons[i].clone()
+        if b.node_type == node_type {
+            if enable {
+                b.state_set = b.state_set | LAB_BS_TOGGLED
+            } else {
+                b.state_set = b.state_set & ~LAB_BS_TOGGLED
+            }
+            layout.buttons[i] = b
+        }
+        i = i + 1
+    }
+    layout.clone()
+}
+
+/// ssd_update_title equivalent (geometry/text state):
+/// returns (title_x_relative, enabled, truncated) for a
+/// measured title width; show_title off disables.
+pub fn ssd_update_title(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, layout: TitlebarLayout, justify: i64, title_width: i64, show_title: bool) -> (i64, bool, bool) {
+    if !show_title || !layout.visible {
+        return (0, false, false)
+    }
+    let bg = win.w - layout.offset_left - layout.offset_right
+    if bg <= 0 {
+        return (0, false, true)
+    }
+    let (x, en) = ssd_update_title_positions(wm.clone(), win.clone(), justify, title_width, layout.offset_left, layout.offset_right)
+    (x, en, bg <= title_width)
+}
+
+/// ssd_update_hovered_button equivalent on button index:
+/// returns (layout, hovered_index) with HOVERED moved.
+pub fn ssd_update_hovered_button(layout_in: TitlebarLayout, hovered_index: i64, new_index: i64) -> (TitlebarLayout, i64) {
+    let layout = layout_in.clone()
+    if new_index == hovered_index {
+        return (layout.clone(), hovered_index)
+    }
+    if hovered_index >= 0 && hovered_index.to_u64() < layout.buttons.len() {
+        let b = layout.buttons[hovered_index.to_u64()].clone()
+        b.state_set = b.state_set & ~LAB_BS_HOVERED
+        layout.buttons[hovered_index.to_u64()] = b
+    }
+    if new_index >= 0 && new_index.to_u64() < layout.buttons.len() {
+        let b = layout.buttons[new_index.to_u64()].clone()
+        b.state_set = b.state_set | LAB_BS_HOVERED
+        layout.buttons[new_index.to_u64()] = b
+    }
+    (layout.clone(), new_index)
+}
+
+test "labwc ssd_titlebar: layout parse, buttons from right, visible-count shrink, squared" {
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let wm2 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    let win = wm2.windows[0].clone()
+    let (left, right) = fill_title_layout("icon:iconify,max,close".clone())
+    assert left.len() == 1 && right.len() == 3
+    let bad = fill_title_layout("nocolon".clone())
+    assert bad.0.len() == 0 && bad.1.len() == 0
+    let dup = fill_title_layout("close:close".clone())
+    assert dup.0.len() == 1 && dup.1.len() == 0
+    let lay = ssd_titlebar_create(wm2.clone(), win.clone())
+    assert lay.visible && !lay.squared
+    // bar inset by corner width 8 both sides, top at 60-28=32
+    assert lay.bar.x == 108 && lay.bar.y == 32 && lay.bar.w == 384 && lay.bar.h == 28
+    assert lay.corners_enabled
+    // buttons: icon left at padding 0 -> x=100; right side close at right edge
+    assert lay.buttons.len() == 4
+    assert lay.buttons[0].rect.x == 100 && lay.buttons[0].rect.y == 33
+    // right buttons attach in reverse order (close first, at the right edge)
+    assert lay.buttons[1].node_type == wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE
+    assert lay.buttons[1].rect.x == 474 && lay.buttons[1].rect.w == 26
+    assert lay.buttons[3].node_type == wlood.examples.labwc.src.common.node_type.NODE_BUTTON_ICONIFY
+    assert lay.buttons[3].rect.x == 422
+    // tiny window: buttons dropped by update_visible_buttons
+    let tiny = win.clone()
+    tiny.w = 40
+    let (vl, vr) = update_visible_buttons(wm2.clone(), tiny.clone(), 1, 3)
+    assert vl + vr == 1
+    // squared via narrow width (< 2*corner_width=16) -> full-width bar
+    let tiny2 = win.clone()
+    tiny2.w = 10
+    let lay2 = ssd_titlebar_create(wm2.clone(), tiny2.clone())
+    assert lay2.squared && !lay2.corners_enabled && lay2.bar.w == 10
+    // title offsets with all buttons visible: left 26, right 78
+    let (ol, orr) = get_title_offsets(wm2.cfg.clone(), 1, 3)
+    assert ol == 26 && orr == 78
+    let (tx, ten, _tr) = ssd_update_title(wm2.clone(), win.clone(), lay.clone(), JUSTIFY_LEFT, 50, true)
+    assert ten && tx == 26
+    // alt icon toggle on maximize button
+    let lay3 = set_alt_button_icon(lay.clone(), wlood.examples.labwc.src.common.node_type.NODE_BUTTON_MAXIMIZE, true)
+    let found_toggled = false
+    for b in lay3.buttons.view_of() {
+        if (b.state_set & LAB_BS_TOGGLED) != 0 {
+            found_toggled = true
+        }
+    }
+    assert found_toggled
+}

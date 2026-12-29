@@ -1,0 +1,291 @@
+/// Ported line-by-line from labwc src/ssd/ssd.c +
+/// view_titlebar_visible from src/view.c (file-by-file
+/// mirror). Scene subtrees collapse into Ssd state +
+/// geometry results; node identity for the debug helpers
+/// is represented by name ("view->ssd", "titlebar.active",
+/// ...). decorations=true is SSD_MODE_FULL, false is
+/// SSD_MODE_NONE (border-only mode is not modelled).
+namespace wlood.examples.labwc.src.ssd.ssd
+
+pub const SSD_MODE_NONE: i64 = 0
+pub const SSD_MODE_BORDER: i64 = 1
+pub const SSD_MODE_FULL: i64 = 2
+pub const SSD_MODE_INVALID: i64 = 3
+
+pub struct Ssd {
+    pub margin_left: i64,
+    pub margin_top: i64,
+    pub margin_right: i64,
+    pub margin_bottom: i64,
+    pub titlebar_height: i64,
+    pub was_shaded: bool,
+    pub was_omnipresent: bool,
+    pub was_maximized: bool,
+    pub was_squared: bool,
+    pub geometry: wlood.compositor.wm.Rect,
+    pub extents_enabled: bool,
+    pub active: bool,
+}
+
+pub fn ssd_mode_parse(mode: str) -> i64 {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "none".clone()) {
+        return SSD_MODE_NONE
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "border".clone()) {
+        return SSD_MODE_BORDER
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "full".clone()) {
+        return SSD_MODE_FULL
+    }
+    SSD_MODE_INVALID
+}
+
+pub fn view_titlebar_visible(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
+    if win.maximized && wm.cfg.hide_maximized_titlebar {
+        return false
+    }
+    win.decorations
+}
+
+/// ssd_thickness equivalent as (left, top, right, bottom).
+pub fn ssd_thickness(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> (i64, i64, i64, i64) {
+    if !win.decorations || win.fullscreen {
+        return (0, 0, 0, 0)
+    }
+    let cfg = wm.cfg.clone()
+    if win.maximized {
+        let top = if view_titlebar_visible(wm.clone(), win.clone()) { cfg.titlebar_height } else { 0 }
+        return (0, top, 0, 0)
+    }
+    let top = cfg.titlebar_height + cfg.border_width
+    if !view_titlebar_visible(wm.clone(), win.clone()) {
+        top = top - cfg.titlebar_height
+    }
+    (cfg.border_width, top, cfg.border_width, cfg.border_width)
+}
+
+pub fn ssd_max_extents(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> wlood.compositor.wm.Rect {
+    let (l, t, r, b) = ssd_thickness(wm.clone(), win.clone())
+    let eff_h = if win.shaded { 0 } else { win.h }
+    wlood.compositor.wm.Rect { x: win.x - l, y: win.y - t, w: win.w + l + r, h: eff_h + t + b }
+}
+
+pub fn ssd_get_corner_width(cfg: wlood.compositor.config.Config) -> i64 {
+    if cfg.corner_radius > 5 { cfg.corner_radius } else { 5 }
+}
+
+/// Effective resize corner range: rc.resize_corner_range,
+/// with theme.c's <0 default replaced by titlebar_height/2.
+pub fn resize_corner_range_effective(cfg: wlood.compositor.config.Config) -> i64 {
+    if cfg.resize_corner_range < 0 {
+        return cfg.titlebar_height / 2
+    }
+    cfg.resize_corner_range
+}
+
+/// ssd_get_resizing_type equivalent: cursor (cx, cy) near a
+/// decorated view. Returns a node_type const.
+pub fn ssd_get_resizing_type(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, cx: i64, cy: i64) -> i64 {
+    if !win.decorations || win.fullscreen {
+        return wlood.examples.labwc.src.common.node_type.NODE_NONE
+    }
+    let eff_h = if win.shaded { 0 } else { win.h }
+    let box_x = win.x
+    let box_y = win.y
+    let box_w = win.w
+    let box_h = eff_h
+    if view_titlebar_visible(wm.clone(), win.clone()) {
+        box_y = box_y - wm.cfg.titlebar_height
+        box_h = box_h + wm.cfg.titlebar_height
+    }
+    if cx >= box_x && cx < box_x + box_w && cy >= box_y && cy < box_y + box_h {
+        return wlood.examples.labwc.src.common.node_type.NODE_NONE
+    }
+    let range = resize_corner_range_effective(wm.cfg.clone())
+    let corner_h = if range < box_h / 2 { range } else { box_h / 2 }
+    if corner_h < 0 {
+        corner_h = 0
+    }
+    let corner_w = if range < box_w / 2 { range } else { box_w / 2 }
+    if corner_w < 0 {
+        corner_w = 0
+    }
+    let left = cx < box_x + corner_w
+    let right = cx > box_x + box_w - corner_w
+    let top = cy < box_y + corner_h
+    let bottom = cy > box_y + box_h - corner_h
+    if top && left {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_TOP_LEFT
+    }
+    if top && right {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_TOP_RIGHT
+    }
+    if bottom && left {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_BOTTOM_LEFT
+    }
+    if bottom && right {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_BOTTOM_RIGHT
+    }
+    if top {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_TOP
+    }
+    if bottom {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_BOTTOM
+    }
+    if left {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_LEFT
+    }
+    if right {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_RIGHT
+    }
+    wlood.examples.labwc.src.common.node_type.NODE_NONE
+}
+
+pub fn ssd_create(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, active: bool) -> Ssd {
+    let (l, t, r, b) = ssd_thickness(wm.clone(), win.clone())
+    let th = if view_titlebar_visible(wm.clone(), win.clone()) { wm.cfg.titlebar_height } else { 0 }
+    Ssd {
+        margin_left: l, margin_top: t, margin_right: r, margin_bottom: b,
+        titlebar_height: th,
+        was_shaded: win.shaded,
+        was_omnipresent: win.omnipresent,
+        was_maximized: win.maximized,
+        was_squared: false,
+        geometry: wlood.compositor.wm.Rect { x: win.x, y: win.y, w: win.w, h: win.h },
+        extents_enabled: !(win.fullscreen || win.maximized),
+        active,
+    }
+}
+
+pub fn ssd_get_margin(ssd: Ssd) -> (i64, i64, i64, i64) {
+    (ssd.margin_left, ssd.margin_top, ssd.margin_right, ssd.margin_bottom)
+}
+
+pub fn ssd_update_margin(mut ssd: Ssd, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) {
+    let (l, t, r, b) = ssd_thickness(wm.clone(), win.clone())
+    ssd.margin_left = l
+    ssd.margin_top = t
+    ssd.margin_right = r
+    ssd.margin_bottom = b
+}
+
+/// ssd_should_be_squared (ssd-titlebar.c): tiled-and-notified
+/// or narrower than 2*corner_width, and not maximized-both.
+/// Our snapped windows count as tiled.
+pub fn ssd_should_be_squared(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
+    let cw = ssd_get_corner_width(wm.cfg.clone())
+    let tiled = win.snapped_edge != 0
+    (tiled || win.w < cw * 2) && !win.maximized
+}
+
+/// ssd_update_geometry equivalent: returns (update_extents,
+/// update_area_or_state_changed) and advances cached state.
+pub fn ssd_update_geometry(mut ssd: Ssd, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> (bool, bool) {
+    let cached = ssd.geometry.clone()
+    let eff_h = if win.shaded { 0 } else { win.h }
+    let update_area = win.w != cached.w || eff_h != cached.h
+    let update_extents = update_area || win.x != cached.x || win.y != cached.y
+    let squared = ssd_should_be_squared(wm.clone(), win.clone())
+    let state_changed = ssd.was_maximized != win.maximized
+        || ssd.was_shaded != win.shaded
+        || ssd.was_squared != squared
+        || ssd.was_omnipresent != win.omnipresent
+    ssd_set_titlebar(mut ssd, wm.clone(), win.clone(), view_titlebar_visible(wm.clone(), win.clone()))
+    if update_extents {
+        ssd.extents_enabled = !(win.fullscreen || win.maximized)
+        ssd.geometry = wlood.compositor.wm.Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+    }
+    ssd.was_maximized = win.maximized
+    ssd.was_shaded = win.shaded
+    ssd.was_omnipresent = win.omnipresent
+    if squared {
+        ssd.was_squared = true
+    }
+    (update_extents, update_area || state_changed)
+}
+
+/// ssd_set_titlebar equivalent: returns true when changed.
+pub fn ssd_set_titlebar(mut ssd: Ssd, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, enabled: bool) -> bool {
+    let new_h = if enabled { wm.cfg.titlebar_height } else { 0 }
+    if ssd.titlebar_height == new_h {
+        return false
+    }
+    ssd.titlebar_height = new_h
+    ssd_update_margin(mut ssd, wm.clone(), win.clone())
+    true
+}
+
+pub fn ssd_destroy(mut ssd: Ssd) -> Ssd {
+    ssd.margin_left = 0
+    ssd.margin_top = 0
+    ssd.margin_right = 0
+    ssd.margin_bottom = 0
+    ssd.titlebar_height = 0
+    ssd.extents_enabled = false
+    ssd.geometry = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    ssd.clone()
+}
+
+/// ssd_set_active: which subtree is enabled (true=active).
+pub fn ssd_set_active(mut ssd: Ssd, active: bool) -> bool {
+    ssd.active = active
+    active
+}
+
+/// ssd_enable_shade: returns extents tree enabled (!enable).
+pub fn ssd_enable_shade(mut ssd: Ssd, enable: bool) -> bool {
+    ssd.extents_enabled = !enable
+    ssd.extents_enabled
+}
+
+/// ssd_enable_keybind_inhibit_indicator: true = top border
+/// uses the toggled-keybinds color instead of active color.
+pub fn ssd_enable_keybind_inhibit_indicator(enable: bool) -> bool {
+    enable
+}
+
+pub fn ssd_debug_is_root_node(node_name: str) -> bool {
+    node_name == "view->ssd"
+}
+
+pub fn ssd_debug_get_node_name(node_name: str) -> str {
+    if node_name == "view->ssd" || node_name == "titlebar.active" || node_name == "titlebar.inactive" || node_name == "border.active" || node_name == "border.inactive" || node_name == "extents" {
+        return node_name.clone()
+    }
+    "".clone()
+}
+
+test "labwc ssd: thickness modes, max extents, resizing corners, mode parse" {
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let wm2 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    let win = wm2.windows[0].clone()
+    // normal: top=28+1, sides/bottom=1
+    let (l, t, r, b) = ssd_thickness(wm2.clone(), win.clone())
+    assert l == 1 && t == 29 && r == 1 && b == 1
+    let ext = ssd_max_extents(wm2.clone(), win.clone())
+    assert ext.x == 99 && ext.y == 31 && ext.w == 402 && ext.h == 330
+    // maximized (hide=false): only titlebar on top
+    let wmax = win.clone()
+    wmax.maximized = true
+    let (l2, t2, r2, b2) = ssd_thickness(wm2.clone(), wmax.clone())
+    assert l2 == 0 && t2 == 28 && r2 == 0 && b2 == 0
+    // fullscreen / undecorated: zero
+    let wfs = win.clone()
+    wfs.fullscreen = true
+    let (l3, t3, _r3, _b3) = ssd_thickness(wm2.clone(), wfs.clone())
+    assert l3 == 0 && t3 == 0
+    // resizing type: corner range default titlebar/2 = 14
+    assert ssd_get_resizing_type(wm2.clone(), win.clone(), 99, 45) == wlood.examples.labwc.src.common.node_type.NODE_CORNER_TOP_LEFT
+    assert ssd_get_resizing_type(wm2.clone(), win.clone(), 300, 45) == wlood.examples.labwc.src.common.node_type.NODE_NONE
+    assert ssd_get_resizing_type(wm2.clone(), win.clone(), 300, 20) == wlood.examples.labwc.src.common.node_type.NODE_BORDER_TOP
+    assert ssd_mode_parse("full".clone()) == SSD_MODE_FULL
+    assert ssd_mode_parse("bogus".clone()) == SSD_MODE_INVALID
+    assert ssd_get_corner_width(wm2.cfg.clone()) == 8
+    // state machine: create + no-change update
+    let ssd = ssd_create(wm2.clone(), win.clone(), true)
+    assert ssd.titlebar_height == 28 && ssd.margin_top == 29
+    let ssd2 = ssd_create(wm2.clone(), win.clone(), true)
+    let (ue, ua) = ssd_update_geometry(mut ssd2, wm2.clone(), win.clone())
+    assert !ue && !ua
+}

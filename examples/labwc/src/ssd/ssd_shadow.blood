@@ -1,0 +1,194 @@
+/// Ported line-by-line from labwc src/ssd/ssd-shadow.c
+/// (file-by-file mirror). Shadow buffers become absolute
+/// layout rects; corner_size (theme shadow corner buffer
+/// logical height) is a parameter. Shadow rects never
+/// accept input (C never_accepts_input), as here.
+namespace wlood.examples.labwc.src.ssd.ssd_shadow
+
+pub const SSD_SHADOW_INSET: f64 = 0.3
+
+pub struct ShadowParts {
+    pub top_left: wlood.compositor.wm.Rect,
+    pub top_right: wlood.compositor.wm.Rect,
+    pub bottom_left: wlood.compositor.wm.Rect,
+    pub bottom_right: wlood.compositor.wm.Rect,
+    pub top: wlood.compositor.wm.Rect,
+    pub bottom: wlood.compositor.wm.Rect,
+    pub left: wlood.compositor.wm.Rect,
+    pub right: wlood.compositor.wm.Rect,
+    pub show_topbottom: bool,
+    pub show_sides: bool,
+    pub enabled: bool,
+}
+
+pub struct ShadowState {
+    pub exists: bool,
+    pub parts: ShadowParts,
+}
+
+pub fn never_accepts_input() -> bool {
+    false
+}
+
+fn zero_rect() -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+}
+
+fn zero_parts() -> ShadowParts {
+    ShadowParts {
+        top_left: zero_rect(), top_right: zero_rect(),
+        bottom_left: zero_rect(), bottom_right: zero_rect(),
+        top: zero_rect(), bottom: zero_rect(),
+        left: zero_rect(), right: zero_rect(),
+        show_topbottom: false, show_sides: false, enabled: false,
+    }
+}
+
+/// corner_scale_crop equivalent: (src_x, src_y, width, height).
+pub fn corner_scale_crop(horizontal_overlap: i64, vertical_overlap: i64, corner_size: i64) -> (i64, i64, i64, i64) {
+    let w = corner_size - horizontal_overlap
+    if w < 0 {
+        w = 0
+    }
+    let h = corner_size - vertical_overlap
+    if h < 0 {
+        h = 0
+    }
+    (horizontal_overlap, vertical_overlap, w, h)
+}
+
+fn max0(a: i64) -> i64 {
+    if a > 0 { a } else { 0 }
+}
+
+fn rect_at(win: wlood.compositor.wm.Window, rel_x: i64, rel_y: i64, w: i64, h: i64) -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x: win.x + rel_x, y: win.y + rel_y, w, h }
+}
+
+/// set_shadow_parts_geometry equivalent. width/height are
+/// content size and effective height incl. titlebar.
+pub fn set_shadow_parts_geometry(win: wlood.compositor.wm.Window, width: i64, height: i64, titlebar_height: i64, corner_size: i64, inset: i64, visible_shadow_width: i64) -> ShadowParts {
+    let parts = zero_parts()
+    parts.enabled = true
+    let show_topbottom = width > inset * 2
+    let show_sides = height > inset * 2
+    let horizontal_overlap = max0(inset - width / 2)
+    let vertical_overlap = max0(inset - height / 2)
+    let h_od = horizontal_overlap
+    if horizontal_overlap > 0 {
+        h_od = h_od - (width % 2)
+    }
+    let v_od = vertical_overlap
+    if vertical_overlap > 0 {
+        v_od = v_od - (height % 2)
+    }
+    parts.show_topbottom = show_topbottom
+    parts.show_sides = show_sides
+    // bottom_right
+    let (_sx, _sy, cw_br, ch_br) = corner_scale_crop(h_od, v_od, corner_size)
+    parts.bottom_right = rect_at(win.clone(), width - inset + h_od, -titlebar_height + height - inset + v_od, cw_br, ch_br)
+    // bottom_left
+    let (_sx2, _sy2, cw_bl, ch_bl) = corner_scale_crop(horizontal_overlap, vertical_overlap, corner_size)
+    parts.bottom_left = rect_at(win.clone(), -visible_shadow_width, -titlebar_height + height - inset + vertical_overlap, cw_bl, ch_bl)
+    // top_left
+    let (_sx3, _sy3, cw_tl, ch_tl) = corner_scale_crop(h_od, v_od, corner_size)
+    parts.top_left = rect_at(win.clone(), -visible_shadow_width, -titlebar_height - visible_shadow_width, cw_tl, ch_tl)
+    // top_right
+    let (_sx4, _sy4, cw_tr, ch_tr) = corner_scale_crop(horizontal_overlap, vertical_overlap, corner_size)
+    parts.top_right = rect_at(win.clone(), width - inset + horizontal_overlap, -titlebar_height - visible_shadow_width, cw_tr, ch_tr)
+    // right / bottom / left / top edges
+    parts.right = rect_at(win.clone(), width, -titlebar_height + inset, visible_shadow_width, max0(height - 2 * inset))
+    parts.bottom = rect_at(win.clone(), inset, -titlebar_height + height, max0(width - 2 * inset), visible_shadow_width)
+    parts.left = rect_at(win.clone(), -visible_shadow_width, -titlebar_height + inset, visible_shadow_width, max0(height - 2 * inset))
+    parts.top = rect_at(win.clone(), inset, -titlebar_height - visible_shadow_width, max0(width - 2 * inset), visible_shadow_width)
+    parts.clone()
+}
+
+pub fn set_shadow_geometry(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, active: bool, corner_size: i64) -> ShadowParts {
+    let cfg = wm.cfg.clone()
+    let titlebar_h = if wlood.examples.labwc.src.ssd.ssd.view_titlebar_visible(wm.clone(), win.clone()) { cfg.titlebar_height } else { 0 }
+    let eff_h = if win.shaded { 0 } else { win.h }
+    let height = eff_h + titlebar_h
+    let visible_w = if active { cfg.shadow_size_active } else { cfg.shadow_size_inactive }
+    let inset = (SSD_SHADOW_INSET * visible_w.to_f64()).to_i64()
+    set_shadow_parts_geometry(win.clone(), win.w, height, titlebar_h, corner_size, inset, visible_w)
+}
+
+/// make_shadow equivalent: a shadow part never accepts input.
+pub fn make_shadow(rect: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
+    let _ = never_accepts_input()
+    rect.clone()
+}
+
+pub fn ssd_shadow_should_show(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
+    let cfg = wm.cfg.clone()
+    let tiled_shadows = false
+    if cfg.shadows_on_tiled {
+        if cfg.gap >= cfg.shadow_size_active && cfg.gap >= cfg.shadow_size_inactive {
+            tiled_shadows = true
+        }
+    }
+    let tiled = win.snapped_edge != 0
+    cfg.shadows_enabled && !win.maximized && (!tiled || tiled_shadows)
+}
+
+pub fn ssd_shadow_create(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, active: bool, corner_size: i64) -> ShadowState {
+    let cfg = wm.cfg.clone()
+    let size = if active { cfg.shadow_size_active } else { cfg.shadow_size_inactive }
+    let exists = cfg.shadows_enabled && size != 0
+    let parts = if exists { set_shadow_geometry(wm.clone(), win.clone(), active, corner_size) } else { zero_parts() }
+    ShadowState { exists, parts: parts.clone() }
+}
+
+pub fn ssd_shadow_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, state_in: ShadowState, active: bool, corner_size: i64) -> ShadowState {
+    let state = state_in.clone()
+    if !state.exists {
+        return state.clone()
+    }
+    if ssd_shadow_should_show(wm.clone(), win.clone()) {
+        state.parts = set_shadow_geometry(wm.clone(), win.clone(), active, corner_size)
+        state.parts.enabled = true
+    } else {
+        state.parts.enabled = false
+    }
+    state.clone()
+}
+
+pub fn ssd_shadow_destroy(mut state: ShadowState) -> ShadowState {
+    state.exists = false
+    state.parts = zero_parts()
+    state.clone()
+}
+
+test "labwc ssd_shadow: parts geometry, inset 0.3, show logic, cropped corners" {
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let wm2 = wm.clone()
+    wm2.cfg.shadows_enabled = true
+    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    let win = wm2.windows[0].clone()
+    // active size 60 -> inset 18; corner_size 78 (60+18)
+    let parts = set_shadow_geometry(wm2.clone(), win.clone(), true, 78)
+    assert parts.enabled && parts.show_topbottom && parts.show_sides
+    // right edge: x=100+400, y=100-28+18=90, w=60, h=(300+28)-36=292
+    assert parts.right.x == 500 && parts.right.y == 90 && parts.right.w == 60 && parts.right.h == 292
+    // top edge: y=100-28-60=12
+    assert parts.top.y == 12 && parts.top.x == 118 && parts.top.w == 364
+    // bottom edge y = 100-28+328=400
+    assert parts.bottom.y == 400
+    // corners uncropped (400 wide): size 78
+    assert parts.top_left.w == 78 && parts.top_left.x == 40 && parts.top_left.y == 12
+    // tiny height: sides hidden by overlap rule
+    let narrow = set_shadow_parts_geometry(win.clone(), 30, 100, 28, 78, 18, 60)
+    assert !narrow.show_topbottom && narrow.show_sides
+    // show logic: maximized hides, disabled hides
+    let wmax = win.clone()
+    wmax.maximized = true
+    assert !ssd_shadow_should_show(wm2.clone(), wmax.clone())
+    wm2.cfg.shadows_enabled = false
+    assert !ssd_shadow_should_show(wm2.clone(), win.clone())
+    let st = ssd_shadow_create(wm2.clone(), win.clone(), true, 78)
+    assert !st.exists
+    assert !never_accepts_input()
+    let (sx, sy, cw, ch) = corner_scale_crop(10, 20, 78)
+    assert sx == 10 && sy == 20 && cw == 68 && ch == 58
+}
