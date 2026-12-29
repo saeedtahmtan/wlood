@@ -109,6 +109,7 @@ pub struct SSurface {
     pub pop_gravity: i64,
     pub pop_offx: i64,
     pub pop_offy: i64,
+    pub pop_constraint: i64,
     pub cfg_sent_w: i64,
     pub cfg_sent_h: i64,
     pub cfg_sent_states: i64,
@@ -127,6 +128,7 @@ pub struct PosRec {
     pub gravity: i64,
     pub offx: i64,
     pub offy: i64,
+    pub constraint: i64,
 }
 
 pub struct Server {
@@ -673,9 +675,9 @@ fn popup_parent_origin(mut srv: Server, si: u64) -> (i64, i64) {
     (cr.x, cr.y)
 }
 
-/// Popup placement in layout coords (simplified wlroots
-/// xdg_popup positioning: anchor point on the anchor rect,
-/// gravity direction, offset, then clamp into the work area).
+/// Popup placement in layout coords via the wlroots
+/// positioner rules + labwc popup_unconstrain (flip/slide/
+/// resize per constraint_adjustment against the usable area).
 /// (0,0,0,0) when the parent or its window is gone.
 pub fn popup_geometry(mut srv: Server, si: u64) -> (i64, i64, i64, i64) {
     if si >= srv.surfaces.len() {
@@ -699,58 +701,29 @@ pub fn popup_geometry(mut srv: Server, si: u64) -> (i64, i64, i64, i64) {
     if pw <= 0 || ph <= 0 {
         return (0, 0, 0, 0)
     }
-    let rect_x = pcx + sf.pop_ax
-    let rect_y = pcy + sf.pop_ay
-    let anchor_x = if (sf.pop_anchor & 8) != 0 {
-        rect_x + sf.pop_aw
-    } else if (sf.pop_anchor & 4) != 0 {
-        rect_x
-    } else {
-        rect_x + sf.pop_aw / 2
+    // labwc popup_unconstrain: wlroots positioner rules
+    // (flip/slide/resize per constraint_adjustment) against
+    // the usable area relative to the toplevel surface.
+    let wi = wlood.compositor.wm.window_index(srv.wm.windows.clone(), wid)
+    if wi < 0 {
+        return (0, 0, 0, 0)
     }
-    let anchor_y = if (sf.pop_anchor & 2) != 0 {
-        rect_y + sf.pop_ah
-    } else if (sf.pop_anchor & 1) != 0 {
-        rect_y
-    } else {
-        rect_y + sf.pop_ah / 2
-    }
-    let gx = anchor_x + sf.pop_offx
-    if (sf.pop_gravity & 4) != 0 {
-        gx = anchor_x - pw + sf.pop_offx
-    } else if (sf.pop_gravity & 8) == 0 {
-        gx = anchor_x - pw / 2 + sf.pop_offx
-    }
-    let gy = anchor_y + sf.pop_offy
-    if (sf.pop_gravity & 2) != 0 {
-        gy = anchor_y - ph + sf.pop_offy
-    } else if (sf.pop_gravity & 1) == 0 {
-        gy = anchor_y - ph / 2 + sf.pop_offy
-    }
-    // clamp into the work area (shift back when overflowing)
-    let ax = srv.wm.area_x
-    let ay = srv.wm.area_y
-    let aw = srv.wm.area_w
-    let ah = srv.wm.area_h
-    if gx < ax {
-        gx = ax
-    }
-    if gy < ay {
-        gy = ay
-    }
-    if gx + pw > ax + aw {
-        gx = ax + aw - pw
-    }
-    if gy + ph > ay + ah {
-        gy = ay + ah - ph
-    }
-    if gx < ax {
-        gx = ax
-    }
-    if gy < ay {
-        gy = ay
-    }
-    (gx, gy, pw, ph)
+    let win = srv.wm.windows[wi.to_u64()].clone()
+    let rules = wlood.types.xdg_shell.wlr_xdg_positioner.new_rules()
+    rules.anchor_rect = wlood.util.box.Box { x: sf.pop_ax, y: sf.pop_ay, width: sf.pop_aw, height: sf.pop_ah }
+    rules.anchor = sf.pop_anchor
+    rules.gravity = sf.pop_gravity
+    rules.constraint_adjustment = sf.pop_constraint
+    rules.size_width = pw
+    rules.size_height = ph
+    rules.offset_x = sf.pop_offx
+    rules.offset_y = sf.pop_offy
+    rules.parent_width = win.w
+    rules.parent_height = win.h
+    let local = wlood.types.xdg_shell.wlr_xdg_positioner.get_geometry(rules.clone())
+    let constraint = wlood.examples.labwc.src.xdg_popup.popup_output_toplevel_box(srv.wm.area_x, srv.wm.area_y, srv.wm.area_w, srv.wm.area_h, win.x, win.y, 0, 0)
+    let out_box = wlood.examples.labwc.src.xdg_popup.popup_unconstrain(rules.clone(), constraint.clone(), local.clone())
+    (out_box.x + pcx, out_box.y + pcy, out_box.width, out_box.height)
 }
 
 pub fn has_popups(srv: Server) -> bool {
@@ -1058,7 +1031,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             id: a0, client: ci, uid: new_uid, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
             xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
         srv.clients[ci].objs.push((a0, "wl_surface".clone()))
         return true
@@ -1390,7 +1363,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     }
     if iface == "xdg_wm_base" && h.opcode == 1 {
         // create_positioner(new_id)
-        srv.pos_list.push(PosRec { client: ci, obj: a0, w: 0, h: 0, ax: 0, ay: 0, aw: 0, ah: 0, anchor: 0, gravity: 0, offx: 0, offy: 0 })
+        srv.pos_list.push(PosRec { client: ci, obj: a0, w: 0, h: 0, ax: 0, ay: 0, aw: 0, ah: 0, anchor: 0, gravity: 0, offx: 0, offy: 0, constraint: 0 })
         srv.clients[ci].objs.push((a0, "xdg_positioner".clone()))
         return true
     }
@@ -1417,6 +1390,9 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             if h.opcode == 6 {
                 srv.pos_list[piu].offx = wlood.util.wire.read_i32_at(msg, 8).to_i64()
                 srv.pos_list[piu].offy = wlood.util.wire.read_i32_at(msg, 12).to_i64()
+            }
+            if h.opcode == 5 {
+                srv.pos_list[piu].constraint = wlood.util.wire.read_u32_at(msg, 8).to_i64()
             }
         }
         return true
@@ -1450,6 +1426,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
                     srv.surfaces[i].pop_gravity = pr.gravity
                     srv.surfaces[i].pop_offx = pr.offx
                     srv.surfaces[i].pop_offy = pr.offy
+                    srv.surfaces[i].pop_constraint = pr.constraint
                 }
                 srv.clients[ci].objs.push((a0, "xdg_popup".clone()))
                 return true
@@ -1478,6 +1455,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
                     srv.surfaces[i].pop_gravity = pr.gravity
                     srv.surfaces[i].pop_offx = pr.offx
                     srv.surfaces[i].pop_offy = pr.offy
+                    srv.surfaces[i].pop_constraint = pr.constraint
                 }
             }
             i = i + 1

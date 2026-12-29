@@ -118,7 +118,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/view.c | examples/labwc/src/view.blood | 2607 | pending |
 | src/window-rules.c | examples/labwc/src/window_rules.blood | 120 | ported |
 | src/workspaces.c | examples/labwc/src/workspaces.blood | 657 | pending |
-| src/xdg-popup.c | examples/labwc/src/xdg-popup.blood | 174 | pending |
+| src/xdg-popup.c | examples/labwc/src/xdg_popup.blood | 174 | ported |
 | src/xdg.c | examples/labwc/src/xdg.blood | 1232 | pending |
 | src/xwayland-unmanaged.c | examples/labwc/src/xwayland-unmanaged.blood | 264 | pending |
 | src/xwayland.c | examples/labwc/src/xwayland.blood | 1331 | pending |

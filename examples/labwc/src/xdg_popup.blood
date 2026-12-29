@@ -1,0 +1,101 @@
+/// Ported line-by-line from labwc src/xdg-popup.c
+/// (file-by-file mirror). The wlroots unconstrain call
+/// delegates to our wlroots port
+/// (types/xdg_shell/wlr_xdg_positioner.unconstrain_box);
+/// listeners become explicit handler calls returning the
+/// actions labwc performs (unconstrain on first commit and
+/// on reposition, destroy children on destroy).
+namespace wlood.examples.labwc.src.xdg_popup
+
+pub struct XdgPopup {
+    pub parent_view_id: u64,
+    pub scheduled_x: i64,
+    pub scheduled_y: i64,
+    pub scheduled_w: i64,
+    pub scheduled_h: i64,
+    pub commit_listener_active: bool,
+    pub destroyed: bool,
+}
+
+pub fn xdg_popup_create(parent_view_id: u64, scheduled_x: i64, scheduled_y: i64, scheduled_w: i64, scheduled_h: i64) -> XdgPopup {
+    XdgPopup {
+        parent_view_id,
+        scheduled_x, scheduled_y, scheduled_w, scheduled_h,
+        commit_listener_active: true,
+        destroyed: false,
+    }
+}
+
+/// popup_unconstrain box computation: usable area relative
+/// to the toplevel surface origin (view current minus the
+/// surface geometry offset).
+pub fn popup_output_toplevel_box(usable_x: i64, usable_y: i64, usable_w: i64, usable_h: i64, view_x: i64, view_y: i64, toplevel_dx: i64, toplevel_dy: i64) -> wlood.util.box.Box {
+    wlood.util.box.Box {
+        x: usable_x - (view_x - toplevel_dx),
+        y: usable_y - (view_y - toplevel_dy),
+        width: usable_w,
+        height: usable_h,
+    }
+}
+
+/// popup_unconstrain equivalent: run the wlroots unconstrain
+/// for the scheduled popup box against the constraint box
+/// (both in toplevel-surface local coords).
+pub fn popup_unconstrain(rules: wlood.types.xdg_shell.wlr_xdg_positioner.Rules, constraint: wlood.util.box.Box, scheduled: wlood.util.box.Box) -> wlood.util.box.Box {
+    wlood.types.xdg_shell.wlr_xdg_positioner.unconstrain_box(rules.clone(), constraint.clone(), scheduled.clone())
+}
+
+pub fn handle_commit(popup_in: XdgPopup) -> (XdgPopup, bool) {
+    let popup = popup_in.clone()
+    if !popup.commit_listener_active {
+        return (popup.clone(), false)
+    }
+    // first commit: unconstrain once, then drop the listener
+    popup.commit_listener_active = false
+    (popup.clone(), true)
+}
+
+pub fn handle_reposition() -> bool {
+    // reposition always re-runs popup_unconstrain
+    true
+}
+
+pub fn handle_new_popup(parent: XdgPopup, scheduled_x: i64, scheduled_y: i64, scheduled_w: i64, scheduled_h: i64) -> XdgPopup {
+    xdg_popup_create(parent.parent_view_id, scheduled_x, scheduled_y, scheduled_w, scheduled_h)
+}
+
+pub fn handle_destroy(popup_in: XdgPopup, children_in: Vec<XdgPopup>) -> (XdgPopup, Vec<XdgPopup>) {
+    let popup = popup_in.clone()
+    popup.destroyed = true
+    popup.commit_listener_active = false
+    let children = children_in.clone()
+    children.clear()
+    (popup.clone(), children.clone())
+}
+
+test "labwc xdg_popup: toplevel constraint box, commit-once, reposition, destroy children" {
+    // usable (0,0,1920x1080), view at (100,60), surface geo offset (0,0)
+    let b = popup_output_toplevel_box(0, 0, 1920, 1080, 100, 60, 0, 0)
+    assert b.x == -100 && b.y == -60 && b.width == 1920 && b.height == 1080
+    // surface geometry offset shifts the constraint box back
+    let b2 = popup_output_toplevel_box(0, 0, 1920, 1080, 100, 60, 5, 7)
+    assert b2.x == -95 && b2.y == -53
+    let p = xdg_popup_create(1, 10, 10, 100, 50)
+    let (p1, unconstrain1) = handle_commit(p.clone())
+    assert unconstrain1 && !p1.commit_listener_active
+    let (_p2, unconstrain2) = handle_commit(p1.clone())
+    assert !unconstrain2
+    assert handle_reposition()
+    let child = handle_new_popup(p.clone(), 0, 0, 40, 20)
+    assert child.parent_view_id == 1 && child.scheduled_w == 40
+    let kids: Vec<XdgPopup> = std.Vec.new()
+    kids.push(child.clone())
+    let (pd, kids2) = handle_destroy(p.clone(), kids.clone())
+    assert pd.destroyed && kids2.len() == 0
+    // unconstrained popup passes through unchanged
+    let rules = wlood.types.xdg_shell.wlr_xdg_positioner.new_rules()
+    let constraint = wlood.util.box.Box { x: 0, y: 0, width: 1920, height: 1080 }
+    let scheduled = wlood.util.box.Box { x: 100, y: 100, width: 200, height: 100 }
+    let out = popup_unconstrain(rules.clone(), constraint.clone(), scheduled.clone())
+    assert out.x == 100 && out.y == 100 && out.width == 200
+}
