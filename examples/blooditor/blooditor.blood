@@ -1555,6 +1555,13 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
             return
         }
     }
+    let (lfound, _lclient, _lsurf, lidx, lint, _llayer) = wlood.examples.blooditor.server.layer_hit_at(app.srv.clone(), lx, ly)
+    if lfound && lint > 0 {
+        wlood.examples.blooditor.server.layer_try_focus(mut app.srv, lidx.to_u64())
+        let bcode = if btn_name == "Left" || btn_name == "W-Left" { 272u32 } else if btn_name == "Right" || btn_name == "W-Right" { 273u32 } else if btn_name == "Middle" { 274u32 } else if btn_name == "Side" { 275u32 } else { 276u32 }
+        wlood.examples.blooditor.server.seat_pointer_button(mut app.srv, lx, ly, time_ms.to_u32(), bcode, 1)
+        return
+    }
     let (found, id, zone, edges) = hit_test(app.srv.wm.clone(), lx, ly)
     if !found {
         // Root context press binds (menus)
@@ -1961,6 +1968,23 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
         app.full_redraw = true
     }
     let out: Vec<DrawCmd> = std.Vec.new()
+    let bg_layers: Vec<i64> = std.Vec.new()
+    bg_layers.push(0)
+    bg_layers.push(1)
+    for layer_no in bg_layers.view_of() {
+        for rec in app.srv.layer_recs.view_of() {
+            if rec.idx < app.srv.layer_mgr.surfaces.len() {
+                let ls = app.srv.layer_mgr.surfaces[rec.idx].clone()
+                if ls.mapped && !ls.destroyed && ls.current.layer == layer_no {
+                    for sf in app.srv.surfaces.view_of() {
+                        if sf.uid == rec.surface_uid && sf.buffer != 0 && !sf.destroyed {
+                            out.push(DrawCmd { kind: DRAW_BUFFER, win_id: 0, x: rec.x, y: rec.y, w: rec.w, h: rec.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0, surf_client: rec.client, surf_id: sf.id })
+                        }
+                    }
+                }
+            }
+        }
+    }
     let i = wm.windows.len()
     while i > 0 {
         i = i - 1
@@ -2182,6 +2206,23 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
             }
         }
     }
+    let fg_layers: Vec<i64> = std.Vec.new()
+    fg_layers.push(2)
+    fg_layers.push(3)
+    for layer_no in fg_layers.view_of() {
+        for rec in app.srv.layer_recs.view_of() {
+            if rec.idx < app.srv.layer_mgr.surfaces.len() {
+                let ls = app.srv.layer_mgr.surfaces[rec.idx].clone()
+                if ls.mapped && !ls.destroyed && ls.current.layer == layer_no {
+                    for sf in app.srv.surfaces.view_of() {
+                        if sf.uid == rec.surface_uid && sf.buffer != 0 && !sf.destroyed {
+                            out.push(DrawCmd { kind: DRAW_BUFFER, win_id: 0, x: rec.x, y: rec.y, w: rec.w, h: rec.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0, surf_client: rec.client, surf_id: sf.id })
+                        }
+                    }
+                }
+            }
+        }
+    }
     // xdg popups: drawn above all windows at their computed
     // geometry (frame backdrop + client buffer).
     let psi = 0u64
@@ -2383,6 +2424,8 @@ pub fn resize_output(mut app: App, w: i64, h: i64) needs { std.sys.Host } {
     }
     app.out_w = w
     app.out_h = h
+    app.srv.full_w = w
+    app.srv.full_h = h
     app.full_redraw = true
     app.pixels = wlood.util.mem.filled_vec((w * h * 4).to_u64(), 0)
     app.gpu_ok = false

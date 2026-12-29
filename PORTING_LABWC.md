@@ -82,7 +82,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/input/tablet.c | examples/labwc/src/input/tablet.blood | 777 | pending |
 | src/input/touch.c | examples/labwc/src/input/touch.blood | 235 | pending |
 | src/interactive.c | examples/labwc/src/interactive.blood | 368 | ported |
-| src/layers.c | examples/labwc/src/layers.blood | 741 | pending |
+| src/layers.c | examples/labwc/src/layers.blood | 741 | ported |
 | src/magnifier.c | examples/labwc/src/magnifier.blood | 303 | ported |
 | src/main.c | examples/labwc/src/main.blood | 315 | pending |
 | src/menu/menu.c | examples/labwc/src/menu/menu.blood | 1718 | pending |

@@ -33,6 +33,7 @@ pub fn globals() -> Vec<Global> {
     gs.push(Global { name: 15, iface: "zwlr_idle_inhibit_manager_v1".clone(), version: 1 })
     gs.push(Global { name: 16, iface: "wlr_foreign_toplevel_management_v1".clone(), version: 3 })
     gs.push(Global { name: 17, iface: "ext_foreign_toplevel_list_v1".clone(), version: 1 })
+    gs.push(Global { name: 18, iface: "zwlr_layer_shell_v1".clone(), version: 4 })
     gs
 }
 
@@ -174,6 +175,11 @@ pub struct Server {
     pub act_counter: u64,
     pub pos_list: Vec<PosRec>,
     pub ft_mgr: wlood.types.wlr_foreign_toplevel_management_v1.Manager,
+    pub layer_mgr: wlood.types.wlr_layer_shell_v1.LayerShell,
+    pub layer_recs: Vec<wlood.examples.labwc.src.layers.LayerRec>,
+    pub full_w: i64,
+    pub full_h: i64,
+    pub kb_layer_idx: i64,
     pub ft_list: wlood.types.wlr_ext_foreign_toplevel_list_v1.List,
     pub ft_handles: Vec<FtHandleRec>,
     pub ft_next_obj: u32,
@@ -193,7 +199,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
-        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), ft_mgr: wlood.types.wlr_foreign_toplevel_management_v1.create_manager(), ft_list: wlood.types.wlr_ext_foreign_toplevel_list_v1.create_list(), ft_handles: std.Vec.new(), ft_next_obj: 1073741824, idle: wlood.examples.labwc.src.idle.idle_manager_create(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), ft_mgr: wlood.types.wlr_foreign_toplevel_management_v1.create_manager(), layer_mgr: wlood.types.wlr_layer_shell_v1.new_layer_shell(), layer_recs: std.Vec.new(), full_w: 1920, full_h: 1080, kb_layer_idx: -1, ft_list: wlood.types.wlr_ext_foreign_toplevel_list_v1.create_list(), ft_handles: std.Vec.new(), ft_next_obj: 1073741824, idle: wlood.examples.labwc.src.idle.idle_manager_create(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
@@ -1043,6 +1049,162 @@ fn ft_sync(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
     }
 }
 
+fn layer_rec_by_uid(srv: Server, uid: u64) -> i64 {
+    let i = 0u64
+    while i < srv.layer_recs.len() {
+        if srv.layer_recs[i].surface_uid == uid {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+fn layer_drain_events(mut srv: Server) {
+    srv.layer_mgr.events = std.Vec.new()
+}
+
+/// Arrange all layer surfaces, send pending configures, and
+/// shrink the work area by exclusive zones.
+pub fn layer_arrange_send(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    let full = wlood.util.box.Box { x: 0, y: 0, width: srv.full_w, height: srv.full_h }
+    let (mgr2, usable, arranged) = wlood.examples.labwc.src.layers.layers_arrange(srv.layer_mgr.clone(), full.clone())
+    srv.layer_mgr = mgr2
+    srv.layer_mgr.events = std.Vec.new()
+    for (idx, rect, needs_cfg, serial, _surf_id) in arranged.view_of() {
+        let ri = 0u64
+        let found = false
+        while ri < srv.layer_recs.len() {
+            if srv.layer_recs[ri].idx == idx {
+                let rec = srv.layer_recs[ri].clone()
+                rec.x = rect.x
+                rec.y = rect.y
+                rec.w = rect.w
+                rec.h = rect.h
+                rec.arranged = true
+                srv.layer_recs[ri] = rec
+                found = true
+                if needs_cfg && serial > 0 {
+                    let rcli = srv.layer_recs[ri].client
+                    let robj = srv.layer_recs[ri].obj
+                    if rcli < srv.clients.len() {
+                        let out: Vec<u8> = std.Vec.new()
+                        let a = wlood.util.wire.begin_msg(mut out, robj, 0)
+                        wlood.util.wire.push_u32(mut out, serial.to_u32())
+                        wlood.util.wire.push_u32(mut out, rect.w.to_u32())
+                        wlood.util.wire.push_u32(mut out, rect.h.to_u32())
+                        wlood.util.wire.finish_msg(mut out, a, robj, 0)
+                        send_bytes_srv(mut srv, rcli, out)
+                    }
+                }
+                break
+            }
+            ri = ri + 1
+        }
+        let _ = found
+    }
+    srv.wm.area_x = usable.x
+    srv.wm.area_y = usable.y
+    srv.wm.area_w = usable.width
+    srv.wm.area_h = usable.height
+}
+
+pub fn layer_try_focus(mut srv: Server, idx: u64) {
+    if idx >= srv.layer_mgr.surfaces.len() {
+        return
+    }
+    let cand = srv.layer_mgr.surfaces[idx].clone()
+    let focused_opt: Option<wlood.types.wlr_layer_shell_v1.State> = if srv.kb_layer_idx >= 0 && srv.kb_layer_idx.to_u64() < srv.layer_mgr.surfaces.len() {
+        .Some(srv.layer_mgr.surfaces[srv.kb_layer_idx.to_u64()].current.clone())
+    } else {
+        .None
+    }
+    let focused_idx = srv.kb_layer_idx
+    let decision = wlood.examples.labwc.src.layers.layer_try_set_focus(focused_opt, focused_idx, idx.to_i64(), cand.current.clone())
+    if decision == 1 {
+        srv.kb_layer_idx = idx.to_i64()
+    } else if decision == 2 {
+        srv.kb_layer_idx = wlood.examples.labwc.src.layers.try_to_focus_next_layer_or_toplevel(srv.layer_mgr.clone())
+    }
+    let _ = cand
+}
+
+/// Per-tick cleanup: destroy layer surfaces whose wl_surface
+/// is gone, then re-arrange.
+pub fn layer_sync(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    let changed = false
+    let i = 0u64
+    while i < srv.layer_mgr.surfaces.len() {
+        let s = srv.layer_mgr.surfaces[i].clone()
+        if s.destroyed {
+            i = i + 1
+            continue
+        }
+        let alive = false
+        for sf in srv.surfaces.view_of() {
+            if sf.uid == s.surface_id && !sf.destroyed {
+                alive = true
+            }
+        }
+        if !alive {
+            wlood.types.wlr_layer_shell_v1.destroy_surface(mut srv.layer_mgr, i)
+            changed = true
+            if srv.kb_layer_idx == i.to_i64() {
+                srv.kb_layer_idx = wlood.examples.labwc.src.layers.try_to_focus_next_layer_or_toplevel(srv.layer_mgr.clone())
+            }
+        }
+        i = i + 1
+    }
+    // drop recs for destroyed surfaces
+    if changed {
+        let keep: Vec<wlood.examples.labwc.src.layers.LayerRec> = std.Vec.new()
+        for r in srv.layer_recs.view_of() {
+            if r.idx < srv.layer_mgr.surfaces.len() && !srv.layer_mgr.surfaces[r.idx].destroyed {
+                keep.push(r.clone())
+            }
+        }
+        srv.layer_recs = keep
+        layer_drain_events(mut srv)
+        layer_arrange_send(mut srv)
+    }
+}
+
+/// Hit test for layer surfaces in one layer (newest first).
+/// Returns (found, client, surf_obj, idx, interactive, layer).
+pub fn layer_hit_in_layer(srv: Server, lx: f64, ly: f64, layer: i64) -> (bool, u64, u32, i64, i64, i64) {
+    let ri = srv.layer_recs.len()
+    while ri > 0 {
+        ri = ri - 1
+        let rec = srv.layer_recs[ri].clone()
+        if rec.idx >= srv.layer_mgr.surfaces.len() {
+            continue
+        }
+        let s = srv.layer_mgr.surfaces[rec.idx].clone()
+        if s.destroyed || !s.mapped || s.current.layer != layer {
+            continue
+        }
+        if lx >= rec.x.to_f64() && lx < (rec.x + rec.w).to_f64() && ly >= rec.y.to_f64() && ly < (rec.y + rec.h).to_f64() {
+            return (true, rec.client, rec.surf_obj, rec.idx.to_i64(), s.current.keyboard_interactive, layer)
+        }
+    }
+    (false, 0, 0, -1, 0, layer)
+}
+
+/// Topmost layer hit (overlay/top above windows, then
+/// bottom/background below windows) for input routing.
+pub fn layer_hit_at(srv: Server, lx: f64, ly: f64) -> (bool, u64, u32, i64, i64, i64) {
+    let layers_to_try: Vec<i64> = std.Vec.new()
+    layers_to_try.push(3)
+    layers_to_try.push(2)
+    for layer in layers_to_try.view_of() {
+        let hit = layer_hit_in_layer(srv.clone(), lx, ly, layer)
+        if hit.0 {
+            return hit
+        }
+    }
+    (false, 0, 0, -1, 0, -1)
+}
+
 pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     if !srv.running {
         return false
@@ -1066,6 +1228,7 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
     drain_spawn_cmds(mut srv)
     seat_sync_configures(mut srv)
     popup_sync(mut srv)
+    layer_sync(mut srv)
     ft_sync(mut srv)
     if srv.session_pid > 0 {
         let exited = wlood.util.fdpass.FdPass.pid_exited(srv.session_pid)
@@ -1353,6 +1516,28 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
             let rela = wlood.util.wire.begin_msg(mut rel_out, buf.id, 0)
             wlood.util.wire.finish_msg(mut rel_out, rela, buf.id, 0)
             send_bytes(fd, rel_out)
+        }
+    }
+    // layer-shell commit: advance types state + arrange
+    {
+        let lri = layer_rec_by_uid(srv.clone(), surf.uid)
+        if lri >= 0 {
+            let lidx = srv.layer_recs[lri.to_u64()].idx
+            if lidx < srv.layer_mgr.surfaces.len() {
+                let has_buf = srv.surfaces[si].buffer != 0
+                let was_mapped = srv.layer_mgr.surfaces[lidx].mapped
+                if has_buf {
+                    wlood.types.wlr_layer_shell_v1.commit(mut srv.layer_mgr, lidx, true, false)
+                    layer_drain_events(mut srv)
+                    layer_try_focus(mut srv, lidx)
+                } else if was_mapped {
+                    wlood.types.wlr_layer_shell_v1.commit(mut srv.layer_mgr, lidx, false, true)
+                    if srv.kb_layer_idx == lidx.to_i64() {
+                        srv.kb_layer_idx = wlood.examples.labwc.src.layers.try_to_focus_next_layer_or_toplevel(srv.layer_mgr.clone())
+                    }
+                }
+                layer_arrange_send(mut srv)
+            }
         }
     }
     // resize WM window when a later commit brings new dims
@@ -1858,6 +2043,82 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         srv.ft_handles = keep_ft
         return true
     }
+    if iface == "zwlr_layer_shell_v1" && h.opcode == 0 {
+        // get_layer_surface(new_id, surface, output, layer, namespace)
+        let surf_obj = wlood.util.wire.read_u32_at(msg, 12)
+        let layer = wlood.util.wire.read_u32_at(msg, 20).to_i64()
+        let ns_text = wlood.util.wire.read_string(mut wlood.util.wire.reader_at(msg, 24))
+        let ns = match ns_text {
+            .Some(b) => str.from_utf8_lossy(b.view_of()),
+            .None => "".clone(),
+        }
+        let sirm_uid = 0u64
+        let has_role = false
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].id == surf_obj {
+                sirm_uid = srv.surfaces[i].uid
+                has_role = srv.surfaces[i].xdg_surface != 0
+            }
+            i = i + 1
+        }
+        srv.clients[ci].objs.push((a0, "zwlr_layer_surface_v1".clone()))
+        if sirm_uid != 0 {
+            let (idx, _err) = wlood.types.wlr_layer_shell_v1.create_surface(mut srv.layer_mgr, sirm_uid, "".clone(), layer, ns.clone(), has_role)
+            if idx >= 0 {
+                srv.layer_recs.push(wlood.examples.labwc.src.layers.LayerRec { client: ci, obj: a0, idx: idx.to_u64(), surface_uid: sirm_uid, surf_obj: surf_obj, x: 0, y: 0, w: 0, h: 0, arranged: false })
+            }
+        }
+        layer_drain_events(mut srv)
+        return true
+    }
+    if iface == "zwlr_layer_surface_v1" {
+        let lidx = -1i64
+        let ri = 0u64
+        while ri < srv.layer_recs.len() {
+            if srv.layer_recs[ri].client == ci && srv.layer_recs[ri].obj == h.object {
+                lidx = srv.layer_recs[ri].idx.to_i64()
+            }
+            ri = ri + 1
+        }
+        if lidx >= 0 {
+            let uidx = lidx.to_u64()
+            if h.opcode == 0 {
+                wlood.types.wlr_layer_shell_v1.set_size(mut srv.layer_mgr, uidx, wlood.util.wire.read_i32_at(msg, 8).to_i64(), wlood.util.wire.read_i32_at(msg, 12).to_i64())
+            }
+            if h.opcode == 1 {
+                wlood.types.wlr_layer_shell_v1.set_anchor(mut srv.layer_mgr, uidx, wlood.util.wire.read_u32_at(msg, 8).to_u64())
+            }
+            if h.opcode == 2 {
+                wlood.types.wlr_layer_shell_v1.set_exclusive_zone(mut srv.layer_mgr, uidx, wlood.util.wire.read_i32_at(msg, 8).to_i64())
+            }
+            if h.opcode == 3 {
+                wlood.types.wlr_layer_shell_v1.set_margin(mut srv.layer_mgr, uidx, wlood.util.wire.read_i32_at(msg, 8).to_i64(), wlood.util.wire.read_i32_at(msg, 12).to_i64(), wlood.util.wire.read_i32_at(msg, 16).to_i64(), wlood.util.wire.read_i32_at(msg, 20).to_i64())
+            }
+            if h.opcode == 4 {
+                wlood.types.wlr_layer_shell_v1.set_keyboard_interactive(mut srv.layer_mgr, uidx, wlood.util.wire.read_u32_at(msg, 8).to_i64(), 4)
+            }
+            if h.opcode == 6 {
+                wlood.types.wlr_layer_shell_v1.ack_configure(mut srv.layer_mgr, uidx, wlood.util.wire.read_u32_at(msg, 8).to_u64())
+            }
+            if h.opcode == 7 {
+                wlood.types.wlr_layer_shell_v1.destroy_surface(mut srv.layer_mgr, uidx)
+                layer_drain_events(mut srv)
+                if srv.kb_layer_idx == lidx {
+                    srv.kb_layer_idx = wlood.examples.labwc.src.layers.try_to_focus_next_layer_or_toplevel(srv.layer_mgr.clone())
+                }
+                let keep: Vec<wlood.examples.labwc.src.layers.LayerRec> = std.Vec.new()
+                for r in srv.layer_recs.view_of() {
+                    if !(r.client == ci && r.obj == h.object) {
+                        keep.push(r.clone())
+                    }
+                }
+                srv.layer_recs = keep
+                layer_arrange_send(mut srv)
+            }
+        }
+        return true
+    }
     if iface == "xdg_toplevel" && (h.opcode == 2 || h.opcode == 3) {
         // set_title(2) / set_app_id(3)
         let r = wlood.util.wire.reader_at(msg, 8)
@@ -2092,6 +2353,18 @@ fn fixed(v: f64) -> i32 {
 }
 
 fn surface_at_point(mut srv: Server, lx: f64, ly: f64) -> (bool, u64, u32, f64, f64) {
+    // overlay/top layers above windows
+    let (lfound, lclient, lsurf, _lidx, _lint, _llayer) = layer_hit_at(srv.clone(), lx, ly)
+    if lfound {
+        let ri = 0u64
+        while ri < srv.layer_recs.len() {
+            let rec = srv.layer_recs[ri].clone()
+            if rec.client == lclient && rec.surf_obj == lsurf {
+                return (true, lclient, lsurf, lx - rec.x.to_f64(), ly - rec.y.to_f64())
+            }
+            ri = ri + 1
+        }
+    }
     let wm = srv.wm.clone()
     let i = 0u64
     while i < wm.windows.len() {
@@ -2109,6 +2382,29 @@ fn surface_at_point(mut srv: Server, lx: f64, ly: f64) -> (bool, u64, u32, f64, 
             }
         }
         i = i + 1
+    }
+    // bottom/background layers below windows
+    let (bfound, bclient, bsurf, _bidx, _bint, _blayer) = layer_hit_in_layer(srv.clone(), lx, ly, 1)
+    if bfound {
+        let ri2 = 0u64
+        while ri2 < srv.layer_recs.len() {
+            let rec2 = srv.layer_recs[ri2].clone()
+            if rec2.client == bclient && rec2.surf_obj == bsurf {
+                return (true, bclient, bsurf, lx - rec2.x.to_f64(), ly - rec2.y.to_f64())
+            }
+            ri2 = ri2 + 1
+        }
+    }
+    let (gfound, gclient, gsurf, _gidx, _gint, _glayer) = layer_hit_in_layer(srv.clone(), lx, ly, 0)
+    if gfound {
+        let ri3 = 0u64
+        while ri3 < srv.layer_recs.len() {
+            let rec3 = srv.layer_recs[ri3].clone()
+            if rec3.client == gclient && rec3.surf_obj == gsurf {
+                return (true, gclient, gsurf, lx - rec3.x.to_f64(), ly - rec3.y.to_f64())
+            }
+            ri3 = ri3 + 1
+        }
     }
     (false, 0, 0, 0.0, 0.0)
 }
@@ -2235,6 +2531,18 @@ pub fn seat_pointer_button(mut srv: Server, lx: f64, ly: f64, time_ms: u32, butt
 }
 
 fn focused_surface(srv: Server) -> (bool, u64, u32) {
+    if srv.kb_layer_idx >= 0 && srv.kb_layer_idx.to_u64() < srv.layer_mgr.surfaces.len() {
+        let ls = srv.layer_mgr.surfaces[srv.kb_layer_idx.to_u64()].clone()
+        if ls.mapped && !ls.destroyed {
+            let j = 0u64
+            while j < srv.surfaces.len() {
+                if srv.surfaces[j].uid == ls.surface_id && !srv.surfaces[j].destroyed && srv.surfaces[j].client < srv.clients.len() && !srv.clients[srv.surfaces[j].client].disconnected {
+                    return (true, srv.surfaces[j].client, srv.surfaces[j].id)
+                }
+                j = j + 1
+            }
+        }
+    }
     let fid = srv.wm.focused_id
     if fid == 0 {
         return (false, 0, 0)
@@ -2470,7 +2778,7 @@ test "blooditor server: globals, sync+registry wire replies, bind bookkeeping, u
         .Some(b) => assert str.from_utf8_lossy(b.view_of()) == "xdg_wm_base",
         .None => assert false,
     }
-    assert globals().len() == 17 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration" && globals()[13].iface == "ext_idle_notifier_v1" && globals()[15].iface == "wlr_foreign_toplevel_management_v1" && globals()[16].iface == "ext_foreign_toplevel_list_v1"
+    assert globals().len() == 18 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration" && globals()[13].iface == "ext_idle_notifier_v1" && globals()[15].iface == "wlr_foreign_toplevel_management_v1" && globals()[16].iface == "ext_foreign_toplevel_list_v1" && globals()[17].iface == "zwlr_layer_shell_v1"
 }
 
 fn craft_sync_and_registry() -> Vec<u8> {
@@ -2818,6 +3126,84 @@ test "blooditor server: foreign toplevel bind/sync/close request" {
         .None => assert false,
     }
     assert srv.wm.close_requests.len() == 1 && srv.wm.close_requests[0] == 7
+    std.os.close_quiet(std.os.from_raw(fd))
+    }
+}
+
+test "blooditor server: layer surface arrange + exclusive usable shrink" {
+    provide { wlood.util.fdpass.FdPass, std.os.Libc, std.sys.Stdio.Capture } {
+    let fd = try { std.os.Libc.open("/tmp/blooditor-layer-test", 66, 420u32)? } catch { _ => return }
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let srv = create_server(move wm)
+    let c = Client { fd: -1, pending: std.Vec.new(), binds: 1, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 }
+    srv.clients.push(c)
+    srv.clients[0].objs.push((20, "wl_surface".clone()))
+    srv.clients[0].objs.push((30, "zwlr_layer_shell_v1".clone()))
+    srv.surfaces.push(SSurface {
+        id: 20, client: 0, uid: 5, wm_id: 0, pending_buffer: 0, buffer: 0,
+        pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
+        xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
+        frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+    })
+    srv.buffers.push(SBuffer { id: 40, client: 0, pool_id: 0, offset: 0, w: 100, h: 30, stride: 400, format: 0, has_single: false, single_color: 0 })
+    // get_layer_surface(new 31, surface 20, output 0, layer top=2, "panel")
+    let msg: Vec<u8> = std.Vec.new()
+    let at = wlood.util.wire.begin_msg(mut msg, 30, 0)
+    wlood.util.wire.push_u32(mut msg, 31)
+    wlood.util.wire.push_u32(mut msg, 20)
+    wlood.util.wire.push_u32(mut msg, 0)
+    wlood.util.wire.push_u32(mut msg, 2)
+    msg = wlood.util.wire.put_len_string(move msg, path_bytes("panel".clone()))
+    wlood.util.wire.finish_msg(mut msg, at, 30, 0)
+    let hdr = wlood.util.wire.decode_header(msg.view_of(), 0)
+    match hdr {
+        .Some(hh) => { assert handle_protocol(mut srv, 0, hh, msg.view_of()) },
+        .None => assert false,
+    }
+    assert srv.layer_recs.len() == 1 && srv.layer_recs[0].obj == 31
+    // set_anchor(31, TOP|LEFT|RIGHT=13), set_size(0,30), set_exclusive_zone(30)
+    let m2: Vec<u8> = std.Vec.new()
+    let a2 = wlood.util.wire.begin_msg(mut m2, 31, 1)
+    wlood.util.wire.push_u32(mut m2, 13)
+    wlood.util.wire.finish_msg(mut m2, a2, 31, 1)
+    let h2 = wlood.util.wire.decode_header(m2.view_of(), 0)
+    match h2 {
+        .Some(hh) => { assert handle_protocol(mut srv, 0, hh, m2.view_of()) },
+        .None => assert false,
+    }
+    let m3: Vec<u8> = std.Vec.new()
+    let a3 = wlood.util.wire.begin_msg(mut m3, 31, 0)
+    wlood.util.wire.push_u32(mut m3, 0)
+    wlood.util.wire.push_u32(mut m3, 30)
+    wlood.util.wire.finish_msg(mut m3, a3, 31, 0)
+    let h3 = wlood.util.wire.decode_header(m3.view_of(), 0)
+    match h3 {
+        .Some(hh) => { assert handle_protocol(mut srv, 0, hh, m3.view_of()) },
+        .None => assert false,
+    }
+    let m4: Vec<u8> = std.Vec.new()
+    let a4 = wlood.util.wire.begin_msg(mut m4, 31, 2)
+    wlood.util.wire.push_u32(mut m4, 30)
+    wlood.util.wire.finish_msg(mut m4, a4, 31, 2)
+    let h4 = wlood.util.wire.decode_header(m4.view_of(), 0)
+    match h4 {
+        .Some(hh) => { assert handle_protocol(mut srv, 0, hh, m4.view_of()) },
+        .None => assert false,
+    }
+    // attach buffer 40 + commit on wl_surface 20
+    srv.surfaces[0].pending_buffer = 40
+    let m5: Vec<u8> = std.Vec.new()
+    let a5 = wlood.util.wire.begin_msg(mut m5, 20, 6)
+    wlood.util.wire.finish_msg(mut m5, a5, 20, 6)
+    let h5 = wlood.util.wire.decode_header(m5.view_of(), 0)
+    match h5 {
+        .Some(hh) => { assert handle_protocol(mut srv, 0, hh, m5.view_of()) },
+        .None => assert false,
+    }
+    // configure sent on layer obj 31 opcode 0; usable shrunk by 30
+    assert out_has(mut srv, 31, 0)
+    assert srv.layer_recs[0].arranged && srv.layer_recs[0].h == 30 && srv.layer_recs[0].w == 1920
+    assert srv.wm.area_y == 30 && srv.wm.area_h == 1050
     std.os.close_quiet(std.os.from_raw(fd))
     }
 }
