@@ -1,0 +1,42 @@
+/// Ported from labwc src/common/parse-bool.c (file-by-file mirror).
+namespace wlood.labwc.src.common.parse_bool
+
+pub enum Tristate {
+    Enabled,
+    Disabled,
+    Unspecified,
+}
+
+pub fn parse_tristate(text: str) -> Tristate {
+    if wlood.labwc.src.common.buf.eq_ignore_case(text.clone(), "yes".clone()) || wlood.labwc.src.common.buf.eq_ignore_case(text.clone(), "true".clone()) || wlood.labwc.src.common.buf.eq_ignore_case(text.clone(), "on".clone()) || text == "1" {
+        return Tristate.Enabled
+    }
+    if wlood.labwc.src.common.buf.eq_ignore_case(text.clone(), "no".clone()) || wlood.labwc.src.common.buf.eq_ignore_case(text.clone(), "false".clone()) || wlood.labwc.src.common.buf.eq_ignore_case(text.clone(), "off".clone()) || text == "0" {
+        return Tristate.Disabled
+    }
+    Tristate.Unspecified
+}
+
+pub fn parse_bool(text: str, default_value: i64) -> i64 {
+    match parse_tristate(text.clone()) {
+        Tristate.Enabled => 1,
+        Tristate.Disabled => 0,
+        Tristate.Unspecified => default_value,
+    }
+}
+
+pub fn set_bool(text: str, mut variable: bool) -> bool {
+    let ret = parse_bool(text.clone(), -1)
+    if ret < 0 {
+        return variable
+    }
+    ret != 0
+}
+
+pub fn set_bool_as_int(text: str, current: i64) -> i64 {
+    let ret = parse_bool(text.clone(), -1)
+    if ret < 0 {
+        return current
+    }
+    ret
+}

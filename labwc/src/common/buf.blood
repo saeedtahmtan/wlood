@@ -1,0 +1,204 @@
+/// Ported from labwc src/common/buf.c (file-by-file mirror).
+/// struct buf: a growable byte string with C-like helpers.
+/// Blood adaptation: Vec<u8> storage instead of malloc/realloc,
+/// same operations and semantics (tilde + shell-var expansion,
+/// hex color with alpha un-premultiply, from-file load).
+namespace wlood.labwc.src.common.buf
+
+pub struct Buf {
+    pub data: Vec<u8>,
+}
+
+pub fn new_buf() -> Buf {
+    Buf { data: std.Vec.new() }
+}
+
+pub fn ascii_lower(s: str) -> str {
+    let bytes: [u8] = s
+    let out: Vec<u8> = std.Vec.new()
+    for b in bytes {
+        if b >= 65 && b <= 90 {
+            out.push(b + 32)
+        } else {
+            out.push(b)
+        }
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+pub fn eq_ignore_case(a: str, b: str) -> bool {
+    ascii_lower(a.clone()) == ascii_lower(b.clone())
+}
+
+fn is_space_tab_colon(b: u8) -> bool {
+    b == 32 || b == 9 || b == 58
+}
+
+fn is_space_tab_slash_colon(b: u8) -> bool {
+    b == 32 || b == 9 || b == 47 || b == 58
+}
+
+/// Expand ~ at line start or after space/tab/':' when followed
+/// by space/tab/'/'/':'/end, using $HOME (labwc buf_expand_tilde).
+pub fn expand_tilde(mut s: Buf, home: str) {
+    let tmp: Vec<u8> = std.Vec.new()
+    let home_bytes: [u8] = home
+    let i = 0u64
+    while i < s.data.len() {
+        let c = s.data[i]
+        let next_ok = if i + 1 >= s.data.len() {
+            true
+        } else {
+            is_space_tab_slash_colon(s.data[i + 1])
+        }
+        if c == 126 && (i == 0 || is_space_tab_colon(s.data[i - 1])) && next_ok {
+            for b in home_bytes {
+                tmp.push(b)
+            }
+        } else {
+            tmp.push(c)
+        }
+        i = i + 1
+    }
+    s.data = tmp
+}
+
+fn is_valid_var_char(b: u8) -> bool {
+    (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 123 || b == 125
+}
+
+/// Expand $VAR / ${VAR} from the given lookup table (labwc
+/// buf_expand_shell_variables; lookup injected for testability,
+/// unset variables expand to nothing like the C getenv flow).
+pub fn expand_shell_variables(mut s: Buf, env: Vec<(str, str)>) {
+    let tmp: Vec<u8> = std.Vec.new()
+    let i = 0u64
+    while i < s.data.len() {
+        if s.data[i] == 36 && i + 1 < s.data.len() && is_valid_var_char(s.data[i + 1]) {
+            let name: Vec<u8> = std.Vec.new()
+            let len = 0u64
+            while i + 1 + len < s.data.len() && is_valid_var_char(s.data[i + 1 + len]) {
+                name.push(s.data[i + 1 + len])
+                len = len + 1
+            }
+            i = i + len
+            let name_s = str.from_utf8_lossy(name.view_of())
+            // strip_curly_braces
+            let nb: [u8] = name_s
+            if nb.len() >= 2 && nb[0] == 123 && nb[nb.len() - 1] == 125 {
+                name_s = str.from_utf8_lossy(nb[1 .. nb.len() - 1])
+            }
+            for (k, v) in env.view_of() {
+                if k == name_s {
+                    let vb: [u8] = v
+                    for b in vb {
+                        tmp.push(b)
+                    }
+                }
+            }
+        } else {
+            tmp.push(s.data[i])
+        }
+        i = i + 1
+    }
+    s.data = tmp
+}
+
+pub fn add(mut s: Buf, text: str) {
+    if text == "" {
+        return
+    }
+    let b: [u8] = text
+    for ch in b {
+        s.data.push(ch)
+    }
+}
+
+pub fn add_char(mut s: Buf, ch: u8) {
+    s.data.push(ch)
+}
+
+pub fn add_fmt_hex_color(mut s: Buf, color: (f64, f64, f64, f64)) {
+    // theme.c colors are pre-multiplied by alpha; reverse that
+    // here (labwc buf_add_hex_color, PR #1685). Built as bytes
+    // because '#' cannot appear in a Blood str literal.
+    let alpha = color.3
+    if alpha == 0.0 {
+        s.data.push(35)
+        let zi = 0u64
+        while zi < 8 {
+            s.data.push(48)
+            zi = zi + 1
+        }
+        return
+    }
+    let r = (color.0 / alpha * 255.0).to_i64()
+    let g = (color.1 / alpha * 255.0).to_i64()
+    let b = (color.2 / alpha * 255.0).to_i64()
+    let a = (alpha * 255.0).to_i64()
+    let hex = b"0123456789abcdef"
+    let out: Vec<u8> = std.Vec.new()
+    out.push(35)
+    for v in [r, g, b, a] {
+        let vv = if v < 0 { 0 } else if v > 255 { 255 } else { v }
+        out.push(hex[(vv / 16).to_u64()])
+        out.push(hex[(vv % 16).to_u64()])
+    }
+    for b in out.view_of() {
+        s.data.push(b)
+    }
+}
+
+pub fn clear(mut s: Buf) {
+    s.data = std.Vec.new()
+}
+
+pub fn reset(mut s: Buf) {
+    s.data = std.Vec.new()
+}
+
+pub fn move_into(mut dst: Buf, src: Buf) {
+    dst.data = src.data.clone()
+}
+
+pub fn from_file(path: str) -> Buf needs { std.sys.Fs } {
+    let data = try { std.sys.Fs.read(path.clone())? } catch { _ => return new_buf() }
+    Buf { data }
+}
+
+pub fn as_str(s: Buf) -> str {
+    str.from_utf8_lossy(s.data.view_of())
+}
+
+test "labwc buf: tilde/hex/add/clear" {
+    let b = new_buf()
+    add(mut b, "cd ~/".clone())
+    expand_tilde(mut b, "/home/gus".clone())
+    assert as_str(b.clone()) == "cd /home/gus/"
+    let b2 = new_buf()
+    add(mut b2, "a~b".clone())
+    expand_tilde(mut b2, "/home/gus".clone())
+    assert as_str(b2.clone()) == "a~b"
+    let b4 = new_buf()
+    add_fmt_hex_color(mut b4, (0.5, 0.25, 0.0, 0.5))
+    assert b4.data.len() == 9 && b4.data[0] == 35 && b4.data[1] == 102 && b4.data[2] == 102 && b4.data[3] == 55
+    let b5 = new_buf()
+    add_fmt_hex_color(mut b5, (0.0, 0.0, 0.0, 0.0))
+    assert b5.data.len() == 9 && b5.data[0] == 35 && b5.data[1] == 48
+    add_char(mut b5, 99)
+    clear(mut b5)
+    assert b5.data.len() == 0
+}
+
+test "labwc buf: shell variable expansion" {
+    let env: Vec<(str, str)> = std.Vec.new()
+    env.push(("HOME".clone(), "/home/gus".clone()))
+    let b3in = new_buf()
+    add(mut b3in, "x=".clone())
+    add_char(mut b3in, 36)
+    add(mut b3in, "{HOME}/y ".clone())
+    add_char(mut b3in, 36)
+    add(mut b3in, "HOME z".clone())
+    expand_shell_variables(mut b3in, env.clone())
+    assert as_str(b3in.clone()) == "x=/home/gus/y /home/gus z"
+}

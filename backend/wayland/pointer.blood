@@ -8,6 +8,18 @@ fn stage(mut b: wlood.backend.wayland.backend.WaylandBackend, move ev: wlood.bac
     b.ptr_staging.push(ev)
 }
 
+/// Flush staged pointer events to the backend queue now
+/// (called on wl_pointer.frame, and every poll as a wedge
+/// failsafe: if frame events stop arriving, staged
+/// press/release events would otherwise never be delivered
+/// and the pointer appears dead with a stuck grab).
+pub fn flush_staging(mut b: wlood.backend.wayland.backend.WaylandBackend) {
+    let staged = std.mem.replace(mut b.ptr_staging, std.Vec.new())
+    for ev in move staged {
+        b.events.push(ev)
+    }
+}
+
 pub fn handle_pointer_event(mut b: wlood.backend.wayland.backend.WaylandBackend, h: wlood.util.wire.Header, mut r: wlood.util.wire.Reader) {
     match h.opcode {
         0 => {
@@ -50,10 +62,7 @@ pub fn handle_pointer_event(mut b: wlood.backend.wayland.backend.WaylandBackend,
         }
         5 => {
             // frame: flush staged pointer events in order
-            let staged = std.mem.replace(mut b.ptr_staging, std.Vec.new())
-            for ev in move staged {
-                b.events.push(ev)
-            }
+            flush_staging(mut b)
         }
         _ => {}
     }

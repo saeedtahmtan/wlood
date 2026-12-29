@@ -205,6 +205,31 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     let _pid_rc = wlood.util.fdpass.FdPass.setenv("BLOODITOR_PID".clone(), "${wlood.util.fdpass.FdPass.getpid()}")
     let app = wlood.examples.blooditor.blooditor.create_app(move srv)
     app.config_path = cpath.clone()
+    // XDG dirs for desktop icon lookup (populated here where
+    // Env is available; tests leave them empty -> fallback icon)
+    let home_dir = match std.sys.Env.var("HOME") {
+        .Some(v) => v.clone(),
+        .None => "/tmp".clone(),
+    }
+    let xdg_data_home = match std.sys.Env.var("XDG_DATA_HOME") {
+        .Some(v) => v.clone(),
+        .None => "${home_dir}/.local/share".clone(),
+    }
+    let xdg_data_dirs = match std.sys.Env.var("XDG_DATA_DIRS") {
+        .Some(v) => v.clone(),
+        .None => "/usr/local/share:/usr/share".clone(),
+    }
+    app.icon_data_dirs.push(xdg_data_home.clone())
+    app.icon_data_dirs.push("${home_dir}/.local/share".clone())
+    for part in xdg_data_dirs.split(":") {
+        if part != "" {
+            app.icon_data_dirs.push(part.clone())
+        }
+    }
+    app.icon_theme_bases.push("${home_dir}/.icons".clone())
+    app.icon_theme_bases.push("${xdg_data_home}/icons".clone())
+    app.icon_theme_bases.push("/usr/local/share/icons".clone())
+    app.icon_theme_bases.push("/usr/share/icons".clone())
     let perf_env = std.sys.Env.var("BLOODITOR_PERF")
     match perf_env {
         .Some(_) => { app.perf_on = true }

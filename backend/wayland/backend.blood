@@ -437,6 +437,9 @@ pub fn poll_events(mut b: WaylandBackend) needs { std.os.Libc, wlood.util.fdpass
     recv_into(mut b, 0)
     let done = false
     dispatch_pending(mut b, mut done)
+    // Wedge failsafe: never let staged pointer events sit
+    // undelivered waiting for a frame event that may not come
+    wlood.backend.wayland.pointer.flush_staging(mut b)
 }
 
 test "wayland backend: wire bind request shape" {

@@ -1,0 +1,68 @@
+/// Ported from labwc src/common/parse-double.c (file-by-file mirror).
+/// Locale decimal-separator handling simplified: either ',' or
+/// '.' is accepted as THE decimal separator; multiple markers
+/// or trailing garbage are invalid (as in C).
+namespace wlood.labwc.src.common.parse_double
+
+pub struct DecSeparator {
+    pub index: i64,
+    pub multiple: bool,
+}
+
+pub fn find_dec_separator(text: str) -> DecSeparator {
+    let bytes: [u8] = text
+    let loc = DecSeparator { index: -1, multiple: false }
+    let i = 0u64
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c == 44 || c == 46 {
+            if loc.index >= 0 {
+                loc.multiple = true
+                return loc
+            }
+            loc.index = i.to_i64()
+        }
+        i = i + 1
+    }
+    loc
+}
+
+/// Parse a double; returns (valid, value). value is only
+/// meaningful when valid (labwc set_double semantics).
+pub fn set_double(text: str) -> (bool, f64) {
+    let dloc = find_dec_separator(text.clone())
+    if dloc.multiple {
+        return (false, 0.0)
+    }
+    let norm = text.clone()
+    if dloc.index >= 0 {
+        // normalize the locale separator to '.' for parse_f64
+        let bytes: [u8] = text
+        let out: Vec<u8> = std.Vec.new()
+        let i = 0u64
+        while i < bytes.len() {
+            if i.to_i64() == dloc.index {
+                out.push(46)
+            } else {
+                out.push(bytes[i])
+            }
+            i = i + 1
+        }
+        norm = str.from_utf8_lossy(out.view_of())
+    }
+    let v = try { std.num.parse_f64(norm)? } catch { _ => return (false, 0.0) }
+    (true, v)
+}
+
+test "labwc parse_double: separators, multiple markers, garbage" {
+    let (ok1, v1) = set_double("1.5".clone())
+    assert ok1 && v1 == 1.5
+    let (ok2, v2) = set_double("1,25".clone())
+    assert ok2 && v2 == 1.25
+    let (ok3, _) = set_double("1.2.3".clone())
+    assert !ok3
+    let (ok4, _) = set_double("1.5x".clone())
+    assert !ok4
+    let (ok5, v5) = set_double("-3".clone())
+    assert ok5 && v5 == -3.0
+}

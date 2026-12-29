@@ -268,6 +268,9 @@ pub struct App {
     pub perf_present_ms: i64,
     pub surf_tex: Vec<SurfTex>,
     pub icon_cache: Vec<IconBmp>,
+    pub icon_paths: Vec<(str, str)>,
+    pub icon_data_dirs: Vec<str>,
+    pub icon_theme_bases: Vec<str>,
     pub button_down: bool,
     pub cur_applied_uid: u64,
     pub cur_applied_gen: u64,
@@ -308,6 +311,9 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         last_srv_messages: 0, perf_on: false, perf_frames: 0, perf_in_ms: 0, perf_draw_ms: 0, perf_present_ms: 0,
         surf_tex: std.Vec.new(),
         icon_cache: std.Vec.new(),
+        icon_paths: std.Vec.new(),
+        icon_data_dirs: std.Vec.new(),
+        icon_theme_bases: std.Vec.new(),
         button_down: false,
         cur_applied_uid: 0, cur_applied_gen: 0, cur_applied_serial: 0,
         press_ctx: "".clone(), press_btn: "".clone(), press_id: 0, press_x: 0.0, press_y: 0.0, press_edges: 0,
@@ -1206,7 +1212,7 @@ fn compute_damage(mut app: App, prev: Vec<DrawCmd>) {
     if app.dmg_y1 < app.dmg_y0 { app.dmg_y1 = app.dmg_y0 }
 }
 
-fn draw_frame_cpu(mut app: App) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+fn draw_frame_cpu(mut app: App) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.os.Libc, wlood.util.fdpass.FdPass } {
     // Damage already computed by compute_damage; clear the
     // bbox to background, then execute the draw list.
     if app.dmg_x1 > app.dmg_x0 && app.dmg_y1 > app.dmg_y0 {
@@ -1661,10 +1667,10 @@ pub fn key(mut app: App, mods: u32, key_name: str) -> bool {
 fn rounded_rect_outline(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64, f64)> {
     let pts: Vec<(f64, f64)> = std.Vec.new()
     let corners: Vec<(f64, f64, f64)> = std.Vec.new()
-    corners.push((x + w - r, y + r, 0.0))
-    corners.push((x + w - r, y + h - r, 90.0))
-    corners.push((x + r, y + h - r, 180.0))
-    corners.push((x + r, y + r, 270.0))
+    corners.push((x + w - r, y + r, 270.0))
+    corners.push((x + w - r, y + h - r, 0.0))
+    corners.push((x + r, y + h - r, 90.0))
+    corners.push((x + r, y + r, 180.0))
     for (cx, cy, start) in corners.view_of() {
         let seg = 0i64
         while seg <= 4 {
@@ -1719,7 +1725,90 @@ fn lucide_paths(name: str) -> Vec<Vec<(f64, f64)>> {
     out
 }
 
-fn icon_bitmap_index(mut app: App, name: str, w: i64, h: i64, r: i64, g: i64, b: i64) -> i64 {
+fn read_file_bytes(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    // Via Libc/FdPass (not std.sys.Fs) so the draw path stays
+    // callable from tests, where Fs is not providable.
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
+    let out: Vec<u8> = std.Vec.new()
+    let off = 0i64
+    while true {
+        let chunk = std.buf.filled(65536, 0u8)
+        let n = wlood.util.fdpass.FdPass.pread(fd, mut std.buf.view_of_mut(mut chunk), off)
+        if n <= 0 {
+            break
+        }
+        std.Vec.push_bytes(mut out, std.buf.view_of(chunk)[0 .. n.to_u64()])
+        off = off + n
+    }
+    std.os.close_quiet(std.os.from_raw(fd))
+    out
+}
+
+fn file_exists(path: str) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    read_file_bytes(path.clone()).len() > 0
+}
+
+/// Resolve a client's app_id to an icon file path via
+/// .desktop Icon= + hicolor PNG theme lookup (labwc loads
+/// desktop icons the same way). Cached; "" means fall back
+/// to the generic Lucide app-window glyph. Directory lists
+/// are populated at startup (main) from XDG env.
+fn resolve_app_icon(mut app: App, app_id: str) -> str needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    for (k, v) in app.icon_paths.view_of() {
+        if k == app_id {
+            return v.clone()
+        }
+    }
+    let result = "".clone()
+    if app_id != "" {
+        let icon_name = "".clone()
+        for dir in app.icon_data_dirs.view_of() {
+            if icon_name != "" {
+                break
+            }
+            let path = "${dir}/applications/${app_id}.desktop"
+            let data = read_file_bytes(path.clone())
+            if data.len() == 0 {
+                continue
+            }
+            let text = str.from_utf8_lossy(data.view_of())
+            let in_entry = false
+            for line in text.split("\n") {
+                let t = line.trim()
+                if t.starts_with("[") {
+                    in_entry = t == "[Desktop Entry]"
+                }
+                if in_entry && t.starts_with("Icon=") {
+                    icon_name = t[5 ..].trim().clone()
+                    break
+                }
+            }
+        }
+        if icon_name.starts_with("/") {
+            if file_exists(icon_name.clone()) {
+                result = icon_name.clone()
+            }
+        } else if icon_name != "" {
+            let sizes = ["256x256", "128x128", "64x64", "48x48", "32x32", "24x24", "16x16"]
+            for base in app.icon_theme_bases.view_of() {
+                if result != "" {
+                    break
+                }
+                for sz in sizes {
+                    let cand = "${base}/hicolor/${sz}/apps/${icon_name}.png"
+                    if file_exists(cand.clone()) {
+                        result = cand.clone()
+                        break
+                    }
+                }
+            }
+        }
+    }
+    app.icon_paths.push((app_id.clone(), result.clone()))
+    result
+}
+
+fn icon_bitmap_index(mut app: App, name: str, w: i64, h: i64, r: i64, g: i64, b: i64) -> i64 needs { std.os.Libc, wlood.util.fdpass.FdPass } {
     let i = 0u64
     while i < app.icon_cache.len() {
         let e = app.icon_cache[i].clone()
@@ -1731,6 +1820,31 @@ fn icon_bitmap_index(mut app: App, name: str, w: i64, h: i64, r: i64, g: i64, b:
     let rc = if r < 0 { 0 } else if r > 255 { 255 } else { r }
     let gc = if g < 0 { 0 } else if g > 255 { 255 } else { g }
     let bc = if b < 0 { 0 } else if b > 255 { 255 } else { b }
+    if name.starts_with("@") {
+        // File icon (desktop theme PNG): decode + resize
+        let path = name[1 ..].clone()
+        let data = read_file_bytes(path.clone())
+        if data.len() == 0 {
+            return -1
+        }
+        let img = try { image.decode(data.view_of(), image.Caps.default())? } catch { _ => return -1 }
+        let resized = try { image.resize(img, w.to_u32(), h.to_u32())? } catch { _ => return -1 }
+        let px2: Vec<u32> = std.Vec.new()
+        let rp = resized.pixels.clone()
+        let np = (w * h).to_u64()
+        let qi = 0u64
+        while qi < np {
+            let at = qi * 4
+            if at + 3 < rp.len() {
+                px2.push((rp[at + 3].to_u32() << 24) | (rp[at].to_u32() << 16) | (rp[at + 1].to_u32() << 8) | rp[at + 2].to_u32())
+            } else {
+                px2.push(0)
+            }
+            qi = qi + 1
+        }
+        app.icon_cache.push(IconBmp { name: name.clone(), w, h, r, g, b, px: px2 })
+        return (app.icon_cache.len() - 1).to_i64()
+    }
     let paths = lucide_paths(name.clone())
     if paths.len() == 0 || w <= 0 || h <= 0 {
         return -1
@@ -1786,7 +1900,7 @@ fn icon_bitmap_index(mut app: App, name: str, w: i64, h: i64, r: i64, g: i64, b:
     (app.icon_cache.len() - 1).to_i64()
 }
 
-fn draw_iconbmp_cpu(mut app: App, cmd: DrawCmd) {
+fn draw_iconbmp_cpu(mut app: App, cmd: DrawCmd) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
     let ii = icon_bitmap_index(mut app, cmd.text.clone(), cmd.w, cmd.h, cmd.r, cmd.g, cmd.b)
     if ii < 0 {
         return
@@ -1830,7 +1944,7 @@ fn symbol_cmds(win_id: u64, bk: i64, br: wlood.compositor.wm.Rect, maximized: bo
 }
 
 /// Compose one frame's draw list (back-to-front).
-pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
+pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim, std.os.Libc, wlood.util.fdpass.FdPass } {
     let wm = app.srv.wm.clone()
     let out: Vec<DrawCmd> = std.Vec.new()
     let i = wm.windows.len()
@@ -1864,7 +1978,9 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
                 let show_icon = has_icon(wm.cfg.titlebar_layout.clone())
                 if show_icon {
                     let (ir, ig, ib) = app_color(t.app_id.clone())
-                    out.push(DrawCmd { kind: DRAW_ICONBMP, win_id: t.id, x: icon_r.x, y: icon_r.y, w: icon_r.w, h: icon_r.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "app-window".clone(), r: ir, g: ig, b: ib , surf_client: 0, surf_id: 0 })
+                    let ipath = resolve_app_icon(mut app, t.app_id.clone())
+                    let iname = if ipath != "" { "@${ipath}" } else { "app-window".clone() }
+                    out.push(DrawCmd { kind: DRAW_ICONBMP, win_id: t.id, x: icon_r.x, y: icon_r.y, w: icon_r.w, h: icon_r.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: iname, r: ir, g: ig, b: ib , surf_client: 0, surf_id: 0 })
                 }
                 let text_x = if show_icon { icon_r.x + icon_r.w + 6 } else { f.x + wm.cfg.border_width + 6 }
                 let btns_x = if btns.len() > 0 { btns[0].1.x } else { f.x + f.w - wm.cfg.border_width }

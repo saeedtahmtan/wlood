@@ -1,0 +1,53 @@
+/// Ported from labwc src/common/nodename.c (file-by-file mirror).
+/// Blood adaptation: the xmlNode parent chain is passed as a
+/// root-to-leaf path of node names; output is the same dotted
+/// lowercase leaf-to-root name, truncated to max_len, with a
+/// leaf "text" node replaced by its parent (as in C).
+namespace wlood.labwc.src.common.nodename
+
+pub fn nodename(path: Vec<str>, max_len: i64) -> str {
+    if path.len() == 0 || max_len <= 0 {
+        return "".clone()
+    }
+    let end = path.len()
+    // Ignore superfluous 'text.' in node name: if the leaf is
+    // "text" and has a parent, use the parent as the leaf.
+    if end >= 2 && path[end - 1] == "text" {
+        end = end - 1
+    }
+    let out: Vec<u8> = std.Vec.new()
+    let limit = (max_len - 1).to_u64()
+    let idx = end
+    while idx > 0 {
+        idx = idx - 1
+        let lowered = wlood.labwc.src.common.buf.ascii_lower(path[idx].clone())
+        let lb: [u8] = lowered
+        for b in lb {
+            if out.len() >= limit {
+                return str.from_utf8_lossy(out.view_of())
+            }
+            out.push(b)
+        }
+        if idx > 0 {
+            if out.len() >= limit {
+                return str.from_utf8_lossy(out.view_of())
+            }
+            out.push(46)
+        }
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+test "labwc nodename: dotted lowercase path, text elision, truncation" {
+    let p: Vec<str> = std.Vec.new()
+    p.push("labwc_config".clone())
+    p.push("Theme".clone())
+    p.push("Window".clone())
+    assert nodename(p.clone(), 64) == "window.theme.labwc_config"
+    let p2: Vec<str> = std.Vec.new()
+    p2.push("a".clone())
+    p2.push("text".clone())
+    assert nodename(p2.clone(), 64) == "a"
+    assert nodename(p.clone(), 6) == "windo"
+    assert nodename(std.Vec.new(), 64) == ""
+}

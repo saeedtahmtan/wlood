@@ -1,0 +1,91 @@
+/// Ported from labwc src/common/edge.c + include/common/edge.h
+/// (file-by-file mirror). Bit values match enum lab_edge exactly
+/// (and therefore wlr_edges/wlr_direction).
+namespace wlood.labwc.src.common.edge
+
+pub const EDGE_NONE: i64 = 0
+pub const EDGE_TOP: i64 = 1 << 0
+pub const EDGE_BOTTOM: i64 = 1 << 1
+pub const EDGE_LEFT: i64 = 1 << 2
+pub const EDGE_RIGHT: i64 = 1 << 3
+pub const EDGE_CENTER: i64 = 1 << 4
+pub const EDGE_ANY: i64 = 1 << 5
+pub const EDGES_TOP_LEFT: i64 = EDGE_TOP | EDGE_LEFT
+pub const EDGES_TOP_RIGHT: i64 = EDGE_TOP | EDGE_RIGHT
+pub const EDGES_BOTTOM_LEFT: i64 = EDGE_BOTTOM | EDGE_LEFT
+pub const EDGES_BOTTOM_RIGHT: i64 = EDGE_BOTTOM | EDGE_RIGHT
+pub const EDGES_TOP_BOTTOM: i64 = EDGE_TOP | EDGE_BOTTOM
+pub const EDGES_LEFT_RIGHT: i64 = EDGE_LEFT | EDGE_RIGHT
+pub const EDGES_ALL: i64 = EDGE_TOP | EDGE_BOTTOM | EDGE_LEFT | EDGE_RIGHT
+pub const EDGES_EXCEPT_TOP: i64 = EDGES_ALL ^ EDGE_TOP
+pub const EDGES_EXCEPT_BOTTOM: i64 = EDGES_ALL ^ EDGE_BOTTOM
+pub const EDGES_EXCEPT_LEFT: i64 = EDGES_ALL ^ EDGE_LEFT
+pub const EDGES_EXCEPT_RIGHT: i64 = EDGES_ALL ^ EDGE_RIGHT
+
+pub fn lab_edge_parse(direction: str, tiled: bool, any: bool) -> i64 {
+    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "left".clone()) {
+        return EDGE_LEFT
+    }
+    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up".clone()) {
+        return EDGE_TOP
+    }
+    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "right".clone()) {
+        return EDGE_RIGHT
+    }
+    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down".clone()) {
+        return EDGE_BOTTOM
+    }
+    if any && wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "any".clone()) {
+        return EDGE_ANY
+    }
+    if tiled {
+        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "center".clone()) {
+            return EDGE_CENTER
+        }
+        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up-left".clone()) {
+            return EDGES_TOP_LEFT
+        }
+        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up-right".clone()) {
+            return EDGES_TOP_RIGHT
+        }
+        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down-left".clone()) {
+            return EDGES_BOTTOM_LEFT
+        }
+        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down-right".clone()) {
+            return EDGES_BOTTOM_RIGHT
+        }
+    }
+    EDGE_NONE
+}
+
+pub fn lab_edge_is_cardinal(edge: i64) -> bool {
+    edge == EDGE_TOP || edge == EDGE_BOTTOM || edge == EDGE_LEFT || edge == EDGE_RIGHT
+}
+
+pub fn lab_edge_invert(edge: i64) -> i64 {
+    if edge == EDGE_LEFT {
+        return EDGE_RIGHT
+    }
+    if edge == EDGE_RIGHT {
+        return EDGE_LEFT
+    }
+    if edge == EDGE_TOP {
+        return EDGE_BOTTOM
+    }
+    if edge == EDGE_BOTTOM {
+        return EDGE_TOP
+    }
+    EDGE_NONE
+}
+
+test "labwc edge: parse/cardinal/invert" {
+    assert lab_edge_parse("left".clone(), false, false) == EDGE_LEFT
+    assert lab_edge_parse("UP".clone(), false, false) == EDGE_TOP
+    assert lab_edge_parse("any".clone(), false, true) == EDGE_ANY
+    assert lab_edge_parse("any".clone(), false, false) == EDGE_NONE
+    assert lab_edge_parse("center".clone(), true, false) == EDGE_CENTER
+    assert lab_edge_parse("down-left".clone(), true, false) == EDGES_BOTTOM_LEFT
+    assert lab_edge_parse("bogus".clone(), true, true) == EDGE_NONE
+    assert lab_edge_is_cardinal(EDGE_RIGHT) && !lab_edge_is_cardinal(EDGES_TOP_LEFT)
+    assert lab_edge_invert(EDGE_LEFT) == EDGE_RIGHT && lab_edge_invert(EDGE_ANY) == EDGE_NONE
+}

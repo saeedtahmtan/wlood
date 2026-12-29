@@ -1,0 +1,58 @@
+/// Ported from labwc src/common/set.c + include/common/set.h
+/// (file-by-file mirror). Fixed-capacity u32 set with
+/// swap-remove semantics, as in C.
+namespace wlood.labwc.src.common.set
+
+pub const LAB_SET_MAX_SIZE: u64 = 16
+
+pub struct LabSet {
+    pub values: Vec<u32>,
+}
+
+pub fn new_set() -> LabSet {
+    LabSet { values: std.Vec.new() }
+}
+
+pub fn contains(mut set: LabSet, value: u32) -> bool {
+    for v in set.values.view_of() {
+        if v == value {
+            return true
+        }
+    }
+    false
+}
+
+pub fn add(mut set: LabSet, value: u32) {
+    if contains(mut set, value) {
+        return
+    }
+    if set.values.len() >= LAB_SET_MAX_SIZE {
+        return
+    }
+    set.values.push(value)
+}
+
+pub fn remove(mut set: LabSet, value: u32) {
+    let i = 0u64
+    while i < set.values.len() {
+        if set.values[i] == value {
+            let last = set.values.len() - 1
+            set.values[i] = set.values[last]
+            set.values = set.values[0 .. last].to_vec()
+            return
+        }
+        i = i + 1
+    }
+}
+
+test "labwc set: add dedup, swap-remove, capacity" {
+    let s = new_set()
+    add(mut s, 7)
+    add(mut s, 7)
+    add(mut s, 9)
+    assert contains(mut s, 7) && contains(mut s, 9) && s.values.len() == 2
+    remove(mut s, 7)
+    assert !contains(mut s, 7) && contains(mut s, 9) && s.values.len() == 1
+    remove(mut s, 42)
+    assert s.values.len() == 1
+}

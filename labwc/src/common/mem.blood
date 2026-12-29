@@ -1,0 +1,32 @@
+/// Ported from labwc src/common/mem.c (file-by-file mirror).
+/// Blood has GC/arena allocation, so the C xmalloc family maps
+/// to value snapshots; semantics kept for call-site parity in
+/// later ports (die_if_null becomes a trap on failure).
+namespace wlood.labwc.src.common.mem
+
+pub fn die_if_null(ok: bool) {
+    if !ok {
+        assert false
+    }
+}
+
+/// Zero-filled allocation of `size` bytes (xzalloc; size 0
+/// yields an empty vec, as C returns NULL).
+pub fn xzalloc(size: u64) -> Vec<u8> {
+    if size == 0 {
+        return std.Vec.new()
+    }
+    std.Vec.filled(size, 0u8)
+}
+
+/// Owned copy of a string (xstrdup).
+pub fn xstrdup(text: str) -> str {
+    text.clone()
+}
+
+test "labwc mem: xzalloc/xstrdup semantics" {
+    assert xzalloc(0).len() == 0
+    let z = xzalloc(4)
+    assert z.len() == 4 && z[0] == 0 && z[3] == 0
+    assert xstrdup("abc".clone()) == "abc"
+}
