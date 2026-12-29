@@ -672,16 +672,22 @@ fn fill_rect_pixels(mut app: App, x0: i64, y0: i64, w: i64, h: i64, pr: i64, pg:
         let sx0 = if x0 + li > xa { x0 + li } else { xa }
         let sx1 = if x0 + w - ri < xb { x0 + w - ri } else { xb }
         if sx1 > sx0 {
-            let at = ((yy * app.out_w + sx0) * 4).to_u64()
-            let x = sx0
-            if at + ((sx1 - sx0) * 4).to_u64() <= app.pixels.len() {
-                while x < sx1 {
-                    app.pixels[at] = bb
-                    app.pixels[at + 1] = gg
-                    app.pixels[at + 2] = rr
-                    app.pixels[at + 3] = 255
-                    at = at + 4
-                    x = x + 1
+            let at0 = ((yy * app.out_w + sx0) * 4).to_u64()
+            let span_bytes = ((sx1 - sx0) * 4).to_u64()
+            if at0 + span_bytes <= app.pixels.len() {
+                // SIMD: 32-byte pattern stores (8 px/chunk),
+                // scalar tail for the remainder
+                let pat = std.simd.u8x32.from_array([bb, gg, rr, 255, bb, gg, rr, 255, bb, gg, rr, 255, bb, gg, rr, 255, bb, gg, rr, 255, bb, gg, rr, 255, bb, gg, rr, 255, bb, gg, rr, 255])
+                let pix = std.Vec.view_of_mut(mut app.pixels)
+                let off = 0u64
+                while off + 32 <= span_bytes {
+                    std.simd.u8x32.store_slice(pat, mut pix, at0 + off)
+                    off = off + 32
+                }
+                while off < span_bytes {
+                    let ph = off % 4
+                    app.pixels[at0 + off] = if ph == 0 { bb } else if ph == 1 { gg } else if ph == 2 { rr } else { 255 }
+                    off = off + 1
                 }
             }
         }
@@ -1113,18 +1119,25 @@ fn gpu_damage_draw(mut app: App) -> bool needs { wlood.util.egl.EglShim, std.mem
         return false
     }
     let tview = std.buf.view_of(tmp)
+    let pix = std.Vec.view_of_mut(mut app.pixels)
     let row = 0i64
     while row < bh {
         let dst_y = app.dmg_y1 - 1 - row
         let src_at = (row * bw * 4).to_u64()
-        let oat = ((dst_y * app.out_w + app.dmg_x0) * 4).to_u64()
-        let c = 0i64
-        while c < bw * 4 {
-            if src_at + c.to_u64() < tview.len() && oat < app.pixels.len() {
-                app.pixels[oat] = tview[src_at + c.to_u64()]
-                oat = oat + 1
+        let oat0 = ((dst_y * app.out_w + app.dmg_x0) * 4).to_u64()
+        let row_bytes = (bw * 4).to_u64()
+        if oat0 + row_bytes <= pix.len() && src_at + row_bytes <= tview.len() {
+            // SIMD 32-byte chunk copies, scalar tail
+            let c = 0u64
+            while c + 32 <= row_bytes {
+                let v = std.simd.u8x32.load_slice(tview, src_at + c)
+                std.simd.u8x32.store_slice(v, mut pix, oat0 + c)
+                c = c + 32
             }
-            c = c + 1
+            while c < row_bytes {
+                pix[oat0 + c] = tview[src_at + c]
+                c = c + 1
+            }
         }
         row = row + 1
     }
@@ -1386,12 +1399,12 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
     app.button_down = true
     // Popup grab dismissal: a press outside every open popup
     // dismisses them (popup_done) and is swallowed.
-    if wlood.examples.blooditor.server.has_popups(app.srv.clone()) {
+    if wlood.examples.blooditor.server.has_popups(app.srv) {
         let inside_any = false
         let ppi = 0u64
         while ppi < app.srv.surfaces.len() {
             if app.srv.surfaces[ppi].is_popup && !app.srv.surfaces[ppi].destroyed {
-                let (gx, gy, gw, gh) = wlood.examples.blooditor.server.popup_geometry(app.srv.clone(), ppi)
+                let (gx, gy, gw, gh) = wlood.examples.blooditor.server.popup_geometry(mut app.srv, ppi)
                 if gw > 0 && lx >= gx.to_f64() && lx < (gx + gw).to_f64() && ly >= gy.to_f64() && ly < (gy + gh).to_f64() {
                     inside_any = true
                 }
@@ -1671,7 +1684,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
     while psi < app.srv.surfaces.len() {
         let psf = app.srv.surfaces[psi].clone()
         if psf.is_popup && !psf.destroyed && psf.buffer != 0 {
-            let (gx, gy, gw, gh) = wlood.examples.blooditor.server.popup_geometry(app.srv.clone(), psi)
+            let (gx, gy, gw, gh) = wlood.examples.blooditor.server.popup_geometry(mut app.srv, psi)
             if gw > 0 && gh > 0 {
                 let (br3, bg3, bb3) = rgb_of(wm.cfg.border_color)
                 out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: gx, y: gy, w: gw, h: gh, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: br3, g: bg3, b: bb3 , surf_client: 0, surf_id: 0 })
@@ -1975,7 +1988,7 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
             let consumed = false
             let kname = key_name(ev.key)
             if ev.state == 1 {
-                if kname == "Escape" && wlood.examples.blooditor.server.has_popups(app.srv.clone()) {
+                if kname == "Escape" && wlood.examples.blooditor.server.has_popups(app.srv) {
                     wlood.examples.blooditor.server.dismiss_popups(mut app.srv)
                     consumed = true
                 } else if kname != "" {
