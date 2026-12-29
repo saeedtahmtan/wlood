@@ -317,6 +317,47 @@ pub fn keyboard_group_finish() -> bool {
     true
 }
 
+/// handle_modifiers equivalent: cycle/OSD decisions on
+/// modifier state changes. Returns the decision code.
+pub fn handle_modifiers(mut wm: wlood.compositor.wm.Wm, mods: ModState) -> i64 {
+    let all = keyboard_get_all_modifiers(mods.clone(), 0)
+    let nr_bound = wlodash_nr_bound(wm.clone())
+    let decision = handle_modifiers_decision(wm.switcher_on, all, nr_bound, wm.ws_osd_by_modifier)
+    if decision == 1 {
+        wlodash_switcher_commit(mut wm)
+    }
+    if decision != 2 && wm.ws_osd_by_modifier && all == 0 {
+        wlodash_osd_hide(mut wm)
+    }
+    decision
+}
+
+fn wlodash_nr_bound(wm: wlood.compositor.wm.Wm) -> i64 {
+    wlood.examples.labwc.src.input.key_state.key_state_nr_bound_keys(wm.ks.clone())
+}
+
+fn wlodash_switcher_commit(mut wm: wlood.compositor.wm.Wm) {
+    wlood.compositor.wm.switcher_commit(mut wm)
+}
+
+fn wlodash_osd_hide(mut wm: wlood.compositor.wm.Wm) {
+    wlood.examples.labwc.src.workspaces.workspaces_osd_hide(mut wm)
+}
+
+/// handle_key_release equivalent (keyboard.c static).
+pub fn handle_key_release(mut wm: wlood.compositor.wm.Wm, key: str, keycode: u32) {
+    wm.ks = wlodash_bound_key_remove(wm.ks.clone(), keycode)
+    wlood.compositor.wm.handle_key_release(mut wm, key.clone())
+}
+
+fn wlodash_bound_key_remove(st: wlood.examples.labwc.src.input.key_state.KeyState, kc: u32) -> wlood.examples.labwc.src.input.key_state.KeyState {
+    wlood.examples.labwc.src.input.key_state.key_state_bound_key_remove(st.clone(), kc)
+}
+
+pub fn keyboard_setup_handlers() -> bool {
+    true
+}
+
 test "labwc keyboard: match by name+mods, vt chord, repeat interval, cycle defer" {
     let cfg = wlodash_make_cfg()
     let (idx, onrel) = match_keybinding(cfg.clone(), wlood.compositor.config.MOD_ALT, "Tab".clone())
