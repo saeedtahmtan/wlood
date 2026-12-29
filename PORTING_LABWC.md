@@ -63,9 +63,9 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/desktop.c | examples/labwc/src/desktop.blood | 460 | pending |
 | src/dnd.c | examples/labwc/src/dnd.blood | 120 | ported |
 | src/edges.c | examples/labwc/src/edges.blood | 635 | ported |
-| src/foreign-toplevel/ext-foreign.c | examples/labwc/src/foreign-toplevel/ext-foreign.blood | 100 | pending |
+| src/foreign-toplevel/ext-foreign.c | examples/labwc/src/foreign_toplevel/ext_foreign.blood | 100 | ported |
 | src/foreign-toplevel/foreign.c | examples/labwc/src/foreign_toplevel/foreign.blood | 44 | ported |
-| src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
+| src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign_toplevel/wlr_foreign.blood | 250 | ported |
 | src/idle.c | examples/labwc/src/idle.blood | 100 | ported |
 | src/img/img-png.c | examples/labwc/src/img/img_png.blood | 78 | ported |
 | src/img/img-svg.c | examples/labwc/src/img/img_svg.blood | 66 | ported |

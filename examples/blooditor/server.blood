@@ -31,6 +31,8 @@ pub fn globals() -> Vec<Global> {
     gs.push(Global { name: 13, iface: "org_kde_server_decoration".clone(), version: 2 })
     gs.push(Global { name: 14, iface: "ext_idle_notifier_v1".clone(), version: 2 })
     gs.push(Global { name: 15, iface: "zwlr_idle_inhibit_manager_v1".clone(), version: 1 })
+    gs.push(Global { name: 16, iface: "wlr_foreign_toplevel_management_v1".clone(), version: 3 })
+    gs.push(Global { name: 17, iface: "ext_foreign_toplevel_list_v1".clone(), version: 1 })
     gs
 }
 
@@ -136,6 +138,14 @@ pub struct PosRec {
     pub constraint: i64,
 }
 
+pub struct FtHandleRec {
+    pub client: u64,
+    pub obj: u32,
+    pub kind: i64,
+    pub internal_id: u64,
+    pub wm_id: u64,
+}
+
 pub struct Server {
     pub wm: wlood.compositor.wm.Wm,
     pub idle: wlood.examples.labwc.src.idle.LabIdleManager,
@@ -163,6 +173,10 @@ pub struct Server {
     pub cur_hot_y: i64,
     pub act_counter: u64,
     pub pos_list: Vec<PosRec>,
+    pub ft_mgr: wlood.types.wlr_foreign_toplevel_management_v1.Manager,
+    pub ft_list: wlood.types.wlr_ext_foreign_toplevel_list_v1.List,
+    pub ft_handles: Vec<FtHandleRec>,
+    pub ft_next_obj: u32,
     pub configures_sent: u64,
     pub frame_dones_sent: u64,
     pub maps: u64,
@@ -179,7 +193,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
-        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), idle: wlood.examples.labwc.src.idle.idle_manager_create(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), ft_mgr: wlood.types.wlr_foreign_toplevel_management_v1.create_manager(), ft_list: wlood.types.wlr_ext_foreign_toplevel_list_v1.create_list(), ft_handles: std.Vec.new(), ft_next_obj: 1073741824, idle: wlood.examples.labwc.src.idle.idle_manager_create(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
@@ -381,6 +395,14 @@ fn handle_bind(mut srv: Server, ci: u64, mut r: wlood.util.wire.Reader) needs { 
             if iface_str == "wl_output" && new_id != 0 {
                 srv.clients[ci].out_obj = new_id
                 send_output_info(mut srv, ci, new_id)
+            }
+            if iface_str == "wlr_foreign_toplevel_management_v1" && new_id != 0 {
+                let evs = wlood.types.wlr_foreign_toplevel_management_v1.bind_client(mut srv.ft_mgr, ci, _ver)
+                ft_send_wlr_events(mut srv, evs.clone())
+            }
+            if iface_str == "ext_foreign_toplevel_list_v1" && new_id != 0 {
+                let evs = wlood.types.wlr_ext_foreign_toplevel_list_v1.bind_client(mut srv.ft_list, ci)
+                ft_send_ext_events(mut srv, evs.clone())
             }
             if iface_str == "wl_compositor" && new_id != 0 {
                 srv.clients[ci].comp_ver = _ver
@@ -631,6 +653,396 @@ pub fn idle_activity(mut srv: Server, now_ms: i64) {
     srv.idle = wlood.examples.labwc.src.idle.idle_manager_notify_activity(srv.idle.clone(), now_ms)
 }
 
+fn ft_manager_obj(srv: Server, ci: u64, iface: str) -> u32 {
+    if ci >= srv.clients.len() {
+        return 0
+    }
+    for (id, name) in srv.clients[ci].objs.view_of() {
+        if name == iface {
+            return id
+        }
+    }
+    0
+}
+
+fn ft_handle_obj(srv: Server, ci: u64, internal_id: u64, kind: i64) -> u32 {
+    for r in srv.ft_handles.view_of() {
+        if r.client == ci && r.internal_id == internal_id && r.kind == kind {
+            return r.obj
+        }
+    }
+    0
+}
+
+fn ft_alloc_handle(mut srv: Server, ci: u64, internal_id: u64, wm_id: u64, kind: i64) -> u32 {
+    srv.ft_next_obj = srv.ft_next_obj + 1
+    let obj = srv.ft_next_obj
+    srv.ft_handles.push(FtHandleRec { client: ci, obj, kind, internal_id, wm_id })
+    let iname = if kind == 0 { "wlr_foreign_toplevel_handle_v1".clone() } else { "ext_foreign_toplevel_handle_v1".clone() }
+    srv.clients[ci].objs.push((obj, iname))
+    obj
+}
+
+fn ft_remove_handle(mut srv: Server, ci: u64, internal_id: u64, kind: i64) {
+    let keep: Vec<FtHandleRec> = std.Vec.new()
+    for r in srv.ft_handles.view_of() {
+        if !(r.client == ci && r.internal_id == internal_id && r.kind == kind) {
+            keep.push(r.clone())
+        }
+    }
+    srv.ft_handles = keep
+}
+
+fn ft_itoa(v: u64) -> str {
+    if v == 0 {
+        return "0".clone()
+    }
+    let digits: Vec<u8> = std.Vec.new()
+    let n = v
+    while n > 0 {
+        digits.push(48u8 + (n % 10).to_u8())
+        n = n / 10
+    }
+    let out: Vec<u8> = std.Vec.new()
+    let i = digits.len()
+    while i > 0 {
+        i = i - 1
+        out.push(digits[i])
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+fn ft_send_wlr_events(mut srv: Server, events: Vec<wlood.types.wlr_foreign_toplevel_management_v1.Event>) needs { wlood.util.fdpass.FdPass } {
+    for ev in events.view_of() {
+        let ci = ev.client_id
+        if ci >= srv.clients.len() {
+            continue
+        }
+        match ev.kind {
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Toplevel => {
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "wlr_foreign_toplevel_management_v1".clone())
+                if mgr_obj != 0 {
+                    let hobj = ft_alloc_handle(mut srv, ci, ev.toplevel_id, ev.surface_id, 0)
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, mgr_obj, 0)
+                    wlood.util.wire.push_u32(mut out, hobj)
+                    wlood.util.wire.finish_msg(mut out, a, mgr_obj, 0)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Title => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 0)
+                    out = wlood.util.wire.put_len_string(move out, path_bytes(ev.title.clone()))
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 0)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.AppId => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 1)
+                    out = wlood.util.wire.put_len_string(move out, path_bytes(ev.app_id.clone()))
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 1)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.State => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 2)
+                    wlood.util.wire.push_u32(mut out, (ev.states.len() * 4).to_u32())
+                    for st in ev.states.view_of() {
+                        wlood.util.wire.push_u32(mut out, st)
+                    }
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 2)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Done => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 3)
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 3)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Closed => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 4)
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 4)
+                    send_bytes_srv(mut srv, ci, out)
+                    ft_remove_handle(mut srv, ci, ev.toplevel_id, 0)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Parent => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let pobj = ft_handle_obj(srv.clone(), ci, ev.parent_id, 0)
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 5)
+                    wlood.util.wire.push_u32(mut out, pobj)
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 5)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.OutputEnter => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let oobj = srv.clients[ci].out_obj
+                    if oobj != 0 {
+                        let out: Vec<u8> = std.Vec.new()
+                        let a = wlood.util.wire.begin_msg(mut out, hobj, 6)
+                        wlood.util.wire.push_u32(mut out, oobj)
+                        wlood.util.wire.finish_msg(mut out, a, hobj, 6)
+                        send_bytes_srv(mut srv, ci, out)
+                    }
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.OutputLeave => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 0)
+                if hobj != 0 {
+                    let oobj = srv.clients[ci].out_obj
+                    if oobj != 0 {
+                        let out: Vec<u8> = std.Vec.new()
+                        let a = wlood.util.wire.begin_msg(mut out, hobj, 7)
+                        wlood.util.wire.push_u32(mut out, oobj)
+                        wlood.util.wire.finish_msg(mut out, a, hobj, 7)
+                        send_bytes_srv(mut srv, ci, out)
+                    }
+                }
+            },
+            wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Finished => {
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "wlr_foreign_toplevel_management_v1".clone())
+                if mgr_obj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, mgr_obj, 1)
+                    wlood.util.wire.finish_msg(mut out, a, mgr_obj, 1)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            _ => {},
+        }
+    }
+}
+
+fn ft_send_ext_events(mut srv: Server, events: Vec<wlood.types.wlr_ext_foreign_toplevel_list_v1.Event>) needs { wlood.util.fdpass.FdPass } {
+    for ev in events.view_of() {
+        let ci = ev.client_id
+        if ci >= srv.clients.len() {
+            continue
+        }
+        match ev.kind {
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Toplevel => {
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "ext_foreign_toplevel_list_v1".clone())
+                if mgr_obj != 0 {
+                    let hobj = ft_alloc_handle(mut srv, ci, ev.toplevel_id, ev.toplevel_id, 1)
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, mgr_obj, 0)
+                    wlood.util.wire.push_u32(mut out, hobj)
+                    out = wlood.util.wire.put_len_string(move out, path_bytes(ev.identifier.clone()))
+                    wlood.util.wire.finish_msg(mut out, a, mgr_obj, 0)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Title => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 1)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 0)
+                    out = wlood.util.wire.put_len_string(move out, path_bytes(ev.title.clone()))
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 0)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.AppId => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 1)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 1)
+                    out = wlood.util.wire.put_len_string(move out, path_bytes(ev.app_id.clone()))
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 1)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Identifier => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 1)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 2)
+                    out = wlood.util.wire.put_len_string(move out, path_bytes(ev.identifier.clone()))
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 2)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Done => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 1)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 3)
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 3)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Closed => {
+                let hobj = ft_handle_obj(srv.clone(), ci, ev.toplevel_id, 1)
+                if hobj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, hobj, 4)
+                    wlood.util.wire.finish_msg(mut out, a, hobj, 4)
+                    send_bytes_srv(mut srv, ci, out)
+                    ft_remove_handle(mut srv, ci, ev.toplevel_id, 1)
+                }
+            },
+            wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Finished => {
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "ext_foreign_toplevel_list_v1".clone())
+                if mgr_obj != 0 {
+                    let out: Vec<u8> = std.Vec.new()
+                    let a = wlood.util.wire.begin_msg(mut out, mgr_obj, 1)
+                    wlood.util.wire.finish_msg(mut out, a, mgr_obj, 1)
+                    send_bytes_srv(mut srv, ci, out)
+                }
+            },
+            _ => {},
+        }
+    }
+}
+
+fn ft_wlr_internal(srv: Server, wm_id: u64) -> i64 {
+    for t in srv.ft_mgr.toplevels.view_of() {
+        if t.surface_id == wm_id {
+            return t.id.to_i64()
+        }
+    }
+    -1
+}
+
+fn ft_ext_internal(srv: Server, wm_id: u64) -> i64 {
+    for t in srv.ft_list.toplevels.view_of() {
+        if t.surface_id == wm_id {
+            return t.id.to_i64()
+        }
+    }
+    -1
+}
+
+fn ft_skip_taskbar(srv: Server, win: wlood.compositor.wm.Window) -> bool {
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(srv.wm.clone(), win.clone(), "skipTaskbar".clone())
+    prop == wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE
+}
+
+/// Per-tick foreign-toplevel sync (labwc view_impl_map creates
+/// handles honoring skipTaskbar; state follows view signals).
+fn ft_sync(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
+    // destroys: internal toplevels whose window is gone
+    let existing: Vec<(u64, u64)> = std.Vec.new()
+    for t in srv.ft_mgr.toplevels.view_of() {
+        existing.push((t.id, t.surface_id))
+    }
+    for (internal_id, wm_id) in existing.view_of() {
+        if wlood.compositor.wm.window_index(srv.wm.windows.clone(), wm_id) < 0 {
+            let evs = wlood.types.wlr_foreign_toplevel_management_v1.destroy_toplevel(mut srv.ft_mgr, internal_id)
+            ft_send_wlr_events(mut srv, evs.clone())
+        }
+    }
+    let existing_ext: Vec<(u64, u64)> = std.Vec.new()
+    for t in srv.ft_list.toplevels.view_of() {
+        existing_ext.push((t.id, t.surface_id))
+    }
+    for (internal_id, wm_id) in existing_ext.view_of() {
+        if wlood.compositor.wm.window_index(srv.wm.windows.clone(), wm_id) < 0 {
+            let evs = wlood.types.wlr_ext_foreign_toplevel_list_v1.destroy_toplevel(mut srv.ft_list, internal_id)
+            ft_send_ext_events(mut srv, evs.clone())
+        }
+    }
+    // creates + updates
+    for win in srv.wm.windows.clone().view_of() {
+        if ft_skip_taskbar(srv.clone(), win.clone()) {
+            continue
+        }
+        // wlr handle
+        let internal = ft_wlr_internal(srv.clone(), win.id)
+        if internal < 0 {
+            let (new_id, evs) = wlood.types.wlr_foreign_toplevel_management_v1.create_toplevel(mut srv.ft_mgr, win.id)
+            internal = new_id.to_i64()
+            ft_send_wlr_events(mut srv, evs.clone())
+            let evs2 = wlood.types.wlr_foreign_toplevel_management_v1.output_enter(mut srv.ft_mgr, new_id, 1)
+            ft_send_wlr_events(mut srv, evs2.clone())
+        }
+        let rec_opt = wlood.types.wlr_foreign_toplevel_management_v1.get_toplevel(srv.ft_mgr.clone(), internal.to_u64())
+        match rec_opt {
+            .Some(rec) => {
+                let dirty = false
+                if !rec.has_title || rec.title != win.title {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.set_title(mut srv.ft_mgr, internal.to_u64(), win.title.clone())
+                    ft_send_wlr_events(mut srv, evs.clone())
+                    dirty = true
+                }
+                if !rec.has_app_id || rec.app_id != win.app_id {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.set_app_id(mut srv.ft_mgr, internal.to_u64(), win.app_id.clone())
+                    ft_send_wlr_events(mut srv, evs.clone())
+                    dirty = true
+                }
+                let want_max = win.maximized
+                if ((rec.state & wlood.types.wlr_foreign_toplevel_management_v1.STATE_MAXIMIZED) != 0) != want_max {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.set_maximized(mut srv.ft_mgr, internal.to_u64(), want_max)
+                    ft_send_wlr_events(mut srv, evs.clone())
+                    dirty = true
+                }
+                if ((rec.state & wlood.types.wlr_foreign_toplevel_management_v1.STATE_MINIMIZED) != 0) != win.minimized {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.set_minimized(mut srv.ft_mgr, internal.to_u64(), win.minimized)
+                    ft_send_wlr_events(mut srv, evs.clone())
+                    dirty = true
+                }
+                let want_act = srv.wm.focused_id == win.id
+                if ((rec.state & wlood.types.wlr_foreign_toplevel_management_v1.STATE_ACTIVATED) != 0) != want_act {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.set_activated(mut srv.ft_mgr, internal.to_u64(), want_act)
+                    ft_send_wlr_events(mut srv, evs.clone())
+                    dirty = true
+                }
+                if ((rec.state & wlood.types.wlr_foreign_toplevel_management_v1.STATE_FULLSCREEN) != 0) != win.fullscreen {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.set_fullscreen(mut srv.ft_mgr, internal.to_u64(), win.fullscreen)
+                    ft_send_wlr_events(mut srv, evs.clone())
+                    dirty = true
+                }
+                if dirty {
+                    let evs = wlood.types.wlr_foreign_toplevel_management_v1.flush_done(mut srv.ft_mgr, internal.to_u64())
+                    ft_send_wlr_events(mut srv, evs.clone())
+                }
+            },
+            .None => {},
+        }
+        // ext handle
+        let einternal = ft_ext_internal(srv.clone(), win.id)
+        if einternal < 0 {
+            let state = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: win.title.clone(), has_title: true, app_id: win.app_id.clone(), has_app_id: true }
+            let (new_id, evs) = wlood.types.wlr_ext_foreign_toplevel_list_v1.create_toplevel_with_identifier(mut srv.ft_list, win.id, "blooditor-${win.id}".clone(), state.clone())
+            einternal = new_id.to_i64()
+            ft_send_ext_events(mut srv, evs.clone())
+        } else {
+            let rec_opt2 = wlood.types.wlr_ext_foreign_toplevel_list_v1.get_toplevel(srv.ft_list.clone(), einternal.to_u64())
+            match rec_opt2 {
+                .Some(rec2) => {
+                    if rec2.title != win.title || rec2.app_id != win.app_id {
+                        let state = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: win.title.clone(), has_title: true, app_id: win.app_id.clone(), has_app_id: true }
+                        let evs = wlood.types.wlr_ext_foreign_toplevel_list_v1.update_state(mut srv.ft_list, einternal.to_u64(), state.clone())
+                        ft_send_ext_events(mut srv, evs.clone())
+                    }
+                },
+                .None => {},
+            }
+        }
+        let _ = einternal
+    }
+}
+
 pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     if !srv.running {
         return false
@@ -654,6 +1066,7 @@ pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood
     drain_spawn_cmds(mut srv)
     seat_sync_configures(mut srv)
     popup_sync(mut srv)
+    ft_sync(mut srv)
     if srv.session_pid > 0 {
         let exited = wlood.util.fdpass.FdPass.pid_exited(srv.session_pid)
         if exited == 1 {
@@ -1403,6 +1816,48 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         srv.idle = mgr
         return true
     }
+    if iface == "wlr_foreign_toplevel_handle_v1" {
+        // requests: 0 set_maximized, 1 set_minimized, 2 activate,
+        // 3 close, 4 set_fullscreen, 5 unset_fullscreen, 6 set_rectangle
+        let wm_id = 0u64
+        for r in srv.ft_handles.view_of() {
+            if r.client == ci && r.obj == h.object && r.kind == 0 {
+                wm_id = r.wm_id
+            }
+        }
+        if wm_id != 0 && wlood.compositor.wm.window_index(srv.wm.windows.clone(), wm_id) >= 0 {
+            if h.opcode == 0 {
+                wlood.compositor.wm.set_maximized(mut srv.wm, wm_id, wlood.util.wire.read_u32_at(msg, 8) != 0)
+            }
+            if h.opcode == 1 {
+                wlood.compositor.wm.set_minimized(mut srv.wm, wm_id, wlood.util.wire.read_u32_at(msg, 8) != 0)
+            }
+            if h.opcode == 2 {
+                wlood.compositor.wm.focus_window(mut srv.wm, wm_id)
+            }
+            if h.opcode == 3 {
+                wlood.compositor.wm.close_window(mut srv.wm, wm_id)
+            }
+            if h.opcode == 4 {
+                wlood.compositor.wm.set_fullscreen(mut srv.wm, wm_id, wlood.util.wire.read_u32_at(msg, 8) != 0)
+            }
+            if h.opcode == 5 {
+                wlood.compositor.wm.set_fullscreen(mut srv.wm, wm_id, false)
+            }
+        }
+        return true
+    }
+    if iface == "ext_foreign_toplevel_handle_v1" {
+        // client-side handle destroy: forget our record
+        let keep_ft: Vec<FtHandleRec> = std.Vec.new()
+        for r in srv.ft_handles.view_of() {
+            if !(r.client == ci && r.obj == h.object && r.kind == 1) {
+                keep_ft.push(r.clone())
+            }
+        }
+        srv.ft_handles = keep_ft
+        return true
+    }
     if iface == "xdg_toplevel" && (h.opcode == 2 || h.opcode == 3) {
         // set_title(2) / set_app_id(3)
         let r = wlood.util.wire.reader_at(msg, 8)
@@ -2015,7 +2470,7 @@ test "blooditor server: globals, sync+registry wire replies, bind bookkeeping, u
         .Some(b) => assert str.from_utf8_lossy(b.view_of()) == "xdg_wm_base",
         .None => assert false,
     }
-    assert globals().len() == 15 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration" && globals()[13].iface == "ext_idle_notifier_v1"
+    assert globals().len() == 17 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration" && globals()[13].iface == "ext_idle_notifier_v1" && globals()[15].iface == "wlr_foreign_toplevel_management_v1" && globals()[16].iface == "ext_foreign_toplevel_list_v1"
 }
 
 fn craft_sync_and_registry() -> Vec<u8> {
@@ -2318,5 +2773,51 @@ test "blooditor server seat: capabilities, output info, pointer enter/motion/but
         assert out_has(mut srv, 31, 1)
         assert srv.clients[0].ptr_surface == 0
         std.os.close_quiet(std.os.from_raw(fd))
+    }
+}
+
+test "blooditor server: foreign toplevel bind/sync/close request" {
+    provide { wlood.util.fdpass.FdPass, std.os.Libc, std.sys.Stdio.Capture } {
+    let fd = try { std.os.Libc.open("/tmp/blooditor-ft-test", 66, 420u32)? } catch { _ => return }
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let srv = create_server(move wm)
+    // client bound both foreign managers
+    let c = Client { fd: -1, pending: std.Vec.new(), binds: 2, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 20, comp_ver: 0 }
+    c.objs.push((30, "wlr_foreign_toplevel_management_v1".clone()))
+    c.objs.push((31, "ext_foreign_toplevel_list_v1".clone()))
+    srv.clients.push(c)
+    let evs = wlood.types.wlr_foreign_toplevel_management_v1.bind_client(mut srv.ft_mgr, 0, 3)
+    ft_send_wlr_events(mut srv, evs.clone())
+    let evs2 = wlood.types.wlr_ext_foreign_toplevel_list_v1.bind_client(mut srv.ft_list, 0)
+    ft_send_ext_events(mut srv, evs2.clone())
+    // map a window directly in the navy WM, then sync
+    wlood.compositor.wm.add_window(mut srv.wm, 7, "Term".clone(), "foot".clone(), 100, 100, 400, 300)
+    ft_sync(mut srv)
+    // wlr manager got a toplevel event on obj 30 opcode 0
+    assert out_has(mut srv, 30, 0)
+    assert srv.ft_handles.len() == 2
+    // title/app/state/done went to the handle objects
+    let saw_title = false
+    for r in srv.ft_handles.view_of() {
+        if out_has(mut srv, r.obj, 0) {
+            saw_title = true
+        }
+    }
+    assert saw_title
+    // close request via the wlr handle: queue a close request
+    let hobj = srv.ft_handles[0].obj
+    let msg: Vec<u8> = std.Vec.new()
+    let a0 = wlood.util.wire.begin_msg(mut msg, hobj, 3)
+    wlood.util.wire.finish_msg(mut msg, a0, hobj, 3)
+    let hdr = wlood.util.wire.decode_header(msg.view_of(), 0)
+    match hdr {
+        .Some(hh) => {
+            let handled = handle_protocol(mut srv, 0, hh, msg.view_of())
+            assert handled
+        },
+        .None => assert false,
+    }
+    assert srv.wm.close_requests.len() == 1 && srv.wm.close_requests[0] == 7
+    std.os.close_quiet(std.os.from_raw(fd))
     }
 }

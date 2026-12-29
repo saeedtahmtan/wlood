@@ -1,0 +1,173 @@
+/// Ported line-by-line from labwc
+/// src/foreign-toplevel/wlr-foreign.c (file-by-file mirror).
+/// Request handlers return the wm operation to apply;
+/// compositor-side handlers update the tracked state that
+/// the server mirrors into protocol events.
+namespace wlood.examples.labwc.src.foreign_toplevel.wlr_foreign
+
+pub struct WlrForeign {
+    pub view_id: u64,
+    pub has_handle: bool,
+    pub title: str,
+    pub app_id: str,
+    pub maximized: bool,
+    pub minimized: bool,
+    pub activated: bool,
+    pub fullscreen: bool,
+    pub parent_view_id: u64,
+}
+
+pub fn new_wlr_foreign(view_id: u64, title: str, app_id: str, maximized: bool, minimized: bool, activated: bool, fullscreen: bool, parent_view_id: u64) -> WlrForeign {
+    WlrForeign {
+        view_id, has_handle: true,
+        title: title.clone(), app_id: app_id.clone(),
+        maximized, minimized, activated, fullscreen,
+        parent_view_id,
+    }
+}
+
+/// Compositor-side state sync from a wm window. Returns
+/// (state, changed_flags) where flags bit0 title, bit1
+/// app_id, bit2 maximized, bit3 minimized, bit4 activated,
+/// bit5 fullscreen, bit6 parent.
+pub fn sync_from_window(st_in: WlrForeign, win: wlood.compositor.wm.Window, focused_id: u64, parent_view_id: u64) -> (WlrForeign, i64) {
+    let st = st_in.clone()
+    let flags = 0i64
+    if st.title != win.title {
+        st.title = win.title.clone()
+        flags = flags | 1
+    }
+    if st.app_id != win.app_id {
+        st.app_id = win.app_id.clone()
+        flags = flags | 2
+    }
+    if st.maximized != win.maximized {
+        st.maximized = win.maximized
+        flags = flags | 4
+    }
+    if st.minimized != win.minimized {
+        st.minimized = win.minimized
+        flags = flags | 8
+    }
+    let act = focused_id == win.id
+    if st.activated != act {
+        st.activated = act
+        flags = flags | 16
+    }
+    if st.fullscreen != win.fullscreen {
+        st.fullscreen = win.fullscreen
+        flags = flags | 32
+    }
+    if st.parent_view_id != parent_view_id {
+        st.parent_view_id = parent_view_id
+        flags = flags | 64
+    }
+    (st.clone(), flags)
+}
+
+pub fn handle_new_app_id(st_in: WlrForeign, win: wlood.compositor.wm.Window) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    if st.app_id == win.app_id {
+        return (st.clone(), false)
+    }
+    st.app_id = win.app_id.clone()
+    (st.clone(), true)
+}
+
+pub fn handle_new_title(st_in: WlrForeign, win: wlood.compositor.wm.Window) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    if st.title == win.title {
+        return (st.clone(), false)
+    }
+    st.title = win.title.clone()
+    (st.clone(), true)
+}
+
+/// Client requests. Action codes: 0 none, 1 minimize with
+/// arg, 2 maximize with arg, 3 fullscreen with arg,
+/// 4 activate, 5 close.
+pub fn handle_request_minimize(st: WlrForeign, minimized: bool) -> (i64, bool) {
+    let _ = st
+    (1, minimized)
+}
+
+pub fn handle_request_maximize(st: WlrForeign, maximized: bool) -> (i64, bool) {
+    let _ = st
+    (2, maximized)
+}
+
+pub fn handle_request_fullscreen(st: WlrForeign, fullscreen: bool) -> (i64, bool) {
+    // labwc TODO: ignores the requested output (single output)
+    let _ = st
+    (3, fullscreen)
+}
+
+pub fn handle_request_activate(st: WlrForeign) -> i64 {
+    let _ = st
+    4
+}
+
+pub fn handle_request_close(st: WlrForeign) -> i64 {
+    let _ = st
+    5
+}
+
+/// handle_handle_destroy equivalent: drop the handle.
+pub fn handle_handle_destroy(st_in: WlrForeign) -> WlrForeign {
+    let st = st_in.clone()
+    st.has_handle = false
+    st.clone()
+}
+
+pub fn foreign_toplevel_create(st_in: WlrForeign) -> WlrForeign {
+    let st = st_in.clone()
+    st.has_handle = true
+    st.clone()
+}
+
+pub fn foreign_toplevel_destroy(st_in: WlrForeign) -> WlrForeign {
+    handle_handle_destroy(st_in.clone())
+}
+
+pub fn foreign_toplevel_set_parent(st_in: WlrForeign, parent_view_id: u64) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    if st.parent_view_id == parent_view_id {
+        return (st.clone(), false)
+    }
+    st.parent_view_id = parent_view_id
+    (st.clone(), true)
+}
+
+test "labwc wlr_foreign: sync flags, requests, parent, destroy" {
+    let wm = make_wm()
+    let win = wm.windows[0].clone()
+    let st = new_wlr_foreign(1, "Old".clone(), "old".clone(), false, false, true, false, 0)
+    let (st2, flags) = sync_from_window(st.clone(), win.clone(), 1, 0)
+    // title+app changed, activated stays true
+    assert (flags & 1) != 0 && (flags & 2) != 0 && (flags & 16) == 0
+    assert st2.title == "New" && st2.app_id == "new"
+    // focus moved away
+    let (_st3, flags3) = sync_from_window(st2.clone(), win.clone(), 99, 0)
+    assert (flags3 & 16) != 0
+    // requests
+    assert handle_request_minimize(st.clone(), true) == (1, true)
+    assert handle_request_maximize(st.clone(), false) == (2, false)
+    assert handle_request_fullscreen(st.clone(), true) == (3, true)
+    assert handle_request_activate(st.clone()) == 4
+    assert handle_request_close(st.clone()) == 5
+    let (stp, changed) = foreign_toplevel_set_parent(st.clone(), 5)
+    assert changed && stp.parent_view_id == 5
+    let (_stp2, changed2) = foreign_toplevel_set_parent(stp.clone(), 5)
+    assert !changed2
+    let gone = foreign_toplevel_destroy(st.clone())
+    assert !gone.has_handle
+}
+
+fn make_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "New".clone(), "new".clone(), 0, 0, 400, 300)
+    let _ = wm
+    let out = wm.clone()
+    out.clone()
+}

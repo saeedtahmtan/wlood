@@ -1,0 +1,64 @@
+/// Ported line-by-line from labwc
+/// src/foreign-toplevel/ext-foreign.c (file-by-file mirror).
+/// Read-only list: title/app_id updates only; destroy by
+/// either side clears the handle.
+namespace wlood.examples.labwc.src.foreign_toplevel.ext_foreign
+
+pub struct ExtForeign {
+    pub view_id: u64,
+    pub has_handle: bool,
+    pub title: str,
+    pub app_id: str,
+}
+
+pub fn ext_foreign_toplevel_init(view_id: u64, title: str, app_id: str) -> ExtForeign {
+    ExtForeign { view_id, has_handle: true, title: title.clone(), app_id: app_id.clone() }
+}
+
+pub fn handle_new_app_id(st_in: ExtForeign, app_id: str) -> (ExtForeign, bool) {
+    let st = st_in.clone()
+    if !st.has_handle || st.app_id == app_id {
+        return (st.clone(), false)
+    }
+    st.app_id = app_id.clone()
+    (st.clone(), true)
+}
+
+pub fn handle_new_title(st_in: ExtForeign, title: str) -> (ExtForeign, bool) {
+    let st = st_in.clone()
+    if !st.has_handle || st.title == title {
+        return (st.clone(), false)
+    }
+    st.title = title.clone()
+    (st.clone(), true)
+}
+
+/// handle_handle_destroy equivalent (client destroyed its
+/// handle object): drop ours without view changes.
+pub fn handle_handle_destroy(st_in: ExtForeign) -> ExtForeign {
+    let st = st_in.clone()
+    st.has_handle = false
+    st.clone()
+}
+
+/// ext_foreign_toplevel_finish equivalent.
+pub fn ext_foreign_toplevel_finish(st_in: ExtForeign) -> ExtForeign {
+    handle_handle_destroy(st_in.clone())
+}
+
+test "labwc ext_foreign: init, title/app updates only on change, finish" {
+    let st = ext_foreign_toplevel_init(1, "Doc".clone(), "code".clone())
+    assert st.has_handle && st.view_id == 1
+    let (s1, changed1) = handle_new_title(st.clone(), "Doc".clone())
+    assert !changed1
+    let (s2, changed2) = handle_new_title(s1.clone(), "Doc - edited".clone())
+    assert changed2 && s2.title == "Doc - edited"
+    let (s3, changed3) = handle_new_app_id(s2.clone(), "code".clone())
+    assert !changed3
+    let (s4, changed4) = handle_new_app_id(s3.clone(), "code2".clone())
+    assert changed4 && s4.app_id == "code2"
+    let gone = ext_foreign_toplevel_finish(s4.clone())
+    assert !gone.has_handle
+    let (_s5, changed5) = handle_new_title(gone.clone(), "x".clone())
+    assert !changed5
+}
