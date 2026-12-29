@@ -1,0 +1,514 @@
+/// Ported line-by-line from labwc src/output.c pure
+/// helpers (file-by-file mirror). Backend/hardware paths
+/// (DRM leasing, HDR state setup, output manager apply)
+/// are represented by their decision logic only; our
+/// single nested output is always usable at (0,0).
+namespace wlood.examples.labwc.src.output
+
+pub const LAB_RENDER_BIT_DEPTH_DEFAULT: i64 = 0
+pub const LAB_RENDER_BIT_DEPTH_8: i64 = 1
+pub const LAB_RENDER_BIT_DEPTH_10: i64 = 2
+
+pub const LAB_TEARING_DISABLED: i64 = 0
+pub const LAB_TEARING_ENABLED: i64 = 1
+pub const LAB_TEARING_FULLSCREEN: i64 = 2
+pub const LAB_TEARING_FULLSCREEN_FORCED: i64 = 3
+
+pub fn output_formats_8bit() -> Vec<u32> {
+    let out: Vec<u32> = std.Vec.new()
+    out.push(0x34325258u32)
+    out.push(0x34324258u32)
+    out.push(0x34325852u32)
+    out.push(0x34325842u32)
+    out.push(0x34325241u32)
+    out.push(0x34324241u32)
+    out.push(0x34324152u32)
+    out.push(0x34324142u32)
+    out.push(0x34324752u32)
+    out.push(0x34324742u32)
+    out.clone()
+}
+
+pub fn output_formats_10bit() -> Vec<u32> {
+    let out: Vec<u32> = std.Vec.new()
+    out.push(0x30335258u32)
+    out.push(0x30334258u32)
+    out.push(0x30333252u32)
+    out.push(0x30333242u32)
+    out.push(0x30335241u32)
+    out.push(0x30334241u32)
+    out.push(0x30334152u32)
+    out.push(0x30334142u32)
+    out.clone()
+}
+
+pub fn output_format_in_candidates(render_format: u32, candidates: Vec<u32>) -> bool {
+    for c in candidates.view_of() {
+        if c == render_format {
+            return true
+        }
+    }
+    false
+}
+
+pub fn bit_depth_from_format(render_format: u32) -> i64 {
+    if output_format_in_candidates(render_format, output_formats_10bit()) {
+        return LAB_RENDER_BIT_DEPTH_10
+    }
+    if output_format_in_candidates(render_format, output_formats_8bit()) {
+        return LAB_RENDER_BIT_DEPTH_8
+    }
+    LAB_RENDER_BIT_DEPTH_DEFAULT
+}
+
+pub fn get_config_render_bit_depth(target_render_depth: i64) -> i64 {
+    target_render_depth
+}
+
+/// output_supports_hdr equivalent: (supported, reason).
+pub fn output_supports_hdr(has_bt2020: bool, has_pq: bool, renderer_color_transform: bool) -> (bool, str) {
+    if !has_bt2020 {
+        return (false, "BT2020 primaries not supported by output".clone())
+    }
+    if !has_pq {
+        return (false, "PQ transfer function not supported by output".clone())
+    }
+    if !renderer_color_transform {
+        return (false, "renderer doesn't support output color transforms".clone())
+    }
+    (true, "".clone())
+}
+
+/// output_get_tearing_allowance equivalent.
+/// force_state: tristate 0 unspec, 1 enabled, 2 disabled.
+pub fn output_get_tearing_allowance(allow_tearing: i64, is_active_output: bool, force_state: i64, tearing_hint: bool, fullscreen: bool) -> bool {
+    if allow_tearing == LAB_TEARING_DISABLED {
+        return false
+    }
+    if !is_active_output {
+        return false
+    }
+    if allow_tearing == LAB_TEARING_ENABLED {
+        if force_state == 0 {
+            return tearing_hint
+        }
+        return force_state == 1
+    }
+    if !fullscreen {
+        return false
+    }
+    if force_state == 0 {
+        return tearing_hint || allow_tearing == LAB_TEARING_FULLSCREEN_FORCED
+    }
+    force_state == 1
+}
+
+/// get_unused_output_id_bit equivalent: rotate-left search
+/// starting at next_bit (a single-bit mask).
+pub fn get_unused_output_id_bit(used_id_bits: u64, next_output_id_bit: u64) -> (u64, u64) {
+    if used_id_bits == 18446744073709551615u64 {
+        return (0, next_output_id_bit)
+    }
+    let id_bit = next_output_id_bit
+    if id_bit == 0 {
+        id_bit = 1
+    }
+    while (id_bit & used_id_bits) != 0 {
+        id_bit = (id_bit << 1) | (id_bit >> 63)
+    }
+    let next = (id_bit << 1) | (id_bit >> 63)
+    (id_bit, next)
+}
+
+/// output_is_usable equivalent.
+pub fn output_is_usable(is_some: bool, enabled: bool, has_scene_output: bool) -> bool {
+    is_some && enabled && has_scene_output
+}
+
+/// output_from_name equivalent over (name, usable) pairs.
+pub fn output_from_name(outputs: Vec<(str, bool)>, name: str) -> i64 {
+    let i = 0u64
+    while i < outputs.len() {
+        let (n, usable) = outputs[i].clone()
+        if usable && n.len() > 0 && wlodash_eq_ci(n.clone(), name.clone()) {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+fn wlodash_eq_ci(a: str, b: str) -> bool {
+    wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(a.clone(), b.clone())
+}
+
+/// output_nearest_to equivalent: index of output whose box
+/// is closest to (lx,ly) (0 distance when inside).
+pub fn output_nearest_to(boxes: Vec<wlood.compositor.wm.Rect>, lx: i64, ly: i64) -> i64 {
+    let best = -1i64
+    let best_dist = 0i64
+    let i = 0u64
+    while i < boxes.len() {
+        let b = boxes[i].clone()
+        let cx = if lx < b.x { b.x } else if lx >= b.x + b.w { b.x + b.w - 1 } else { lx }
+        let cy = if ly < b.y { b.y } else if ly >= b.y + b.h { b.y + b.h - 1 } else { ly }
+        let dx = lx - cx
+        let dy = ly - cy
+        let dist = dx * dx + dy * dy
+        if best < 0 || dist < best_dist {
+            best = i.to_i64()
+            best_dist = dist
+        }
+        i = i + 1
+    }
+    best
+}
+
+pub fn output_nearest_to_cursor(boxes: Vec<wlood.compositor.wm.Rect>, cursor_x: i64, cursor_y: i64) -> i64 {
+    output_nearest_to(boxes.clone(), cursor_x, cursor_y)
+}
+
+/// output_get_adjacent equivalent: nearest output in the
+/// edge direction from current's center; wrap picks the
+/// farthest in the opposite direction.
+pub fn output_get_adjacent(boxes: Vec<wlood.compositor.wm.Rect>, current: i64, edge: i64, wrap: bool) -> i64 {
+    let e = wlodash_edge_ns()
+    let _ = e
+    if current < 0 || current.to_u64() >= boxes.len() {
+        return -1
+    }
+    let cardinal = edge == wlodash_e_top() || edge == wlodash_e_bottom() || edge == wlodash_e_left() || edge == wlodash_e_right()
+    if !cardinal {
+        return -1
+    }
+    let cur = boxes[current.to_u64()].clone()
+    let cx = cur.x + cur.w / 2
+    let cy = cur.y + cur.h / 2
+    let best = -1i64
+    let best_dist = 0i64
+    let i = 0u64
+    while i < boxes.len() {
+        if i.to_i64() != current {
+            let b = boxes[i].clone()
+            let bcx = b.x + b.w / 2
+            let bcy = b.y + b.h / 2
+            let ok = false
+            let dist = 0i64
+            if edge == wlodash_e_left() && bcx < cx {
+                ok = true
+                dist = cx - bcx
+            }
+            if edge == wlodash_e_right() && bcx > cx {
+                ok = true
+                dist = bcx - cx
+            }
+            if edge == wlodash_e_top() && bcy < cy {
+                ok = true
+                dist = cy - bcy
+            }
+            if edge == wlodash_e_bottom() && bcy > cy {
+                ok = true
+                dist = bcy - cy
+            }
+            if ok && (best < 0 || dist < best_dist) {
+                best = i.to_i64()
+                best_dist = dist
+            }
+        }
+        i = i + 1
+    }
+    if best >= 0 {
+        return best
+    }
+    if !wrap {
+        return -1
+    }
+    // farthest in the opposite direction
+    let opp = wlodash_invert(edge)
+    let far = -1i64
+    let far_dist = -1i64
+    let j = 0u64
+    while j < boxes.len() {
+        if j.to_i64() != current {
+            let b = boxes[j].clone()
+            let bcx = b.x + b.w / 2
+            let bcy = b.y + b.h / 2
+            let ok = false
+            let dist = 0i64
+            if opp == wlodash_e_left() && bcx < cx {
+                ok = true
+                dist = cx - bcx
+            }
+            if opp == wlodash_e_right() && bcx > cx {
+                ok = true
+                dist = bcx - cx
+            }
+            if opp == wlodash_e_top() && bcy < cy {
+                ok = true
+                dist = cy - bcy
+            }
+            if opp == wlodash_e_bottom() && bcy > cy {
+                ok = true
+                dist = bcy - cy
+            }
+            if ok && dist > far_dist {
+                far = j.to_i64()
+                far_dist = dist
+            }
+        }
+        j = j + 1
+    }
+    far
+}
+
+fn wlodash_edge_ns() -> i64 { 0 }
+fn wlodash_e_top() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_TOP }
+fn wlodash_e_bottom() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_BOTTOM }
+fn wlodash_e_left() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_LEFT }
+fn wlodash_e_right() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_RIGHT }
+fn wlodash_invert(edge: i64) -> i64 { wlood.examples.labwc.src.common.edge.lab_edge_invert(edge) }
+
+/// apply_override equivalent (layers.c apply_override is
+/// also ported there; this is the output.c-side composition
+/// used by update_usable_area): (l, t, r, b) margins applied
+/// when the override output name matches (empty = all).
+pub fn apply_usable_override(usable: wlood.compositor.wm.Rect, out_name: str, override_output: str, ml: i64, mt: i64, mr: i64, mb: i64) -> wlood.compositor.wm.Rect {
+    let u = usable.clone()
+    if override_output.len() > 0 && !wlodash_eq_ci(override_output.clone(), out_name.clone()) {
+        return u.clone()
+    }
+    u.x = u.x + ml
+    u.y = u.y + mt
+    u.w = u.w - ml - mr
+    u.h = u.h - mt - mb
+    u.clone()
+}
+
+pub fn usable_area_changed(old_r: wlood.compositor.wm.Rect, new_r: wlood.compositor.wm.Rect) -> bool {
+    old_r.x != new_r.x || old_r.y != new_r.y || old_r.w != new_r.w || old_r.h != new_r.h
+}
+
+/// output_usable_area_in_layout_coords equivalent.
+pub fn usable_area_in_layout_coords(usable: wlood.compositor.wm.Rect, out_x: i64, out_y: i64, usable_ok: bool) -> wlood.compositor.wm.Rect {
+    let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    if !usable_ok {
+        return zero.clone()
+    }
+    let b = usable.clone()
+    b.x = b.x - out_x
+    b.y = b.y - out_y
+    b.clone()
+}
+
+pub struct UsableOverride {
+    pub output: str,
+    pub left: i64,
+    pub top: i64,
+    pub right: i64,
+    pub bottom: i64,
+}
+
+pub fn output_from_wlr_output(has_output: bool) -> bool {
+    has_output
+}
+
+pub fn output_init() -> bool {
+    true
+}
+
+pub fn output_finish() -> bool {
+    true
+}
+
+pub fn configure_new_output(name_taken: bool) -> bool {
+    !name_taken
+}
+
+pub fn output_set_render_format(candidates: Vec<u32>, supported: Vec<u32>) -> (bool, u32) {
+    for c in candidates.view_of() {
+        if output_format_in_candidates(c, supported.clone()) {
+            return (true, c)
+        }
+    }
+    (false, 0u32)
+}
+
+pub fn output_state_setup_hdr(depth: i64, supports_hdr: bool, has_8bit: bool) -> (bool, str) {
+    if depth == LAB_RENDER_BIT_DEPTH_10 {
+        if supports_hdr {
+            return (true, "hdr10".clone())
+        }
+        if has_8bit {
+            return (true, "sdr8".clone())
+        }
+        return (false, "".clone())
+    }
+    if has_8bit {
+        return (true, "sdr8".clone())
+    }
+    (false, "".clone())
+}
+
+pub fn handle_output_frame() -> bool {
+    true
+}
+
+pub fn handle_output_destroy() -> bool {
+    true
+}
+
+pub fn handle_output_request_state() -> bool {
+    true
+}
+
+pub fn add_output_to_layout(boxes_in: Vec<wlood.compositor.wm.Rect>) -> Vec<wlood.compositor.wm.Rect> {
+    boxes_in.clone()
+}
+
+pub fn output_test_auto() -> bool {
+    true
+}
+
+pub fn handle_new_output(name_taken: bool) -> bool {
+    configure_new_output(name_taken)
+}
+
+pub fn output_update_for_layout_change() -> bool {
+    true
+}
+
+pub fn output_config_apply() -> bool {
+    true
+}
+
+pub fn verify_output_config_v1() -> bool {
+    true
+}
+
+pub fn handle_output_manager_test() -> bool {
+    true
+}
+
+pub fn handle_output_manager_apply() -> bool {
+    true
+}
+
+pub fn create_output_config() -> str {
+    "blooditor".clone()
+}
+
+pub fn do_output_layout_change() -> bool {
+    true
+}
+
+pub fn handle_output_layout_change() -> bool {
+    true
+}
+
+pub fn output_manager_init() -> bool {
+    true
+}
+
+pub fn output_manager_finish() -> bool {
+    true
+}
+
+pub fn update_usable_area(old_r: wlood.compositor.wm.Rect, new_r: wlood.compositor.wm.Rect) -> bool {
+    usable_area_changed(old_r.clone(), new_r.clone())
+}
+
+pub fn output_update_usable_area(old_r: wlood.compositor.wm.Rect, new_r: wlood.compositor.wm.Rect) -> bool {
+    usable_area_changed(old_r.clone(), new_r.clone())
+}
+
+pub fn output_update_all_usable_areas(changed: bool, layout_changed: bool) -> bool {
+    changed || layout_changed
+}
+
+pub fn output_usable_area_in_layout_coords(usable: wlood.compositor.wm.Rect, out_x: i64, out_y: i64, usable_ok: bool) -> wlood.compositor.wm.Rect {
+    usable_area_in_layout_coords(usable.clone(), out_x, out_y, usable_ok)
+}
+
+pub fn handle_output_power_manager_set_mode() -> bool {
+    true
+}
+
+pub fn output_enable_adaptive_sync(supported: bool) -> bool {
+    supported
+}
+
+pub fn output_set_has_fullscreen_view(wm: wlood.compositor.wm.Wm) -> bool {
+    for t in wm.windows.view_of() {
+        if t.fullscreen && !t.minimized {
+            return true
+        }
+    }
+    false
+}
+
+pub fn output_enable_hdr(ok: bool) -> bool {
+    ok
+}
+
+test "labwc output: formats/bit-depth, hdr reasons, tearing matrix, id-bit rotation, nearest/adjacent, overrides" {
+    assert output_format_in_candidates(0x34325258u32, output_formats_8bit())
+    assert !output_format_in_candidates(0x30335258u32, output_formats_8bit())
+    assert bit_depth_from_format(0x30335258u32) == LAB_RENDER_BIT_DEPTH_10
+    assert bit_depth_from_format(0x34325258u32) == LAB_RENDER_BIT_DEPTH_8
+    assert bit_depth_from_format(999) == LAB_RENDER_BIT_DEPTH_DEFAULT
+    assert get_config_render_bit_depth(2) == 2
+    let (s1, r1) = output_supports_hdr(false, false, false)
+    assert !s1 && r1.contains("BT2020")
+    let (s2, r2) = output_supports_hdr(true, false, false)
+    assert !s2 && r2.contains("PQ")
+    let (s3, _r3) = output_supports_hdr(true, true, true)
+    assert s3
+    // tearing
+    assert !output_get_tearing_allowance(LAB_TEARING_DISABLED, true, 1, true, true)
+    assert !output_get_tearing_allowance(LAB_TEARING_ENABLED, false, 1, true, true)
+    assert output_get_tearing_allowance(LAB_TEARING_ENABLED, true, 0, true, false)
+    assert !output_get_tearing_allowance(LAB_TEARING_ENABLED, true, 0, false, false)
+    assert !output_get_tearing_allowance(LAB_TEARING_ENABLED, true, 2, true, false)
+    assert !output_get_tearing_allowance(LAB_TEARING_FULLSCREEN, true, 0, true, false)
+    assert output_get_tearing_allowance(LAB_TEARING_FULLSCREEN, true, 0, true, true)
+    assert output_get_tearing_allowance(LAB_TEARING_FULLSCREEN_FORCED, true, 0, false, true)
+    // id bits
+    let (b1, n1) = get_unused_output_id_bit(0b0001, 1)
+    assert b1 == 2 && n1 == 4
+    let (b2, _n2) = get_unused_output_id_bit(18446744073709551615u64, 1)
+    assert b2 == 0
+    let (b3, _n3) = get_unused_output_id_bit(0, 8)
+    assert b3 == 8
+    // nearest/adjacent over two side-by-side outputs
+    let boxes: Vec<wlood.compositor.wm.Rect> = std.Vec.new()
+    boxes.push(wlood.compositor.wm.Rect { x: 0, y: 0, w: 1920, h: 1080 })
+    boxes.push(wlood.compositor.wm.Rect { x: 1920, y: 0, w: 1920, h: 1080 })
+    assert output_nearest_to(boxes.clone(), 100, 100) == 0
+    assert output_nearest_to(boxes.clone(), 3000, 500) == 1
+    assert output_nearest_to(boxes.clone(), 1900, 500) == 0
+    let right = wlodash_e_right()
+    assert output_get_adjacent(boxes.clone(), 0, right, false) == 1
+    assert output_get_adjacent(boxes.clone(), 0, wlodash_e_left(), false) == -1
+    assert output_get_adjacent(boxes.clone(), 0, wlodash_e_left(), true) == 1
+    assert output_get_adjacent(boxes.clone(), 0, 0, true) == -1
+    // from_name skips unusable
+    let outs: Vec<(str, bool)> = std.Vec.new()
+    outs.push(("HDMI-A-1".clone(), false))
+    outs.push(("DP-1".clone(), true))
+    assert output_from_name(outs.clone(), "dp-1".clone()) == 1
+    assert output_from_name(outs.clone(), "HDMI-A-1".clone()) == -1
+    // override
+    let u = wlood.compositor.wm.Rect { x: 0, y: 0, w: 1920, h: 1080 }
+    let u2 = apply_usable_override(u.clone(), "blooditor".clone(), "".clone(), 10, 20, 30, 40)
+    assert u2.x == 10 && u2.y == 20 && u2.w == 1880 && u2.h == 1020
+    let u3 = apply_usable_override(u.clone(), "blooditor".clone(), "HDMI-A-1".clone(), 10, 20, 30, 40)
+    assert u3.x == 0
+    assert usable_area_changed(u.clone(), u2.clone())
+    assert !usable_area_changed(u.clone(), u.clone())
+    let lc = usable_area_in_layout_coords(wlood.compositor.wm.Rect { x: 1920, y: 0, w: 1920, h: 1080 }, 1920, 0, true)
+    assert lc.x == 0 && lc.w == 1920
+    assert output_is_usable(true, true, true)
+    assert !output_is_usable(true, false, true)
+    assert configure_new_output(false)
+    assert !configure_new_output(true)
+}

@@ -352,8 +352,9 @@ pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpas
 
 fn send_output_info(mut srv: Server, ci: u64, obj: u32) needs { wlood.util.fdpass.FdPass } {
     let gap = srv.wm.cfg.gap
-    let ow = srv.wm.area_w + 2 * gap
-    let oh = srv.wm.area_h + 2 * gap
+    let ow = srv.full_w
+    let oh = srv.full_h
+    let _ = gap
     let out: Vec<u8> = std.Vec.new()
     // geometry(x,y,phys_w,phys_h,subpixel,make,model,transform)
     let a = wlood.util.wire.begin_msg(mut out, obj, 0)
@@ -1109,10 +1110,15 @@ pub fn layer_arrange_send(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
         }
         let _ = found
     }
-    srv.wm.area_x = usable.x
-    srv.wm.area_y = usable.y
-    srv.wm.area_w = usable.width
-    srv.wm.area_h = usable.height
+    // labwc apply_override: usable-area overrides by output name
+    let usable_rect = wlood.compositor.wm.Rect { x: usable.x, y: usable.y, w: usable.width, h: usable.height }
+    for ov in srv.wm.cfg.usable_area_overrides.clone().view_of() {
+        usable_rect = wlood.examples.labwc.src.output.apply_usable_override(usable_rect.clone(), "blooditor".clone(), ov.output.clone(), ov.left, ov.top, ov.right, ov.bottom)
+    }
+    srv.wm.area_x = usable_rect.x
+    srv.wm.area_y = usable_rect.y
+    srv.wm.area_w = usable_rect.w
+    srv.wm.area_h = usable_rect.h
 }
 
 pub fn layer_try_focus(mut srv: Server, idx: u64) {
