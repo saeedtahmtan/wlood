@@ -96,6 +96,7 @@ pub struct Wm {
     pub cursor_hidden: bool,
     pub held_mods: u32,
     pub debug_dump_requested: bool,
+    pub ks: wlood.examples.labwc.src.input.key_state.KeyState,
     pub now_ms: i64,
     pub mag: wlood.examples.labwc.src.magnifier.Magnifier,
     pub overlay: wlood.examples.labwc.src.overlay.OverlayState,
@@ -116,7 +117,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, debug_dump_requested: false, now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, debug_dump_requested: false, ks: wlood.examples.labwc.src.input.key_state.new_key_state(), now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
     }
 }
 
@@ -1677,6 +1678,9 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
             if idx >= 0 {
                 wm.windows[idx.to_u64()].decorations = arg_num != 0
             }
+        }
+        wlood.compositor.config.ActionKind.DebugToggleKeyStateIndicator => {
+            wm.ks = wlood.examples.labwc.src.input.key_state.key_state_indicator_toggle(wm.ks.clone())
         }
         wlood.compositor.config.ActionKind.Debug => {
             wm.debug_dump_requested = true

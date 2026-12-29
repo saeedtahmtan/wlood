@@ -1,0 +1,222 @@
+/// Ported line-by-line from labwc src/input/key-state.c
+/// (file-by-file mirror). Debug indicator scene buffers
+/// become text lines (key_state_indicator_lines); the
+/// pressed/bound/pressed_sent sets track which physical
+/// keys were consumed by keybinds.
+namespace wlood.examples.labwc.src.input.key_state
+
+pub struct KeyState {
+    pub pressed: wlood.examples.labwc.src.common.set.LabSet,
+    pub bound: wlood.examples.labwc.src.common.set.LabSet,
+    pub pressed_sent: wlood.examples.labwc.src.common.set.LabSet,
+    pub show_debug_indicator: bool,
+}
+
+pub fn new_key_state() -> KeyState {
+    KeyState {
+        pressed: wlood.examples.labwc.src.common.set.new_set(),
+        bound: wlood.examples.labwc.src.common.set.new_set(),
+        pressed_sent: wlood.examples.labwc.src.common.set.new_set(),
+        show_debug_indicator: false,
+    }
+}
+
+pub fn key_state_set_pressed(state_in: KeyState, keycode: u32, is_pressed: bool) -> KeyState {
+    let state = state_in.clone()
+    if is_pressed {
+        wlood.examples.labwc.src.common.set.lab_set_add(mut state.pressed, keycode)
+    } else {
+        wlood.examples.labwc.src.common.set.lab_set_remove(mut state.pressed, keycode)
+    }
+    state.clone()
+}
+
+pub fn key_state_store_pressed_key_as_bound(state_in: KeyState, keycode: u32) -> KeyState {
+    let state = state_in.clone()
+    wlood.examples.labwc.src.common.set.lab_set_add(mut state.bound, keycode)
+    state.clone()
+}
+
+pub fn key_state_corresponding_press_event_was_bound(state: KeyState, keycode: u32) -> bool {
+    let bound = state.bound.clone()
+    wlood.examples.labwc.src.common.set.lab_set_contains(mut bound, keycode)
+}
+
+pub fn key_state_bound_key_remove(state_in: KeyState, keycode: u32) -> KeyState {
+    let state = state_in.clone()
+    wlood.examples.labwc.src.common.set.lab_set_remove(mut state.bound, keycode)
+    state.clone()
+}
+
+pub fn key_state_nr_bound_keys(state: KeyState) -> i64 {
+    state.bound.values.len().to_i64()
+}
+
+/// key_state_pressed_sent_keycodes equivalent:
+/// pressed_sent = pressed - bound (keys clients should see).
+pub fn key_state_pressed_sent_keycodes(state_in: KeyState) -> (KeyState, Vec<u32>) {
+    let state = state_in.clone()
+    let sent = state.pressed.clone()
+    for kc in state.bound.values.view_of() {
+        wlood.examples.labwc.src.common.set.lab_set_remove(mut sent, kc)
+    }
+    state.pressed_sent = sent.clone()
+    (state.clone(), sent.values.clone())
+}
+
+pub fn key_state_nr_pressed_sent_keycodes(state: KeyState) -> i64 {
+    state.pressed_sent.values.len().to_i64()
+}
+
+pub fn key_state_indicator_toggle(state_in: KeyState) -> KeyState {
+    let state = state_in.clone()
+    state.show_debug_indicator = !state.show_debug_indicator
+    state.clone()
+}
+
+/// modifier_to_name equivalent (wlr modifier bits 0..7).
+pub fn modifier_to_name(modifier: u32) -> str {
+    if modifier == 1 {
+        return "S".clone()
+    }
+    if modifier == 2 {
+        return "caps".clone()
+    }
+    if modifier == 4 {
+        return "C".clone()
+    }
+    if modifier == 8 {
+        return "A".clone()
+    }
+    if modifier == 16 {
+        return "numlock".clone()
+    }
+    if modifier == 32 {
+        return "H".clone()
+    }
+    if modifier == 64 {
+        return "W".clone()
+    }
+    if modifier == 128 {
+        return "M".clone()
+    }
+    "?".clone()
+}
+
+fn keycode_to_keyname(keycode: u32) -> str {
+    // keycode_to_keyname in C resolves via a compiled keymap;
+    // the host key_name table in blooditor is the equivalent
+    // source in our nested compositor (evdev code -> name).
+    crate_key_name(keycode)
+}
+
+fn crate_key_name(keycode: u32) -> str {
+    wlood.examples.blooditor.blooditor.key_name(keycode)
+}
+
+fn cat(a: str, b: str) -> str {
+    let out: Vec<u8> = std.Vec.new()
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let i = 0u64
+    while i < ab.len() {
+        out.push(ab[i])
+        i = i + 1
+    }
+    let j = 0u64
+    while j < bb.len() {
+        out.push(bb[j])
+        j = j + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+fn set_line(label: str, set: wlood.examples.labwc.src.common.set.LabSet) -> str {
+    let out = label.clone()
+    for kc in set.values.view_of() {
+        out = cat(cat(cat(cat(out.clone(), keycode_to_keyname(kc)), " (".clone()), itoa(kc.to_i64())), "), ".clone())
+    }
+    out.clone()
+}
+
+fn itoa(v: i64) -> str {
+    let neg = v < 0
+    let n = if neg { -v } else { v }
+    let digits: Vec<u8> = std.Vec.new()
+    if n == 0 {
+        digits.push(48u8)
+    }
+    while n > 0 {
+        digits.push(48u8 + (n % 10).to_u8())
+        n = n / 10
+    }
+    let out: Vec<u8> = std.Vec.new()
+    if neg {
+        out.push(45u8)
+    }
+    let i = digits.len()
+    while i > 0 {
+        i = i - 1
+        out.push(digits[i])
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+/// update_key_indicator_callback equivalent (text lines):
+/// pressed=, bound=, pressed_sent=, modifiers= lines.
+pub fn key_state_indicator_lines(state: KeyState, all_modifiers: u32) -> Vec<str> {
+    let lines: Vec<str> = std.Vec.new()
+    if !state.show_debug_indicator {
+        return lines.clone()
+    }
+    let (computed, _sent) = key_state_pressed_sent_keycodes(state.clone())
+    lines.push(set_line("pressed=".clone(), computed.pressed.clone()))
+    lines.push(set_line("bound=".clone(), computed.bound.clone()))
+    lines.push(set_line("pressed_sent=".clone(), computed.pressed_sent.clone()))
+    let mods = "modifiers=".clone()
+    let bit = 0i64
+    while bit <= 7 {
+        let m = 1u32 << bit.to_u32()
+        if (all_modifiers & m) != 0 {
+            mods = cat(cat(mods.clone(), modifier_to_name(m)), ", ".clone())
+        }
+        bit = bit + 1
+    }
+    mods = cat(cat(mods.clone(), "(".clone()), itoa(all_modifiers.to_i64()))
+    mods = cat(mods.clone(), ")".clone())
+    lines.push(mods)
+    lines.clone()
+}
+
+pub fn key_state_indicator_update(state: KeyState) -> bool {
+    state.show_debug_indicator
+}
+
+test "labwc key_state: pressed/bound/sent subtraction, modifiers, indicator lines" {
+    let st = new_key_state()
+    let st = key_state_set_pressed(st.clone(), 30, true)
+    let st = key_state_set_pressed(st.clone(), 56, true)
+    let st = key_state_store_pressed_key_as_bound(st.clone(), 30)
+    assert key_state_corresponding_press_event_was_bound(st.clone(), 30)
+    assert !key_state_corresponding_press_event_was_bound(st.clone(), 56)
+    assert key_state_nr_bound_keys(st.clone()) == 1
+    let (st2, sent) = key_state_pressed_sent_keycodes(st.clone())
+    assert sent.len() == 1 && sent[0] == 56
+    assert key_state_nr_pressed_sent_keycodes(st2.clone()) == 1
+    let st3 = key_state_bound_key_remove(st2.clone(), 30)
+    assert key_state_nr_bound_keys(st3.clone()) == 0
+    let st4 = key_state_set_pressed(st3.clone(), 56, false)
+    let (_st5, sent2) = key_state_pressed_sent_keycodes(st4.clone())
+    assert sent2.len() == 1 && sent2[0] == 30
+    assert modifier_to_name(1) == "S"
+    assert modifier_to_name(8) == "A"
+    assert modifier_to_name(64) == "W"
+    assert modifier_to_name(999) == "?"
+    let on = key_state_indicator_toggle(st.clone())
+    assert on.show_debug_indicator
+    let lines = key_state_indicator_lines(on.clone(), 72)
+    assert lines.len() == 4
+    assert lines[0].starts_with("pressed=")
+    assert lines[3].contains("A") && lines[3].contains("W")
+    assert key_state_indicator_lines(st.clone(), 0).len() == 0
+}

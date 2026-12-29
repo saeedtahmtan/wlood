@@ -2025,6 +2025,16 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
         out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: ov.x, y: ov.y, w: bw3, h: ov.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: orr, g: og, b: ob, surf_client: 0, surf_id: 0 })
         out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: ov.x + ov.w - bw3, y: ov.y, w: bw3, h: ov.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: orr, g: og, b: ob, surf_client: 0, surf_id: 0 })
     }
+    if wm.ks.show_debug_indicator {
+        let (computed_ks, _sent) = wlood.examples.labwc.src.input.key_state.key_state_pressed_sent_keycodes(wm.ks.clone())
+        let wlr_mods = (if (wm.held_mods & wlood.compositor.config.MOD_SHIFT) != 0 { 1u32 } else { 0u32 }) | (if (wm.held_mods & wlood.compositor.config.MOD_CTRL) != 0 { 4u32 } else { 0u32 }) | (if (wm.held_mods & wlood.compositor.config.MOD_ALT) != 0 { 8u32 } else { 0u32 }) | (if (wm.held_mods & wlood.compositor.config.MOD_SUPER) != 0 { 64u32 } else { 0u32 })
+        let lines = wlood.examples.labwc.src.input.key_state.key_state_indicator_lines(computed_ks.clone(), wlr_mods)
+        let li = 0u64
+        while li < lines.len() {
+            out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: 0, y: li.to_i64() * 20, w: 800, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: lines[li].clone(), r: 255, g: 255, b: 255, surf_client: 0, surf_id: 0 })
+            li = li + 1
+        }
+    }
     if wm.switcher_on {
         let cands = wlood.compositor.wm.switcher_candidates(wm.clone())
         if cands.len() > 0 {
@@ -2401,7 +2411,14 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
             if !consumed {
                 wlood.examples.blooditor.server.seat_keyboard_key(mut app.srv, ev.time.to_u32(), ev.key, ev.state)
             }
+            app.srv.wm.ks = wlood.examples.labwc.src.input.key_state.key_state_set_pressed(app.srv.wm.ks.clone(), ev.key, ev.state == 1)
+            if consumed && ev.state == 1 && kname != "Alt_L" && kname != "Alt_R" && kname != "Control_L" && kname != "Control_R" && kname != "Shift_L" && kname != "Shift_R" && kname != "Super_L" && kname != "Super_R" && kname != "Meta_L" && kname != "Meta_R" {
+                app.srv.wm.ks = wlood.examples.labwc.src.input.key_state.key_state_store_pressed_key_as_bound(app.srv.wm.ks.clone(), ev.key)
+            }
             if ev.state != 1 && kname != "" {
+                if wlood.examples.labwc.src.input.key_state.key_state_corresponding_press_event_was_bound(app.srv.wm.ks.clone(), ev.key) {
+                    app.srv.wm.ks = wlood.examples.labwc.src.input.key_state.key_state_bound_key_remove(app.srv.wm.ks.clone(), ev.key)
+                }
                 // Alt release commits the window switcher
                 wlood.compositor.wm.handle_key_release(mut app.srv.wm, kname.clone())
             }
