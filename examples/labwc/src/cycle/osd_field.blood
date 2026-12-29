@@ -1,0 +1,422 @@
+/// Ported line-by-line from labwc src/cycle/osd-field.c
+/// (file-by-file mirror). Desktop-entry name falls back to
+/// the trimmed identifier (no sfdo state in the WM).
+namespace wlood.examples.labwc.src.cycle.osd_field
+
+pub const LAB_FIELD_NONE: i64 = 0
+pub const LAB_FIELD_TYPE: i64 = 1
+pub const LAB_FIELD_TYPE_SHORT: i64 = 2
+pub const LAB_FIELD_IDENTIFIER: i64 = 3
+pub const LAB_FIELD_TRIMMED_IDENTIFIER: i64 = 4
+pub const LAB_FIELD_ICON: i64 = 5
+pub const LAB_FIELD_DESKTOP_ENTRY_NAME: i64 = 6
+pub const LAB_FIELD_TITLE: i64 = 7
+pub const LAB_FIELD_TITLE_SHORT: i64 = 8
+pub const LAB_FIELD_WORKSPACE: i64 = 9
+pub const LAB_FIELD_WORKSPACE_SHORT: i64 = 10
+pub const LAB_FIELD_WIN_STATE: i64 = 11
+pub const LAB_FIELD_WIN_STATE_ALL: i64 = 12
+pub const LAB_FIELD_OUTPUT: i64 = 13
+pub const LAB_FIELD_OUTPUT_SHORT: i64 = 14
+pub const LAB_FIELD_CUSTOM: i64 = 15
+pub const LAB_FIELD_COUNT: i64 = 16
+
+pub struct OsdField {
+    pub content: i64,
+    pub width: i64,
+    pub format: str,
+}
+
+pub fn new_field(content: i64, width: i64) -> OsdField {
+    OsdField { content, width, format: "".clone() }
+}
+
+/// Default fields (rcxml load_default_window_switcher_fields
+/// with libsfdo): icon 5, desktop_entry_name 30, title 65.
+pub fn default_fields() -> Vec<OsdField> {
+    let out: Vec<OsdField> = std.Vec.new()
+    out.push(new_field(LAB_FIELD_ICON, 5))
+    out.push(new_field(LAB_FIELD_DESKTOP_ENTRY_NAME, 30))
+    out.push(new_field(LAB_FIELD_TITLE, 65))
+    out.clone()
+}
+
+/// get_identifier equivalent.
+pub fn get_identifier(app_id: str, trim: bool) -> str {
+    if trim && app_id.starts_with("org.") {
+        let ab: [u8] = app_id
+        let rest = str.from_utf8_lossy(ab[4 ..])
+        let rb: [u8] = rest
+        let i = 0u64
+        while i < rb.len() {
+            if rb[i] == 46 {
+                return str.from_utf8_lossy(rb[i + 1 ..])
+            }
+            i = i + 1
+        }
+    }
+    app_id.clone()
+}
+
+pub fn get_desktop_name(app_id: str) -> str {
+    get_identifier(app_id.clone(), true)
+}
+
+pub fn get_type(short_form: bool) -> str {
+    if short_form {
+        return "[W]".clone()
+    }
+    "[xdg-shell]".clone()
+}
+
+/// get_title_if_different equivalent.
+pub fn get_title_if_different(win: wlood.compositor.wm.Window) -> (bool, str) {
+    let identifier = get_identifier(win.app_id.clone(), false)
+    if identifier == win.title {
+        return (false, "".clone())
+    }
+    (true, win.title.clone())
+}
+
+fn workspace_name(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
+    if win.desktop >= 0 && win.desktop.to_u64() < wm.cfg.desktops.len() {
+        return wm.cfg.desktops[win.desktop.to_u64()].clone()
+    }
+    "".clone()
+}
+
+/// Field content for one window (icon handled by caller).
+pub fn cycle_osd_field_get_content(field: OsdField, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
+    let c = field.content
+    if c == LAB_FIELD_TYPE {
+        return get_type(false)
+    }
+    if c == LAB_FIELD_TYPE_SHORT {
+        return get_type(true)
+    }
+    if c == LAB_FIELD_IDENTIFIER {
+        return get_identifier(win.app_id.clone(), false)
+    }
+    if c == LAB_FIELD_TRIMMED_IDENTIFIER {
+        return get_identifier(win.app_id.clone(), true)
+    }
+    if c == LAB_FIELD_DESKTOP_ENTRY_NAME {
+        return get_desktop_name(win.app_id.clone())
+    }
+    if c == LAB_FIELD_TITLE {
+        return win.title.clone()
+    }
+    if c == LAB_FIELD_TITLE_SHORT {
+        let (has, t) = get_title_if_different(win.clone())
+        if has {
+            return t
+        }
+        return "".clone()
+    }
+    if c == LAB_FIELD_WORKSPACE {
+        return workspace_name(wm.clone(), win.clone())
+    }
+    if c == LAB_FIELD_WORKSPACE_SHORT {
+        if wm.cfg.desktops.len() > 1 {
+            return workspace_name(wm.clone(), win.clone())
+        }
+        return "".clone()
+    }
+    if c == LAB_FIELD_WIN_STATE {
+        if win.minimized {
+            return "m".clone()
+        }
+        if win.shaded {
+            return "s".clone()
+        }
+        if win.maximized {
+            return "M".clone()
+        }
+        if win.fullscreen {
+            return "F".clone()
+        }
+        return " ".clone()
+    }
+    if c == LAB_FIELD_WIN_STATE_ALL {
+        let out = "".clone()
+        out = cat(out.clone(), if win.minimized { "m".clone() } else { " ".clone() })
+        out = cat(out.clone(), if win.shaded { "s".clone() } else { " ".clone() })
+        out = cat(out.clone(), if win.maximized { "M".clone() } else { " ".clone() })
+        out = cat(out.clone(), if win.fullscreen { "F".clone() } else { " ".clone() })
+        return out
+    }
+    if c == LAB_FIELD_OUTPUT {
+        return "WL-1".clone()
+    }
+    if c == LAB_FIELD_OUTPUT_SHORT {
+        return "".clone()
+    }
+    if c == LAB_FIELD_CUSTOM {
+        return cycle_osd_field_set_custom(field.format.clone(), wm.clone(), win.clone())
+    }
+    "".clone()
+}
+
+fn cat(a: str, b: str) -> str {
+    let out: Vec<u8> = std.Vec.new()
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let i = 0u64
+    while i < ab.len() {
+        out.push(ab[i])
+        i = i + 1
+    }
+    let j = 0u64
+    while j < bb.len() {
+        out.push(bb[j])
+        j = j + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+fn converter_for(ch: u8) -> i64 {
+    // fmt_char -> LAB_FIELD_* content id (0 = none/invalid)
+    if ch == 66 {
+        return LAB_FIELD_TYPE
+    }
+    if ch == 98 {
+        return LAB_FIELD_TYPE_SHORT
+    }
+    if ch == 83 {
+        return LAB_FIELD_WIN_STATE_ALL
+    }
+    if ch == 115 {
+        return LAB_FIELD_WIN_STATE
+    }
+    if ch == 73 {
+        return LAB_FIELD_IDENTIFIER
+    }
+    if ch == 105 {
+        return LAB_FIELD_TRIMMED_IDENTIFIER
+    }
+    if ch == 110 {
+        return LAB_FIELD_DESKTOP_ENTRY_NAME
+    }
+    if ch == 87 {
+        return LAB_FIELD_WORKSPACE
+    }
+    if ch == 119 {
+        return LAB_FIELD_WORKSPACE_SHORT
+    }
+    if ch == 79 {
+        return LAB_FIELD_OUTPUT
+    }
+    if ch == 111 {
+        return LAB_FIELD_OUTPUT_SHORT
+    }
+    if ch == 84 {
+        return LAB_FIELD_TITLE
+    }
+    if ch == 116 {
+        return LAB_FIELD_TITLE_SHORT
+    }
+    0
+}
+
+/// cycle_osd_field_set_custom equivalent: %-Ns/%Ns padding
+/// around single-letter conversions; invalid conversions
+/// are dropped (C logs an error). fmt max length 8.
+pub fn cycle_osd_field_set_custom(format: str, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
+    let bytes: [u8] = format
+    let out = "".clone()
+    let fmt = "".clone()
+    let in_fmt = false
+    let i = 0u64
+    while i < bytes.len() {
+        let c = bytes[i]
+        if !in_fmt {
+            if c == 37 {
+                in_fmt = true
+                fmt = "%".clone()
+            } else {
+                out = cat(out.clone(), str.from_utf8_lossy([c]))
+            }
+            i = i + 1
+            continue
+        }
+        if c == 45 || (c >= 48 && c <= 57) {
+            if fmt.len().to_i64() >= 6 {
+                // would exceed LAB_FIELD_SINGLE_FMT_MAX_LEN
+            } else {
+                fmt = cat(fmt.clone(), str.from_utf8_lossy([c]))
+            }
+            i = i + 1
+            continue
+        }
+        let content = converter_for(c)
+        if content != 0 {
+            let f = new_field(content, 0)
+            let value = cycle_osd_field_get_content(f, wm.clone(), win.clone())
+            out = cat(out.clone(), snprintf_pad(fmt.clone(), value.clone()))
+        }
+        in_fmt = false
+        fmt = "".clone()
+        i = i + 1
+    }
+    out.clone()
+}
+
+/// snprintf(fmt, value) for "%s" / "%-Ns" / "%Ns".
+fn snprintf_pad(fmt: str, value: str) -> str {
+    let fb: [u8] = fmt
+    let left_justify = false
+    let width: i64 = 0
+    let i = 1u64
+    while i < fb.len() {
+        if fb[i] == 45 {
+            left_justify = true
+        } else if fb[i] >= 48 && fb[i] <= 57 {
+            width = width * 10 + (fb[i] - 48).to_i64()
+        }
+        i = i + 1
+    }
+    let vlen = value.len().to_i64()
+    if vlen >= width {
+        return value.clone()
+    }
+    let pad = repeat_spaces(width - vlen)
+    if left_justify {
+        return cat(value.clone(), pad.clone())
+    }
+    cat(pad.clone(), value.clone())
+}
+
+fn repeat_spaces(n: i64) -> str {
+    let out: Vec<u8> = std.Vec.new()
+    let i = 0i64
+    while i < n {
+        out.push(32u8)
+        i = i + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+/// cycle_osd_field_arg_from_xml_node equivalent.
+pub fn cycle_osd_field_arg_from_xml_node(field_in: OsdField, nodename: str, content: str) -> (OsdField, bool) {
+    let field = field_in.clone()
+    if nodename == "content" {
+        if content == "type" {
+            field.content = LAB_FIELD_TYPE
+        } else if content == "type_short" {
+            field.content = LAB_FIELD_TYPE_SHORT
+        } else if content == "app_id" || content == "identifier" {
+            field.content = LAB_FIELD_IDENTIFIER
+        } else if content == "trimmed_identifier" {
+            field.content = LAB_FIELD_TRIMMED_IDENTIFIER
+        } else if content == "icon" {
+            field.content = LAB_FIELD_ICON
+        } else if content == "desktop_entry_name" {
+            field.content = LAB_FIELD_DESKTOP_ENTRY_NAME
+        } else if content == "title" {
+            field.content = LAB_FIELD_TITLE
+        } else if content == "workspace" {
+            field.content = LAB_FIELD_WORKSPACE
+        } else if content == "state" {
+            field.content = LAB_FIELD_WIN_STATE
+        } else if content == "output" {
+            field.content = LAB_FIELD_OUTPUT
+        } else if content == "custom" {
+            field.content = LAB_FIELD_CUSTOM
+        } else {
+            return (field.clone(), false)
+        }
+        return (field.clone(), true)
+    }
+    if nodename == "format" {
+        field.format = content.clone()
+        return (field.clone(), true)
+    }
+    if nodename == "width" {
+        if !content.ends_with("%") {
+            return (field.clone(), false)
+        }
+        field.width = atoi_clamped(content.clone())
+        return (field.clone(), true)
+    }
+    (field.clone(), false)
+}
+
+fn atoi_clamped(s: str) -> i64 {
+    // C atoi: leading integer, stops at first non-digit
+    let bytes: [u8] = s
+    let v: i64 = 0
+    let neg = false
+    let i = 0u64
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c == 45 && i == 0 {
+            neg = true
+        } else if c >= 48 && c <= 57 {
+            v = v * 10 + (c - 48).to_i64()
+        } else {
+            break
+        }
+        i = i + 1
+    }
+    if neg { -v } else { v }
+}
+
+/// cycle_osd_field_is_valid equivalent.
+pub fn cycle_osd_field_is_valid(field: OsdField) -> bool {
+    if field.content == LAB_FIELD_NONE {
+        return false
+    }
+    if field.content == LAB_FIELD_CUSTOM && field.format.len() == 0 {
+        return false
+    }
+    if field.width == 0 {
+        return false
+    }
+    true
+}
+
+pub fn cycle_osd_field_free(field: OsdField) -> OsdField {
+    let out = field.clone()
+    out.format = "".clone()
+    out.content = LAB_FIELD_NONE
+    out.clone()
+}
+
+test "labwc osd_field: identifier trim, content getters, custom format padding, xml args" {
+    let wm = make_wm()
+    let win = wm.windows[0].clone()
+    assert get_identifier("org.kde.dolphin".clone(), true) == "dolphin"
+    assert get_identifier("org.kde.dolphin".clone(), false) == "org.kde.dolphin"
+    assert get_identifier("foot".clone(), true) == "foot"
+    assert get_identifier("org.foo".clone(), true) == "org.foo"
+    let f = new_field(LAB_FIELD_TRIMMED_IDENTIFIER, 10)
+    assert cycle_osd_field_get_content(f.clone(), wm.clone(), win.clone()) == "dolphin"
+    let ft = new_field(LAB_FIELD_TITLE_SHORT, 10)
+    assert cycle_osd_field_get_content(ft.clone(), wm.clone(), win.clone()) == "My Title"
+    let fs = new_field(LAB_FIELD_WIN_STATE_ALL, 10)
+    assert cycle_osd_field_get_content(fs.clone(), wm.clone(), win.clone()) == "    "
+    let fc = new_field(LAB_FIELD_CUSTOM, 10)
+    fc.format = "%B %-20i|".clone()
+    let txt = cycle_osd_field_get_content(fc.clone(), wm.clone(), win.clone())
+    assert txt == "[xdg-shell] dolphin             |".clone()
+    assert txt.contains("|")
+    let (f2, ok2) = cycle_osd_field_arg_from_xml_node(new_field(LAB_FIELD_NONE, 0), "content".clone(), "title".clone())
+    assert ok2 && f2.content == LAB_FIELD_TITLE
+    let (f3, ok3) = cycle_osd_field_arg_from_xml_node(f2.clone(), "width".clone(), "25%".clone())
+    assert ok3 && f3.width == 25
+    let (_f4, ok4) = cycle_osd_field_arg_from_xml_node(f3.clone(), "width".clone(), "25".clone())
+    assert !ok4
+    assert !cycle_osd_field_is_valid(new_field(LAB_FIELD_NONE, 10))
+    assert !cycle_osd_field_is_valid(new_field(LAB_FIELD_CUSTOM, 10))
+    assert cycle_osd_field_is_valid(new_field(LAB_FIELD_TITLE, 10))
+    let defs = default_fields()
+    assert defs.len() == 3 && defs[0].content == LAB_FIELD_ICON && defs[2].width == 65
+    let _ = cycle_osd_field_free(f.clone())
+}
+
+fn make_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "My Title".clone(), "org.kde.dolphin".clone(), 0, 0, 400, 300)
+    wm.clone()
+}

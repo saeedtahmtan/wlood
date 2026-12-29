@@ -2038,46 +2038,73 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
     if wm.switcher_on {
         let cands = wlood.compositor.wm.switcher_candidates(wm.clone())
         if cands.len() > 0 {
-            let box_w = 220i64
-            for cid in cands.view_of() {
-                let wi3 = wlood.compositor.wm.window_index(wm.windows.clone(), cid)
-                if wi3 >= 0 {
-                    let tw = estimate_width(wm.windows[wi3.to_u64()].title.clone(), 10.0).to_i64() + 28
-                    if tw > box_w {
-                        box_w = tw
-                    }
-                }
+            // labwc cycle_osd_classic: centered box, workspace
+            // header, icon/name/title fields, scrollbar
+            let font_h = 16i64
+            let layout = wlood.examples.labwc.src.cycle.osd_classic.cycle_osd_classic_layout(wm.clone(), app.out_w, app.out_h, cands.len().to_i64(), font_h)
+            let (bx, by) = wlood.examples.labwc.src.cycle.osd_classic.classic_centered_box(layout.clone(), app.out_w, app.out_h, 0, 0)
+            out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: bx, y: by, w: layout.width, h: layout.height, radius: wm.cfg.corner_radius, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_FRAME.0, g: RGB_FRAME.1, b: RGB_FRAME.2, surf_client: 0, surf_id: 0 })
+            let y = by + layout.padding
+            if layout.workspace_height > 0 {
+                let ws_name = wm.cfg.desktops[wm.desktop.to_u64()].clone()
+                let ws_w = 9 * ws_name.len().to_i64()
+                let wsnx = wlood.examples.labwc.src.cycle.osd_classic.workspace_header_x(layout.clone(), ws_w)
+                out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: bx + wsnx, y: y + (layout.item_height - 16) / 2, w: ws_w, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: ws_name.clone(), r: RGB_TEXT_FOCUSED.0, g: RGB_TEXT_FOCUSED.1, b: RGB_TEXT_FOCUSED.2, surf_client: 0, surf_id: 0 })
+                y = y + layout.workspace_height
             }
-            if box_w > app.out_w - 40 {
-                box_w = app.out_w - 40
-            }
-            let box_h = 12 + cands.len().to_i64() * 22
-            let bx = (app.out_w - box_w) / 2
-            let by = (app.out_h - box_h) / 2
-            out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: bx, y: by, w: box_w, h: box_h, radius: wm.cfg.corner_radius, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_FRAME.0, g: RGB_FRAME.1, b: RGB_FRAME.2 , surf_client: 0, surf_id: 0 })
+            let fields = wlood.examples.labwc.src.cycle.osd_classic.switcher_fields(wm.clone())
+            let cols = wlood.examples.labwc.src.cycle.osd_classic.field_columns(layout.clone(), wm.cfg.clone(), fields.clone())
+            let (sbx, sby, sbw, sbh) = wlood.examples.labwc.src.cycle.osd_classic.scrollbar_area(layout.clone())
+            let scroll = wlood.examples.labwc.src.cycle.osd_scroll.cycle_osd_scroll_init(bx + sbx, by + sby, sbw, sbh, layout.item_height, 1, cands.len().to_i64(), layout.nr_visible_views)
+            scroll.top_row_idx = wm.switcher_top_row
+            let (scroll2, items_off_y, thumb_off, bottom_row) = wlood.examples.labwc.src.cycle.osd_scroll.cycle_osd_scroll_update(scroll.clone(), cands.clone(), wm.switcher_id)
+            app.srv.wm.switcher_top_row = scroll2.top_row_idx
             let ri = 0u64
             while ri < cands.len() {
-                let cid = cands[ri]
-                let wi4 = wlood.compositor.wm.window_index(wm.windows.clone(), cid)
-                let ry = by + 6 + ri.to_i64() * 22
-                let hot = cid == wm.switcher_id
-                if hot {
-                    let (hr, hg, hb) = rgb_of(wm.cfg.titlebar_active_bg)
-                    out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: 0, x: bx + 3, y: ry, w: box_w - 6, h: 19, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: hr, g: hg, b: hb , surf_client: 0, surf_id: 0 })
-                } else {
-                    out.push(DrawCmd { kind: DRAW_CONTENT, win_id: 0, x: bx + 3, y: ry, w: box_w - 6, h: 19, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2 , surf_client: 0, surf_id: 0 })
-                }
-                if wi4 >= 0 {
-                    let title4 = wm.windows[wi4.to_u64()].title.clone()
-                    let shown4 = truncate_title_app(mut app, title4.clone(), hot, box_w - 24)
-                    let (txr, txg, txb) = if hot {
-                        rgb_of(wm.cfg.titlebar_active_text)
-                    } else {
-                        (RGB_TEXT_UNFOCUSED.0, RGB_TEXT_UNFOCUSED.1, RGB_TEXT_UNFOCUSED.2)
+                if wlood.examples.labwc.src.cycle.osd_scroll.scroll_item_visible(scroll2.clone(), ri.to_i64(), bottom_row) {
+                    let cid = cands[ri]
+                    let wi4 = wlood.compositor.wm.window_index(wm.windows.clone(), cid)
+                    let ry = y + ri.to_i64() * layout.item_height + items_off_y
+                    let hot = cid == wm.switcher_id
+                    if hot {
+                        let (hr, hg, hb) = rgb_of(wm.cfg.titlebar_active_bg)
+                        out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: 0, x: bx + layout.padding, y: ry, w: layout.width - 2 * layout.padding, h: layout.item_height, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: hr, g: hg, b: hb, surf_client: 0, surf_id: 0 })
                     }
-                    out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: bx + 10, y: ry + 2, w: box_w - 20, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown4, r: txr, g: txg, b: txb , surf_client: 0, surf_id: 0 })
+                    if wi4 >= 0 {
+                        let win4 = wm.windows[wi4.to_u64()].clone()
+                        let (txr, txg, txb) = if hot {
+                            rgb_of(wm.cfg.titlebar_active_text)
+                        } else {
+                            (RGB_TEXT_UNFOCUSED.0, RGB_TEXT_UNFOCUSED.1, RGB_TEXT_UNFOCUSED.2)
+                        }
+                        let fi = 0u64
+                        while fi < fields.len() {
+                            let field = fields[fi].clone()
+                            let (fx, fw) = cols[fi]
+                            if fw > 4 {
+                                if field.content == wlood.examples.labwc.src.cycle.osd_field.LAB_FIELD_ICON {
+                                    let icon_sz = if fw < layout.icon_size { fw } else { layout.icon_size }
+                                    let ipath2 = resolve_app_icon(mut app, win4.app_id.clone())
+                                    let iname2 = if ipath2 != "" { "@${ipath2}".clone() } else { "app-window".clone() }
+                                    let (ir2, ig2, ib2) = app_color(win4.app_id.clone())
+                                    out.push(DrawCmd { kind: DRAW_ICONBMP, win_id: 0, x: bx + fx, y: ry + (layout.item_height - icon_sz) / 2, w: icon_sz, h: icon_sz, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: iname2, r: ir2, g: ig2, b: ib2, surf_client: 0, surf_id: 0 })
+                                } else {
+                                    let ftext = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_get_content(field.clone(), wm.clone(), win4.clone())
+                                    if ftext.len() > 0 {
+                                        let shown5 = truncate_title_app(mut app, ftext.clone(), hot, fw)
+                                        out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: bx + fx, y: ry + (layout.item_height - 16) / 2, w: fw, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: shown5, r: txr, g: txg, b: txb, surf_client: 0, surf_id: 0 })
+                                    }
+                                }
+                            }
+                            fi = fi + 1
+                        }
+                    }
                 }
                 ri = ri + 1
+            }
+            if scroll2.has_bar {
+                let (hr2, hg2, hb2) = rgb_of(wm.cfg.titlebar_active_bg)
+                out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: bx + sbx, y: by + sby + thumb_off, w: sbw, h: scroll2.thumb_h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: hr2, g: hg2, b: hb2, surf_client: 0, surf_id: 0 })
             }
         }
     }

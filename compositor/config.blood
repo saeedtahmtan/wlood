@@ -204,6 +204,14 @@ pub struct Config {
     pub snap_overlay_delay_outer: i64,
     pub xdg_shell_server_side_deco: bool,
     pub window_switcher_order: i64,
+    pub switcher_osd_width: i64,
+    pub switcher_osd_width_is_percent: bool,
+    pub switcher_osd_padding: i64,
+    pub switcher_item_padding_x: i64,
+    pub switcher_item_padding_y: i64,
+    pub switcher_item_active_border_width: i64,
+    pub switcher_item_icon_size: i64,
+    pub switcher_fields: Vec<wlood.examples.labwc.src.cycle.osd_field.OsdField>,
     pub window_switcher_unshade: bool,
     pub window_switcher_workspace_filter: i64,
     pub unmaximize_threshold: i64,
@@ -291,7 +299,7 @@ pub fn default_config() -> Config {
         border_color_inactive: 0xaaaaaa,
         screen_edge_strength: 20,
         window_edge_strength: 20,
-        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, error_command: "labnag --message 'Config errors detected' --button-dismiss 'Close' --layer overlay --timeout 0 --detailed-message".clone(), mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, window_switcher_unshade: true, window_switcher_workspace_filter: 1,
+        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, error_command: "labnag --message 'Config errors detected' --button-dismiss 'Close' --layer overlay --timeout 0 --detailed-message".clone(), mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, switcher_osd_width: 600, switcher_osd_width_is_percent: false, switcher_osd_padding: 4, switcher_item_padding_x: 10, switcher_item_padding_y: 1, switcher_item_active_border_width: 2, switcher_item_icon_size: -1, switcher_fields: std.Vec.new(), window_switcher_unshade: true, window_switcher_workspace_filter: 1,
         unmaximize_threshold: 150,
         auto_raise: true,
         focus_model: "ClickToFocus".clone(),
@@ -933,6 +941,54 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(ws.clone(), "unshade") {
             cfg.window_switcher_unshade = wlood.compositor.json.as_bool(wlood.compositor.json.get(ws.clone(), "unshade"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "width") {
+            cfg.switcher_osd_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(ws.clone(), "width"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "widthIsPercent") {
+            cfg.switcher_osd_width_is_percent = wlood.compositor.json.as_bool(wlood.compositor.json.get(ws.clone(), "widthIsPercent"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "padding") {
+            cfg.switcher_osd_padding = wlood.compositor.json.as_i64(wlood.compositor.json.get(ws.clone(), "padding"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "itemPaddingX") {
+            cfg.switcher_item_padding_x = wlood.compositor.json.as_i64(wlood.compositor.json.get(ws.clone(), "itemPaddingX"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "itemPaddingY") {
+            cfg.switcher_item_padding_y = wlood.compositor.json.as_i64(wlood.compositor.json.get(ws.clone(), "itemPaddingY"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "itemActiveBorderWidth") {
+            cfg.switcher_item_active_border_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(ws.clone(), "itemActiveBorderWidth"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "itemIconSize") {
+            cfg.switcher_item_icon_size = wlood.compositor.json.as_i64(wlood.compositor.json.get(ws.clone(), "itemIconSize"))
+        }
+        if wlood.compositor.json.has(ws.clone(), "fields") {
+            let fl = wlood.compositor.json.get(ws.clone(), "fields")
+            cfg.switcher_fields = std.Vec.new()
+            for item in fl.arr.view_of() {
+                let field = wlood.examples.labwc.src.cycle.osd_field.new_field(wlood.examples.labwc.src.cycle.osd_field.LAB_FIELD_NONE, 0)
+                if wlood.compositor.json.has(item.clone(), "content") {
+                    let (f2, _okc) = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_arg_from_xml_node(field.clone(), "content".clone(), wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "content")))
+                    field = f2
+                }
+                if wlood.compositor.json.has(item.clone(), "format") {
+                    field.format = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "format"))
+                }
+                if wlood.compositor.json.has(item.clone(), "width") {
+                    let wv = wlood.compositor.json.get(item.clone(), "width")
+                    let wstr = wlood.compositor.json.as_str(wv.clone())
+                    if wstr.len() > 0 {
+                        let (f3, _okw) = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_arg_from_xml_node(field.clone(), "width".clone(), wstr.clone())
+                        field = f3
+                    } else {
+                        field.width = wlood.compositor.json.as_i64(wv.clone())
+                    }
+                }
+                if wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_is_valid(field.clone()) {
+                    cfg.switcher_fields.push(field.clone())
+                }
+            }
         }
         if wlood.compositor.json.has(ws.clone(), "workspace") {
             let wsf = wlood.compositor.json.as_str(wlood.compositor.json.get(ws.clone(), "workspace"))

@@ -52,9 +52,9 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/config/tablet.c | examples/labwc/src/config/tablet.blood | 152 | ported |
 | src/config/touch.c | examples/labwc/src/config/touch.blood | 33 | ported |
 | src/cycle/cycle.c | examples/labwc/src/cycle/cycle.blood | 509 | ported |
-| src/cycle/osd-classic.c | examples/labwc/src/cycle/osd-classic.blood | 257 | pending |
-| src/cycle/osd-field.c | examples/labwc/src/cycle/osd-field.blood | 370 | pending |
-| src/cycle/osd-scroll.c | examples/labwc/src/cycle/osd-scroll.blood | 94 | pending |
+| src/cycle/osd-classic.c | examples/labwc/src/cycle/osd_classic.blood | 257 | ported |
+| src/cycle/osd-field.c | examples/labwc/src/cycle/osd_field.blood | 370 | ported |
+| src/cycle/osd-scroll.c | examples/labwc/src/cycle/osd_scroll.blood | 94 | ported |
 | src/cycle/osd-thumbnail.c | examples/labwc/src/cycle/osd-thumbnail.blood | 326 | pending |
 | src/debug.c | examples/labwc/src/debug.blood | 270 | ported |
 | src/decorations/kde-deco.c | examples/labwc/src/decorations/kde_deco.blood | 142 | ported |

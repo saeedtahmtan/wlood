@@ -1,0 +1,142 @@
+/// Ported line-by-line from labwc src/cycle/osd-classic.c
+/// (file-by-file mirror). Scene trees become layout
+/// geometry: box size/position, workspace header, item
+/// rows and field x/widths, highlight rect, scrollbar.
+namespace wlood.examples.labwc.src.cycle.osd_classic
+
+pub struct ClassicLayout {
+    pub width: i64,
+    pub height: i64,
+    pub padding: i64,
+    pub item_height: i64,
+    pub workspace_height: i64,
+    pub nr_visible_views: i64,
+    pub field_widths_sum: i64,
+    pub icon_size: i64,
+}
+
+fn maxi(a: i64, b: i64) -> i64 {
+    if a > b { a } else { b }
+}
+
+fn mini(a: i64, b: i64) -> i64 {
+    if a < b { a } else { b }
+}
+
+/// Item height: max(font, icon) + 2*padding_y + 2*border.
+pub fn classic_item_height(font_h: i64, cfg: wlood.compositor.config.Config) -> i64 {
+    let icon = cfg.switcher_item_icon_size
+    if icon <= 0 {
+        icon = font_h
+    }
+    maxi(font_h, icon) + 2 * cfg.switcher_item_padding_y + 2 * cfg.switcher_item_active_border_width
+}
+
+/// cycle_osd_classic_init geometry equivalent.
+pub fn cycle_osd_classic_layout(wm: wlood.compositor.wm.Wm, out_w: i64, out_h: i64, nr_views: i64, font_h: i64) -> ClassicLayout {
+    let cfg = wm.cfg.clone()
+    let padding = cfg.border_width + cfg.switcher_osd_padding
+    let w = cfg.switcher_osd_width
+    if cfg.switcher_osd_width_is_percent {
+        w = out_w * cfg.switcher_osd_width / 100
+    }
+    let item_h = classic_item_height(font_h, cfg.clone())
+    let workspace_h = 0i64
+    if cfg.desktops.len() > 1 {
+        workspace_h = item_h
+    }
+    let nr_visible = (out_h - workspace_h - 2 * padding) / item_h
+    nr_visible = mini(nr_visible, nr_views)
+    if nr_visible < 0 {
+        nr_visible = 0
+    }
+    let h = workspace_h + nr_visible * item_h + 2 * padding
+    let fields = switcher_fields(wm.clone())
+    let field_sum = w - 2 * padding - 2 * cfg.switcher_item_active_border_width - (fields.len().to_i64() + 1) * cfg.switcher_item_padding_x
+    let icon = cfg.switcher_item_icon_size
+    if icon <= 0 {
+        icon = font_h
+    }
+    ClassicLayout {
+        width: w, height: h, padding,
+        item_height: item_h, workspace_height: workspace_h,
+        nr_visible_views: nr_visible, field_widths_sum: field_sum,
+        icon_size: icon,
+    }
+}
+
+pub fn switcher_fields(wm: wlood.compositor.wm.Wm) -> Vec<wlood.examples.labwc.src.cycle.osd_field.OsdField> {
+    if wm.cfg.switcher_fields.len() == 0 {
+        return wlood.examples.labwc.src.cycle.osd_field.default_fields()
+    }
+    wm.cfg.switcher_fields.clone()
+}
+
+/// Centered OSD box position in the output.
+pub fn classic_centered_box(layout: ClassicLayout, out_w: i64, out_h: i64, out_x: i64, out_y: i64) -> (i64, i64) {
+    (out_x + (out_w - layout.width) / 2, out_y + (out_h - layout.height) / 2)
+}
+
+/// Field x offsets + widths for one row (create_fields_scene
+/// x advance: field_width = sum * width / 100 truncated).
+pub fn field_columns(layout: ClassicLayout, cfg: wlood.compositor.config.Config, fields: Vec<wlood.examples.labwc.src.cycle.osd_field.OsdField>) -> Vec<(i64, i64)> {
+    let out: Vec<(i64, i64)> = std.Vec.new()
+    let x = layout.padding + cfg.switcher_item_active_border_width + cfg.switcher_item_padding_x
+    for f in fields.view_of() {
+        let fw = layout.field_widths_sum * f.width / 100
+        out.push((x, fw))
+        x = x + fw + cfg.switcher_item_padding_x
+    }
+    out.clone()
+}
+
+/// Workspace header x (centered, clamped >= 0 by caller).
+pub fn workspace_header_x(layout: ClassicLayout, workspace_text_w: i64) -> i64 {
+    (layout.width - workspace_text_w) / 2
+}
+
+/// Scrollbar area within the OSD box (relative coords).
+pub fn scrollbar_area(layout: ClassicLayout) -> (i64, i64, i64, i64) {
+    (layout.width - layout.padding - wlood.examples.labwc.src.cycle.osd_scroll.SCROLLBAR_W, layout.padding, wlood.examples.labwc.src.cycle.osd_scroll.SCROLLBAR_W, layout.height - 2 * layout.padding)
+}
+
+pub fn cycle_osd_classic_init(wm: wlood.compositor.wm.Wm, out_w: i64, out_h: i64, nr_views: i64, font_h: i64) -> ClassicLayout {
+    cycle_osd_classic_layout(wm.clone(), out_w, out_h, nr_views, font_h)
+}
+
+/// cycle_osd_classic_update equivalent: active item index
+/// (normal/active tree toggle is render-side).
+pub fn cycle_osd_classic_update(ids: Vec<u64>, selected_id: u64) -> i64 {
+    wlood.examples.labwc.src.cycle.osd_scroll.get_cycle_idx(ids.clone(), selected_id)
+}
+
+test "labwc osd_classic: box sizing, visible clamp, field columns, centered" {
+    let wm = make_wm()
+    // font 16, icon default -> item_height 16+2+4=22; padding = 1+4=5
+    let lay = cycle_osd_classic_layout(wm.clone(), 1920, 1080, 3, 16)
+    assert lay.width == 600 && lay.item_height == 22
+    // 4 desktops -> workspace header row; visible = min(3, (1080-22-10)/22=47)
+    assert lay.workspace_height == 22 && lay.nr_visible_views == 3
+    assert lay.height == 22 + 66 + 10
+    // field sum: 600 -10 -4 - (3+1)*10 = 546
+    assert lay.field_widths_sum == 546
+    let cols = field_columns(lay.clone(), wm.cfg.clone(), switcher_fields(wm.clone()))
+    // x0 = 5+2+10=17; icon w=546*5/100=27;+x=17+27+10=54 name w=163; title x=227 w=354
+    assert cols[0].0 == 17 && cols[0].1 == 27
+    assert cols[1].0 == 54 && cols[1].1 == 163
+    assert cols[2].0 == 227 && cols[2].1 == 354
+    let (cx, cy) = classic_centered_box(lay.clone(), 1920, 1080, 0, 0)
+    assert cx == 660 && cy == (1080 - lay.height) / 2
+    assert workspace_header_x(lay.clone(), 100) == 250
+    let (sx, _sy, sw, _sh) = scrollbar_area(lay.clone())
+    assert sx == 585 && sw == 10
+    assert cycle_osd_classic_update([5u64, 6, 7].clone(), 6) == 1
+    let _ = mini(1, 2)
+}
+
+fn make_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 400, 300)
+    wm.clone()
+}

@@ -1,0 +1,114 @@
+/// Ported line-by-line from labwc src/cycle/osd-scroll.c
+/// (file-by-file mirror). Scene nodes become the returned
+/// offsets/visibility from update.
+namespace wlood.examples.labwc.src.cycle.osd_scroll
+
+pub const SCROLLBAR_W: i64 = 10
+
+pub struct ScrollContext {
+    pub nr_cols: i64,
+    pub nr_rows: i64,
+    pub nr_visible_rows: i64,
+    pub top_row_idx: i64,
+    pub bar_x: i64,
+    pub bar_y: i64,
+    pub bar_w: i64,
+    pub bar_h: i64,
+    pub thumb_h: i64,
+    pub delta_y: i64,
+    pub has_bar: bool,
+}
+
+pub fn new_scroll() -> ScrollContext {
+    ScrollContext {
+        nr_cols: 1, nr_rows: 0, nr_visible_rows: 0, top_row_idx: 0,
+        bar_x: 0, bar_y: 0, bar_w: 0, bar_h: 0, thumb_h: 0,
+        delta_y: 0, has_bar: false,
+    }
+}
+
+/// get_cycle_idx equivalent.
+pub fn get_cycle_idx(ids: Vec<u64>, selected_id: u64) -> i64 {
+    let i = 0u64
+    while i < ids.len() {
+        if ids[i] == selected_id {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+/// cycle_osd_scroll_init equivalent.
+pub fn cycle_osd_scroll_init(bar_x: i64, bar_y: i64, bar_w: i64, bar_h: i64, delta_y: i64, nr_cols: i64, nr_rows: i64, nr_visible_rows: i64) -> ScrollContext {
+    let ctx = new_scroll()
+    if nr_visible_rows >= nr_rows {
+        return ctx.clone()
+    }
+    ctx.nr_cols = nr_cols
+    ctx.nr_rows = nr_rows
+    ctx.nr_visible_rows = nr_visible_rows
+    ctx.top_row_idx = 0
+    ctx.bar_x = bar_x
+    ctx.bar_y = bar_y
+    ctx.bar_w = bar_w
+    ctx.bar_h = bar_h
+    ctx.delta_y = delta_y
+    ctx.thumb_h = bar_h * nr_visible_rows / nr_rows
+    ctx.has_bar = true
+    ctx.clone()
+}
+
+/// cycle_osd_scroll_update equivalent: returns (context,
+/// items_offset_y, thumb_y_within_bar, bottom_row_idx).
+pub fn cycle_osd_scroll_update(ctx_in: ScrollContext, ids: Vec<u64>, selected_id: u64) -> (ScrollContext, i64, i64, i64) {
+    let ctx = ctx_in.clone()
+    if !ctx.has_bar {
+        return (ctx.clone(), 0, 0, ctx.nr_visible_rows)
+    }
+    let cycle_idx = get_cycle_idx(ids.clone(), selected_id)
+    let bottom_row_idx = ctx.top_row_idx + ctx.nr_visible_rows
+    while cycle_idx >= 0 && cycle_idx < ctx.top_row_idx * ctx.nr_cols {
+        ctx.top_row_idx = ctx.top_row_idx - 1
+        bottom_row_idx = bottom_row_idx - 1
+    }
+    while cycle_idx >= bottom_row_idx * ctx.nr_cols {
+        ctx.top_row_idx = ctx.top_row_idx + 1
+        bottom_row_idx = bottom_row_idx + 1
+    }
+    let thumb_y = ctx.bar_h * ctx.top_row_idx / ctx.nr_rows
+    let items_y = -ctx.delta_y * ctx.top_row_idx
+    (ctx.clone(), items_y, thumb_y, bottom_row_idx)
+}
+
+/// Item visibility from scroll update (C hides items
+/// outside [top,bottom) rows).
+pub fn scroll_item_visible(ctx: ScrollContext, idx: i64, bottom_row_idx: i64) -> bool {
+    if !ctx.has_bar {
+        return true
+    }
+    idx >= ctx.top_row_idx * ctx.nr_cols && idx < bottom_row_idx * ctx.nr_cols
+}
+
+test "labwc osd_scroll: no bar when fits, thumb size, window follows selection" {
+    let ids: Vec<u64> = std.Vec.new()
+    let i = 0u64
+    while i < 10 {
+        ids.push(100 + i)
+        i = i + 1
+    }
+    let fits = cycle_osd_scroll_init(0, 0, 10, 200, 20, 1, 10, 10)
+    assert !fits.has_bar
+    let ctx = cycle_osd_scroll_init(0, 0, 10, 200, 20, 1, 10, 4)
+    assert ctx.has_bar && ctx.thumb_h == 80
+    // selected idx 8 -> top_row moves to 5 (bottom 9) then 6? bottom=start 4; idx8>=4 -> top1 bottom5; 8>=5 top2 b6; 8>=6 top3 b7; 8>=7 top4 b8; 8>=8 top5 b9 -> stop (8<9)
+    let (ctx2, items_y, thumb_y, bottom) = cycle_osd_scroll_update(ctx.clone(), ids.clone(), 108)
+    assert ctx2.top_row_idx == 5 && bottom == 9
+    assert thumb_y == 100 && items_y == -100
+    assert scroll_item_visible(ctx2.clone(), 5, bottom)
+    assert !scroll_item_visible(ctx2.clone(), 4, bottom)
+    assert !scroll_item_visible(ctx2.clone(), 9, bottom)
+    assert get_cycle_idx(ids.clone(), 103) == 3
+    assert get_cycle_idx(ids.clone(), 999) == -1
+    assert SCROLLBAR_W == 10
+}
