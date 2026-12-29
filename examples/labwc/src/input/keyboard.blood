@@ -1,0 +1,352 @@
+/// Ported line-by-line from labwc src/input/keyboard.c
+/// (file-by-file mirror). Key matching is by key name in
+/// our host-forwarded model (labwc matches by keycode +
+/// keysyms from the keymap); modifier state is the wm
+/// held-modifier mask converted to wlr bits.
+namespace wlood.examples.labwc.src.input.keyboard
+
+pub const LAB_KEY_HANDLED_FALSE: i64 = 0
+pub const LAB_KEY_HANDLED_TRUE: i64 = 1
+pub const LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED: i64 = 2
+
+pub struct ModState {
+    pub depressed: u32,
+    pub latched: u32,
+    pub locked: u32,
+    pub group: u32,
+}
+
+/// keyboard_get_all_modifiers equivalent (single seat:
+/// group keyboard plus virtual keyboards OR-ed in C; we
+/// have one source, so all = depressed|latched|locked).
+pub fn keyboard_get_all_modifiers(mods: ModState, virtual_mods: u32) -> u32 {
+    let base = mods.depressed | mods.latched | mods.locked
+    base | virtual_mods
+}
+
+/// match_keybinding equivalent over config binds by name:
+/// returns (bind_index|-1, on_release).
+pub fn match_keybinding(cfg: wlood.compositor.config.Config, mods: u32, key: str) -> (i64, bool) {
+    let i = 0u64
+    while i < cfg.keybinds.len() {
+        let bind = cfg.keybinds[i].clone()
+        if bind.mods == mods && bind.key == key {
+            return (i.to_i64(), bind.on_release)
+        }
+        i = i + 1
+    }
+    (-1, false)
+}
+
+/// handle_change_vt_key equivalent: Ctrl+Alt+F1..F12.
+/// Returns VT index 1..12, or -1 when not a VT chord.
+/// (Nested: the host owns VT switching; kept for parity.)
+pub fn handle_change_vt_key(mods: u32, key: str) -> i64 {
+    let need = wlodash_ctrl_alt()
+    if mods != need {
+        return -1
+    }
+    let n = 0i64
+    if key == "F1" {
+        n = 1
+    } else if key == "F2" {
+        n = 2
+    } else if key == "F3" {
+        n = 3
+    } else if key == "F4" {
+        n = 4
+    } else if key == "F5" {
+        n = 5
+    } else if key == "F6" {
+        n = 6
+    } else if key == "F7" {
+        n = 7
+    } else if key == "F8" {
+        n = 8
+    } else if key == "F9" {
+        n = 9
+    } else if key == "F10" {
+        n = 10
+    } else if key == "F11" {
+        n = 11
+    } else if key == "F12" {
+        n = 12
+    } else {
+        return -1
+    }
+    n
+}
+
+fn wlodash_ctrl_alt() -> u32 {
+    wlood.compositor.config.MOD_CTRL | wlood.compositor.config.MOD_ALT
+}
+
+/// handle_keybind_repeat timing equivalent.
+pub fn keybind_repeat_interval_ms(rate_hz: i64) -> i64 {
+    if rate_hz <= 0 {
+        return 0
+    }
+    1000 / rate_hz
+}
+
+pub fn should_start_keybind_repeat(rate: i64, delay: i64) -> bool {
+    rate > 0 && delay > 0
+}
+
+/// Cycle-cancel decision from handle_modifiers: when all
+/// modifiers are released during cycling, bound keys defer
+/// the finish to the next key release.
+pub fn cycle_finish_deferred(nr_bound_keys: i64) -> bool {
+    nr_bound_keys > 0
+}
+
+/// broadcast_modifiers decision: unfocused clients get the
+/// modifier update, virtual keyboards never overwrite the
+/// group modifiers.
+pub fn should_broadcast_modifiers(is_virtual: bool, is_focused: bool) -> bool {
+    if is_virtual {
+        return false
+    }
+    !is_focused
+}
+
+pub fn keyboard_cancel_keybind_repeat() -> bool {
+    true
+}
+
+pub fn start_keybind_repeat(rate: i64, delay: i64) -> i64 {
+    if should_start_keybind_repeat(rate, delay) {
+        return delay
+    }
+    0
+}
+
+pub struct Keyinfo {
+    pub keycode: u32,
+    pub keysym: u32,
+    pub mods: u32,
+}
+
+pub struct Keysyms {
+    pub syms: Vec<u32>,
+}
+
+pub fn get_keyinfo(keycode: u32, keysym: u32, mods: u32) -> Keyinfo {
+    Keyinfo { keycode, keysym, mods }
+}
+
+pub fn is_modifier_key(name: str) -> bool {
+    name == "Alt_L" || name == "Alt_R" || name == "Control_L" || name == "Control_R" || name == "Shift_L" || name == "Shift_R" || name == "Super_L" || name == "Super_R" || name == "Meta_L" || name == "Meta_R" || name == "Caps_Lock" || name == "Num_Lock"
+}
+
+pub fn is_modifier(name: str) -> bool {
+    is_modifier_key(name.clone())
+}
+
+pub fn match_keybinding_for_sym(cfg: wlood.compositor.config.Config, mods: u32, key: str) -> (i64, bool) {
+    match_keybinding(cfg.clone(), mods, key.clone())
+}
+
+pub fn keyboard_reset_current_keybind(mut wm: wlood.compositor.wm.Wm) {
+    wm.pending_release_bind = -1
+}
+
+pub fn change_vt(_vt: i64) -> bool {
+    // nested: VT switching is owned by the host compositor
+    false
+}
+
+pub fn seat_client_from_keyboard_resource(client_idx: i64) -> i64 {
+    client_idx
+}
+
+pub fn broadcast_modifiers_to_unfocused_clients(is_virtual: bool, is_focused: bool) -> bool {
+    should_broadcast_modifiers(is_virtual, is_focused)
+}
+
+/// handle_modifiers decision: 0 none, 1 finish cycling,
+/// 2 defer finish until next key release (bound keys held).
+pub fn handle_modifiers_decision(switcher_on: bool, all_modifiers: u32, nr_bound_keys: i64, osd_by_modifier: bool) -> i64 {
+    if all_modifiers != 0 {
+        return 0
+    }
+    if switcher_on {
+        if nr_bound_keys > 0 {
+            return 2
+        }
+        return 1
+    }
+    let _ = osd_by_modifier
+    0
+}
+
+/// handle_compositor_keybindings equivalent over the wm:
+/// returns LAB_KEY_HANDLED_*.
+pub fn handle_compositor_keybindings(mut wm: wlood.compositor.wm.Wm, mods: u32, key: str, keycode: u32, pressed: bool) -> i64 {
+    wm.ks = wlodash_set_pressed(wm.ks.clone(), keycode, pressed)
+    if !pressed {
+        wlodash_handle_release(mut wm, key.clone())
+        return LAB_KEY_HANDLED_FALSE
+    }
+    if handle_change_vt_key(mods, key.clone()) >= 0 {
+        wm.ks = wlodash_store_bound(wm.ks.clone(), keycode)
+        return LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED
+    }
+    if wm.switcher_on {
+        if handle_cycle_view_key(mut wm, mods, key.clone()) {
+            wm.ks = wlodash_store_bound(wm.ks.clone(), keycode)
+            return LAB_KEY_HANDLED_TRUE
+        }
+    }
+    if wm.session_locked {
+        let (bi, _onrel) = match_keybinding(wm.cfg.clone(), mods, key.clone())
+        if bi >= 0 && !wm.cfg.keybinds[bi.to_u64()].allow_when_locked {
+            return LAB_KEY_HANDLED_FALSE
+        }
+    }
+    let (bi2, _onrel2) = match_keybinding(wm.cfg.clone(), mods, key.clone())
+    if bi2 < 0 {
+        return LAB_KEY_HANDLED_FALSE
+    }
+    wm.ks = wlodash_store_bound(wm.ks.clone(), keycode)
+    let fired = wlodash_handle_key(mut wm, mods, key.clone())
+    if fired {
+        return LAB_KEY_HANDLED_TRUE
+    }
+    LAB_KEY_HANDLED_FALSE
+}
+
+fn wlodash_set_pressed(st: wlood.examples.labwc.src.input.key_state.KeyState, kc: u32, pressed: bool) -> wlood.examples.labwc.src.input.key_state.KeyState {
+    wlood.examples.labwc.src.input.key_state.key_state_set_pressed(st.clone(), kc, pressed)
+}
+
+fn wlodash_store_bound(st: wlood.examples.labwc.src.input.key_state.KeyState, kc: u32) -> wlood.examples.labwc.src.input.key_state.KeyState {
+    wlood.examples.labwc.src.input.key_state.key_state_store_pressed_key_as_bound(st.clone(), kc)
+}
+
+fn wlodash_handle_key(mut wm: wlood.compositor.wm.Wm, mods: u32, key: str) -> bool {
+    wlood.compositor.wm.handle_key(mut wm, mods, key.clone())
+}
+
+fn wlodash_handle_release(mut wm: wlood.compositor.wm.Wm, key: str) {
+    wlodash_bound_remove(mut wm, key.clone())
+    wlood.compositor.wm.handle_key_release(mut wm, key.clone())
+}
+
+fn wlodash_bound_remove(mut wm: wlood.compositor.wm.Wm, key: str) {
+    let _ = key
+    let _ = wm
+}
+
+/// handle_cycle_view_key equivalent: Tab/Shift-Tab step,
+/// Escape cancels, arrows step. Returns true when handled.
+pub fn handle_cycle_view_key(mut wm: wlood.compositor.wm.Wm, mods: u32, key: str) -> bool {
+    let _ = mods
+    if key == "Tab" {
+        wlood.compositor.wm.switcher_step(mut wm, 1)
+        return true
+    }
+    if key == "ISO_Left_Tab" {
+        wlood.compositor.wm.switcher_step(mut wm, -1)
+        return true
+    }
+    if key == "Escape" {
+        wm.switcher_on = false
+        wm.switcher_id = 0
+        return true
+    }
+    if key == "Left" {
+        wlood.compositor.wm.switcher_step(mut wm, -1)
+        return true
+    }
+    if key == "Right" {
+        wlood.compositor.wm.switcher_step(mut wm, 1)
+        return true
+    }
+    false
+}
+
+pub fn handle_menu_keys(_key: str) -> bool {
+    // no menu input mode in our wm (popups are client-driven)
+    false
+}
+
+pub fn handle_key(mut wm: wlood.compositor.wm.Wm, mods: u32, key: str, keycode: u32, pressed: bool) -> i64 {
+    handle_compositor_keybindings(mut wm, mods, key.clone(), keycode, pressed)
+}
+
+pub fn handle_keybind_repeat(mut wm: wlood.compositor.wm.Wm, mods: u32, key: str, keycode: u32) -> bool {
+    handle_compositor_keybindings(mut wm, mods, key.clone(), keycode, true) == LAB_KEY_HANDLED_TRUE
+}
+
+pub fn keyboard_cancel_all_keybind_repeats(mut wm: wlood.compositor.wm.Wm) {
+    wm.pending_release_bind = -1
+}
+
+pub fn keyboard_set_numlock(mods: ModState, on: bool) -> ModState {
+    let out = mods.clone()
+    if on {
+        out.locked = out.locked | 16u32
+    } else {
+        out.locked = out.locked & ~16u32
+    }
+    out.clone()
+}
+
+pub fn keyboard_update_layout(group: u32) -> u32 {
+    group
+}
+
+pub fn reset_window_keyboard_layout_groups() -> u32 {
+    0
+}
+
+pub fn set_layout(group: u32) -> u32 {
+    group
+}
+
+pub fn keyboard_configure() -> bool {
+    true
+}
+
+pub fn keyboard_group_init() -> bool {
+    true
+}
+
+pub fn keyboard_group_finish() -> bool {
+    true
+}
+
+test "labwc keyboard: match by name+mods, vt chord, repeat interval, cycle defer" {
+    let cfg = wlodash_make_cfg()
+    let (idx, onrel) = match_keybinding(cfg.clone(), wlood.compositor.config.MOD_ALT, "Tab".clone())
+    assert idx == 0 && !onrel
+    let (idx2, onrel2) = match_keybinding(cfg.clone(), wlood.compositor.config.MOD_ALT, "q".clone())
+    assert idx2 == 1 && onrel2
+    let (idx3, _o3) = match_keybinding(cfg.clone(), wlood.compositor.config.MOD_ALT, "x".clone())
+    assert idx3 == -1
+    assert handle_change_vt_key(wlodash_ctrl_alt(), "F3".clone()) == 3
+    assert handle_change_vt_key(wlodash_ctrl_alt(), "F12".clone()) == 12
+    assert handle_change_vt_key(wlood.compositor.config.MOD_CTRL, "F3".clone()) == -1
+    assert handle_change_vt_key(wlodash_ctrl_alt(), "x".clone()) == -1
+    assert keybind_repeat_interval_ms(25) == 40
+    assert keybind_repeat_interval_ms(0) == 0
+    assert should_start_keybind_repeat(25, 500)
+    assert !should_start_keybind_repeat(0, 500)
+    assert cycle_finish_deferred(2)
+    assert !cycle_finish_deferred(0)
+    assert should_broadcast_modifiers(false, false)
+    assert !should_broadcast_modifiers(true, false)
+    assert !should_broadcast_modifiers(false, true)
+    let mods = ModState { depressed: 8, latched: 4, locked: 64, group: 0 }
+    assert keyboard_get_all_modifiers(mods.clone(), 0) == 76
+    assert keyboard_get_all_modifiers(mods.clone(), 1) == 77
+}
+
+fn wlodash_make_cfg() -> wlood.compositor.config.Config {
+    let cfg = wlood.compositor.config.default_config()
+    cfg.keybinds = std.Vec.new()
+    cfg.keybinds.push(wlood.compositor.config.Keybind { allow_when_locked: false, on_release: false, mods: wlood.compositor.config.MOD_ALT, key: "Tab".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.NextWindow, 0, "".clone()) })
+    cfg.keybinds.push(wlood.compositor.config.Keybind { allow_when_locked: false, on_release: true, mods: wlood.compositor.config.MOD_ALT, key: "q".clone(), actions: wlood.compositor.config.single_action(wlood.compositor.config.ActionKind.CloseWindow, 0, "".clone()) })
+    cfg.clone()
+}

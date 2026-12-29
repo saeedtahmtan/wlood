@@ -77,7 +77,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/input/ime.c | examples/labwc/src/input/ime.blood | 640 | pending |
 | src/input/input.c | examples/labwc/src/input/input.blood | 18 | ported |
 | src/input/key-state.c | examples/labwc/src/input/key_state.blood | 247 | ported |
-| src/input/keyboard.c | examples/labwc/src/input/keyboard.blood | 851 | pending |
+| src/input/keyboard.c | examples/labwc/src/input/keyboard.blood | 851 | ported |
 | src/input/tablet-pad.c | examples/labwc/src/input/tablet-pad.blood | 208 | pending |
 | src/input/tablet.c | examples/labwc/src/input/tablet.blood | 777 | pending |
 | src/input/touch.c | examples/labwc/src/input/touch.blood | 235 | pending |

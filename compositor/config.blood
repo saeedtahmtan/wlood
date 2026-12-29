@@ -90,6 +90,7 @@ pub struct Keybind {
     pub key: str,
     pub actions: Vec<ActionCall>,
     pub allow_when_locked: bool,
+    pub on_release: bool,
 }
 
 /// labwc mousebind: context (TitleBar/Frame/Client/Root/...),
@@ -289,11 +290,11 @@ pub fn default_config() -> Config {
     desktops.push("3".clone())
     desktops.push("4".clone())
     let binds: Vec<Keybind> = std.Vec.new()
-    binds.push(Keybind { allow_when_locked: false, mods: MOD_ALT, key: "Tab".clone(), actions: single_action(ActionKind.NextWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, mods: MOD_ALT | MOD_SHIFT, key: "Tab".clone(), actions: single_action(ActionKind.PrevWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, mods: MOD_ALT, key: "q".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, mods: MOD_ALT, key: "F4".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, mods: MOD_SUPER, key: "Return".clone(), actions: single_action(ActionKind.Execute, 0, "foot".clone()) })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "Tab".clone(), actions: single_action(ActionKind.NextWindow, 0, "".clone()) })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT | MOD_SHIFT, key: "Tab".clone(), actions: single_action(ActionKind.PrevWindow, 0, "".clone()) })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "q".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "F4".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_SUPER, key: "Return".clone(), actions: single_action(ActionKind.Execute, 0, "foot".clone()) })
     let fonts: Vec<FontCfg> = std.Vec.new()
     fonts.push(font_default("ActiveWindow".clone()))
     fonts.push(font_default("InactiveWindow".clone()))
@@ -659,7 +660,7 @@ pub fn parse_config(data: [u8]) -> (Config, u64) {
                     arg_num = num
                 }
             }
-            cfg.keybinds.push(Keybind { allow_when_locked: false, mods, key, actions: single_action(kind, arg_num, arg_str) })
+            cfg.keybinds.push(Keybind { allow_when_locked: false, on_release: false, mods, key, actions: single_action(kind, arg_num, arg_str) })
             continue
         }
         errors = errors + 1
@@ -1123,7 +1124,10 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
             let key_bytes: [u8] = key_str
             let (mods, key) = parse_keybind_spec(key_bytes)
             let actions = actions_from_json(wlood.compositor.json.get(item.clone(), "actions"))
-            let kb = Keybind { allow_when_locked: false, mods, key, actions }
+            let kb = Keybind { allow_when_locked: false, on_release: false, mods, key, actions }
+            if wlood.compositor.json.has(item.clone(), "onRelease") {
+                kb.on_release = wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "onRelease"))
+            }
             if wlood.compositor.json.has(item.clone(), "allowWhenLocked") {
                 kb.allow_when_locked = wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "allowWhenLocked"))
             }
