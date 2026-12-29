@@ -1,0 +1,152 @@
+/// Ported line-by-line from labwc src/config/libinput.c
+/// (file-by-file mirror). Categories are plain records;
+/// -1 means unset (fall through to libinput defaults).
+namespace wlood.examples.labwc.src.config.libinput
+
+pub const LAB_LIBINPUT_DEVICE_NONE: i64 = 0
+pub const LAB_LIBINPUT_DEVICE_DEFAULT: i64 = 1
+pub const LAB_LIBINPUT_DEVICE_TOUCH: i64 = 2
+pub const LAB_LIBINPUT_DEVICE_TOUCHPAD: i64 = 3
+pub const LAB_LIBINPUT_DEVICE_NON_TOUCH: i64 = 4
+
+pub const LAB_ACCEL_CURVE_MAX_POINTS: i64 = 32
+
+// libinput enum values used as category defaults
+pub const LIBINPUT_CONFIG_TAP_ENABLED: i64 = 1
+pub const LIBINPUT_CONFIG_TAP_MAP_LRM: i64 = 0
+
+pub struct LibinputCategory {
+    pub type_: i64,
+    pub name: str,
+    pub pointer_speed: f64,
+    pub natural_scroll: i64,
+    pub left_handed: i64,
+    pub tap: i64,
+    pub tap_button_map: i64,
+    pub tap_and_drag: i64,
+    pub drag_lock: i64,
+    pub three_finger_drag: i64,
+    pub accel_profile: i64,
+    pub middle_emu: i64,
+    pub dwt: i64,
+    pub click_method: i64,
+    pub clickfinger_button_map: i64,
+    pub scroll_method: i64,
+    pub scroll_button: i64,
+    pub send_events_mode: i64,
+    pub rotation_angle: i64,
+    pub have_calibration_matrix: bool,
+    pub scroll_factor: f64,
+}
+
+pub struct AccelCurve {
+    pub step: f64,
+    pub points: Vec<f64>,
+}
+
+pub fn libinput_category_init() -> LibinputCategory {
+    LibinputCategory {
+        type_: LAB_LIBINPUT_DEVICE_DEFAULT,
+        name: "".clone(),
+        pointer_speed: -2.0,
+        natural_scroll: -1,
+        left_handed: -1,
+        tap: LIBINPUT_CONFIG_TAP_ENABLED,
+        tap_button_map: LIBINPUT_CONFIG_TAP_MAP_LRM,
+        tap_and_drag: -1,
+        drag_lock: -1,
+        three_finger_drag: -1,
+        accel_profile: -1,
+        middle_emu: -1,
+        dwt: -1,
+        click_method: -1,
+        clickfinger_button_map: -1,
+        scroll_method: -1,
+        scroll_button: -1,
+        send_events_mode: -1,
+        rotation_angle: -1,
+        have_calibration_matrix: false,
+        scroll_factor: 1.0,
+    }
+}
+
+pub fn get_device_type(s: str) -> i64 {
+    if s.len() == 0 {
+        return LAB_LIBINPUT_DEVICE_NONE
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "default".clone()) {
+        return LAB_LIBINPUT_DEVICE_DEFAULT
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "touch".clone()) {
+        return LAB_LIBINPUT_DEVICE_TOUCH
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "touchpad".clone()) {
+        return LAB_LIBINPUT_DEVICE_TOUCHPAD
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "non-touch".clone()) {
+        return LAB_LIBINPUT_DEVICE_NON_TOUCH
+    }
+    LAB_LIBINPUT_DEVICE_NONE
+}
+
+pub fn libinput_device_type_name(type_: i64) -> str {
+    if type_ == LAB_LIBINPUT_DEVICE_DEFAULT {
+        return "default".clone()
+    }
+    if type_ == LAB_LIBINPUT_DEVICE_TOUCH {
+        return "touch".clone()
+    }
+    if type_ == LAB_LIBINPUT_DEVICE_TOUCHPAD {
+        return "touchpad".clone()
+    }
+    if type_ == LAB_LIBINPUT_DEVICE_NON_TOUCH {
+        return "non-touch".clone()
+    }
+    "(none)".clone()
+}
+
+/// libinput_category_create equivalent: appends a fresh
+/// category to the list.
+pub fn libinput_category_create(list_in: Vec<LibinputCategory>) -> Vec<LibinputCategory> {
+    let list = list_in.clone()
+    list.push(libinput_category_init())
+    list.clone()
+}
+
+/// libinput_category_get_default equivalent: last DEFAULT
+/// category in the list, if any.
+pub fn libinput_category_get_default(list: Vec<LibinputCategory>) -> (bool, LibinputCategory) {
+    let found = false
+    let out = libinput_category_init()
+    let i = list.len()
+    while i > 0 {
+        i = i - 1
+        if list[i].type_ == LAB_LIBINPUT_DEVICE_DEFAULT {
+            out = list[i].clone()
+            found = true
+            break
+        }
+    }
+    (found, out.clone())
+}
+
+test "labwc libinput: category defaults, device type parse/name, get_default last" {
+    let cat = libinput_category_init()
+    assert cat.type_ == LAB_LIBINPUT_DEVICE_DEFAULT
+    assert cat.pointer_speed == -2.0 && cat.natural_scroll == -1
+    assert cat.tap == LIBINPUT_CONFIG_TAP_ENABLED
+    assert cat.tap_button_map == LIBINPUT_CONFIG_TAP_MAP_LRM
+    assert cat.scroll_factor == 1.0 && !cat.have_calibration_matrix
+    assert get_device_type("".clone()) == LAB_LIBINPUT_DEVICE_NONE
+    assert get_device_type("TouchPad".clone()) == LAB_LIBINPUT_DEVICE_TOUCHPAD
+    assert get_device_type("NON-TOUCH".clone()) == LAB_LIBINPUT_DEVICE_NON_TOUCH
+    assert get_device_type("bogus".clone()) == LAB_LIBINPUT_DEVICE_NONE
+    assert libinput_device_type_name(LAB_LIBINPUT_DEVICE_TOUCH) == "touch"
+    assert libinput_device_type_name(99) == "(none)"
+    let list = libinput_category_create(std.Vec.new())
+    assert list.len() == 1
+    let (found, def) = libinput_category_get_default(list.clone())
+    assert found && def.type_ == LAB_LIBINPUT_DEVICE_DEFAULT
+    let (_f2, _d2) = libinput_category_get_default(std.Vec.new())
+    assert !_f2
+}

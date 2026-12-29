@@ -189,6 +189,7 @@ pub struct Config {
     pub snap_edge_range_outer: i64,
     pub snap_edge_corner_range: i64,
     pub snap_top_maximize: bool,
+    pub error_command: str,
     pub mag_width: i64,
     pub mag_height: i64,
     pub mag_scale: f64,
@@ -289,7 +290,7 @@ pub fn default_config() -> Config {
         border_color_inactive: 0xaaaaaa,
         screen_edge_strength: 20,
         window_edge_strength: 20,
-        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, window_switcher_unshade: true, window_switcher_workspace_filter: 1,
+        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, error_command: "labnag --message 'Config errors detected' --button-dismiss 'Close' --layer overlay --timeout 0 --detailed-message".clone(), mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, window_switcher_unshade: true, window_switcher_workspace_filter: 1,
         unmaximize_threshold: 150,
         auto_raise: true,
         focus_model: "ClickToFocus".clone(),
@@ -788,6 +789,9 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         let core = wlood.compositor.json.get(get.clone(), "core")
         if wlood.compositor.json.has(core.clone(), "gap") {
             cfg.gap = wlood.compositor.json.as_i64(wlood.compositor.json.get(core.clone(), "gap"))
+        }
+        if wlood.compositor.json.has(core.clone(), "errorCommand") {
+            cfg.error_command = wlood.compositor.json.as_str(wlood.compositor.json.get(core.clone(), "errorCommand"))
         }
         if wlood.compositor.json.has(core.clone(), "decoration") {
             let deco = wlood.compositor.json.as_str(wlood.compositor.json.get(core.clone(), "decoration"))

@@ -32,7 +32,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/lab-scene-rect.c | examples/labwc/src/common/lab_scene_rect.blood | 104 | ported |
 | src/common/match.c | examples/labwc/src/common/match.blood | 10 | ported |
 | src/common/mem.c | examples/labwc/src/common/mem.blood | 47 | ported |
-| src/common/nag.c | examples/labwc/src/common/nag.blood | 132 | pending |
+| src/common/nag.c | examples/labwc/src/common/nag.blood | 132 | ported |
 | src/common/node-type.c | examples/labwc/src/common/node_type.blood | 129 | ported |
 | src/common/nodename.c | examples/labwc/src/common/nodename.blood | 39 | ported |
 | src/common/parse-bool.c | examples/labwc/src/common/parse_bool.blood | 61 | ported |
@@ -42,14 +42,14 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/spawn.c | examples/labwc/src/common/spawn.blood | 339 | ported |
 | src/common/string-helpers.c | examples/labwc/src/common/string_helpers.blood | 210 | ported |
 | src/common/xml.c | examples/labwc/src/common/xml.blood | 195 | pending |
-| src/config/accel.c | examples/labwc/src/config/accel.blood | 104 | pending |
+| src/config/accel.c | examples/labwc/src/config/accel.blood | 104 | ported |
 | src/config/keybind.c | examples/labwc/src/config/keybind.blood | 222 | ported |
-| src/config/libinput.c | examples/labwc/src/config/libinput.blood | 100 | pending |
+| src/config/libinput.c | examples/labwc/src/config/libinput.blood | 100 | ported |
 | src/config/mousebind.c | examples/labwc/src/config/mousebind.blood | 131 | ported |
 | src/config/rcxml.c | examples/labwc/src/config/rcxml.blood | 2204 | pending |
 | src/config/session.c | examples/labwc/src/config/session.blood | 348 | pending |
 | src/config/tablet-tool.c | examples/labwc/src/config/tablet_tool.blood | 17 | ported |
-| src/config/tablet.c | examples/labwc/src/config/tablet.blood | 152 | pending |
+| src/config/tablet.c | examples/labwc/src/config/tablet.blood | 152 | ported |
 | src/config/touch.c | examples/labwc/src/config/touch.blood | 33 | ported |
 | src/cycle/cycle.c | examples/labwc/src/cycle/cycle.blood | 509 | ported |
 | src/cycle/osd-classic.c | examples/labwc/src/cycle/osd-classic.blood | 257 | pending |

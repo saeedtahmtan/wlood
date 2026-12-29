@@ -1,0 +1,162 @@
+/// Ported line-by-line from labwc src/common/nag.c
+/// (file-by-file mirror). The wl_event_loop fd notifier
+/// becomes explicit handle_writable calls over a pending
+/// byte count; spawning goes through common/spawn.
+namespace wlood.examples.labwc.src.common.nag
+
+pub const WLR_ERROR: i64 = 3
+
+pub struct NagState {
+    pub log_text: str,
+    pub has_error: bool,
+    pub pid: i32,
+    pub pipe_w: i32,
+    pub writing: bool,
+    pub remaining: i64,
+}
+
+pub fn new_nag() -> NagState {
+    NagState {
+        log_text: "".clone(),
+        has_error: false,
+        pid: 0,
+        pipe_w: -1,
+        writing: false,
+        remaining: 0,
+    }
+}
+
+/// nag_get_buf equivalent: appends unless a write is in
+/// flight (C logs and returns NULL then).
+pub fn nag_add_log(state_in: NagState, text: str) -> (NagState, bool) {
+    let state = state_in.clone()
+    if state.writing {
+        return (state.clone(), false)
+    }
+    let bytes: [u8] = state.log_text
+    let add: [u8] = text
+    let out: Vec<u8> = std.Vec.new()
+    let i = 0u64
+    while i < bytes.len() {
+        out.push(bytes[i])
+        i = i + 1
+    }
+    let j = 0u64
+    while j < add.len() {
+        out.push(add[j])
+        j = j + 1
+    }
+    state.log_text = str.from_utf8_lossy(out.view_of())
+    (state.clone(), true)
+}
+
+pub fn nag_set_error(state_in: NagState, importance: i64) -> NagState {
+    let state = state_in.clone()
+    if !state.has_error && importance == WLR_ERROR {
+        state.has_error = true
+    }
+    state.clone()
+}
+
+pub fn nag_check_pid(state_in: NagState, exited_pid: i32) -> (NagState, bool) {
+    let state = state_in.clone()
+    if state.pid != 0 && state.pid == exited_pid {
+        state.pid = 0
+        return (state.clone(), true)
+    }
+    (state.clone(), false)
+}
+
+pub fn nag_reset(state_in: NagState) -> NagState {
+    let state = state_in.clone()
+    state.pid = 0
+    state.pipe_w = -1
+    state.writing = false
+    state.remaining = 0
+    state.has_error = false
+    state.log_text = "".clone()
+    state.clone()
+}
+
+/// handle_writable equivalent: one write attempt of the
+/// remaining bytes; returns (state, bytes_written) with
+/// bytes_written = -1 on error (C logs and drops out).
+pub fn handle_writable(state_in: NagState, written: i64) -> (NagState, i64) {
+    let state = state_in.clone()
+    if written < 0 {
+        state.writing = false
+        state.pipe_w = -1
+        state.remaining = 0
+        return (state.clone(), -1)
+    }
+    state.remaining = state.remaining - written
+    if state.remaining > 0 {
+        return (state.clone(), written)
+    }
+    state.writing = false
+    state.pipe_w = -1
+    state.remaining = 0
+    (state.clone(), written)
+}
+
+/// nag_show equivalent (spawn part): returns (state, pid,
+/// pipe_w); pid -1 when there is nothing to show.
+pub fn nag_show(state_in: NagState, error_command: str) -> (NagState, i32, i32) needs { wlood.util.fdpass.FdPass } {
+    let state = state_in.clone()
+    if !state.has_error || state.log_text.len() == 0 {
+        return (state.clone(), -1, -1)
+    }
+    let (pid, pipe_w) = wlood.examples.labwc.src.common.spawn.spawn_piped_async_no_shell(error_command.clone())
+    if pid < 0 {
+        return (state.clone(), pid, pipe_w)
+    }
+    state.pid = pid
+    state.pipe_w = pipe_w
+    state.remaining = state.log_text.len().to_i64()
+    state.writing = true
+    (state.clone(), pid, pipe_w)
+}
+
+pub fn nag_show_callback(state_in: NagState, error_command: str) -> (NagState, i32, i32) needs { wlood.util.fdpass.FdPass } {
+    nag_show(state_in.clone(), error_command.clone())
+}
+
+pub fn nag_finish(state_in: NagState) -> NagState {
+    let state = nag_reset(state_in.clone())
+    state.log_text = "".clone()
+    state.clone()
+}
+
+test "labwc nag: error flag, log append blocked while writing, writable drain, pid check" {
+    let st = new_nag()
+    let (st, ok) = nag_add_log(st.clone(), "bad config line\n".clone())
+    assert ok && st.log_text.len() == 16
+    let st = nag_set_error(st.clone(), 1)
+    assert !st.has_error
+    let st = nag_set_error(st.clone(), WLR_ERROR)
+    assert st.has_error
+    let (st2, ok2) = nag_add_log(st.clone(), "more\n".clone())
+    assert ok2 && st2.log_text.len() == 21
+    // simulate in-flight write of half the bytes
+    let inflight = st2.clone()
+    inflight.writing = true
+    inflight.remaining = 21
+    let (st3, ok3) = nag_add_log(inflight.clone(), "blocked\n".clone())
+    assert !ok3
+    let (st4, written) = handle_writable(inflight.clone(), 10)
+    assert written == 10 && st4.writing && st4.remaining == 11
+    let (st5, written2) = handle_writable(st4.clone(), 11)
+    assert written2 == 11 && !st5.writing && st5.pipe_w == -1
+    let (st6, _w3) = handle_writable(st5.clone(), -1)
+    assert !st6.writing
+    let chk = st.clone()
+    chk.pid = 4242
+    let (st7, hit) = nag_check_pid(chk.clone(), 4242)
+    assert hit && st7.pid == 0
+    let (_st8, miss) = nag_check_pid(chk.clone(), 999)
+    assert !miss
+    let reset = nag_reset(st.clone())
+    assert !reset.has_error && reset.log_text == "" && reset.pid == 0
+    let fin = nag_finish(st.clone())
+    assert !fin.has_error
+}

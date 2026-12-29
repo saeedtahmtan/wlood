@@ -166,10 +166,27 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
         default_config_path()
     }
     let cdata = try { std.sys.Fs.read(cpath.clone())? } catch { _ => std.Vec.new() }
+    let nag_errors = 0u64
     if cdata.len() > 0 {
-        let (parsed, _errs, ok) = wlood.compositor.config.parse_config_json(cdata.view_of())
+        let (parsed, errs, ok) = wlood.compositor.config.parse_config_json(cdata.view_of())
+        nag_errors = errs
         if ok {
             cfg = parsed
+        }
+    }
+    if nag_errors > 0 {
+        // labwc nag: feed config errors to the error command
+        let nag = wlood.examples.labwc.src.common.nag.new_nag()
+        let (nag2, _oklog) = wlood.examples.labwc.src.common.nag.nag_add_log(nag.clone(), "blooditor: config errors detected
+".clone())
+        nag = nag2
+        nag = wlood.examples.labwc.src.common.nag.nag_set_error(nag.clone(), wlood.examples.labwc.src.common.nag.WLR_ERROR)
+        let (nag3, pid, pipe_w) = wlood.examples.labwc.src.common.nag.nag_show(nag.clone(), cfg.error_command.clone())
+        nag = nag3
+        if pid > 0 && pipe_w >= 0 {
+            let text = nag.log_text.clone()
+            let _wr = try { std.os.Libc.write(pipe_w, std.bytes.of_str(text.clone()).view_of())? } catch { _ => -1 }
+            nag = wlood.examples.labwc.src.common.nag.nag_reset(nag.clone())
         }
     }
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)

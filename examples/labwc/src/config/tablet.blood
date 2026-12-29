@@ -1,0 +1,220 @@
+/// Ported line-by-line from labwc src/config/tablet.c
+/// (file-by-file mirror). Button maps are (from,to) pairs
+/// capped at BUTTON_MAP_MAX=16 like the C array.
+namespace wlood.examples.labwc.src.config.tablet
+
+pub const BUTTON_MAP_MAX: i64 = 16
+
+pub const BTN_LEFT: u32 = 272
+pub const BTN_RIGHT: u32 = 273
+pub const BTN_MIDDLE: u32 = 274
+pub const BTN_SIDE: u32 = 275
+pub const BTN_EXTRA: u32 = 276
+pub const BTN_FORWARD: u32 = 277
+pub const BTN_BACK: u32 = 278
+pub const BTN_TASK: u32 = 279
+pub const BTN_TOOL_PEN: u32 = 321
+pub const BTN_STYLUS: u32 = 322
+pub const BTN_STYLUS2: u32 = 323
+pub const BTN_STYLUS3: u32 = 324
+pub const BTN_INVALID: u32 = 4294967295
+
+pub const LAB_BTN_PAD: u32 = 0
+pub const LAB_BTN_PAD2: u32 = 1
+pub const LAB_BTN_PAD3: u32 = 2
+pub const LAB_BTN_PAD4: u32 = 3
+pub const LAB_BTN_PAD5: u32 = 4
+pub const LAB_BTN_PAD6: u32 = 5
+pub const LAB_BTN_PAD7: u32 = 6
+pub const LAB_BTN_PAD8: u32 = 7
+pub const LAB_BTN_PAD9: u32 = 8
+
+pub const LAB_ROTATE_NONE: i64 = 0
+pub const LAB_ROTATE_90: i64 = 1
+pub const LAB_ROTATE_180: i64 = 2
+pub const LAB_ROTATE_270: i64 = 3
+
+pub struct ButtonMapEntry {
+    pub from: u32,
+    pub to: u32,
+}
+
+pub fn tablet_get_dbl_if_positive(content: str, _name: str) -> f64 {
+    let (ok, v) = wlood.examples.labwc.src.common.parse_double.set_double(content.clone())
+    if !ok || v < 0.0 {
+        return 0.0
+    }
+    v
+}
+
+pub fn tablet_parse_rotation(value: i64) -> i64 {
+    if value == 0 {
+        return LAB_ROTATE_NONE
+    }
+    if value == 90 {
+        return LAB_ROTATE_90
+    }
+    if value == 180 {
+        return LAB_ROTATE_180
+    }
+    if value == 270 {
+        return LAB_ROTATE_270
+    }
+    LAB_ROTATE_NONE
+}
+
+fn eq_ci(a: str, b: str) -> bool {
+    wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(a.clone(), b.clone())
+}
+
+pub fn tablet_button_from_str(button: str) -> u32 {
+    if eq_ci(button.clone(), "Tip".clone()) {
+        return BTN_TOOL_PEN
+    }
+    if eq_ci(button.clone(), "Stylus".clone()) {
+        return BTN_STYLUS
+    }
+    if eq_ci(button.clone(), "Stylus2".clone()) {
+        return BTN_STYLUS2
+    }
+    if eq_ci(button.clone(), "Stylus3".clone()) {
+        return BTN_STYLUS3
+    }
+    if eq_ci(button.clone(), "Left".clone()) {
+        return BTN_LEFT
+    }
+    if eq_ci(button.clone(), "Right".clone()) {
+        return BTN_RIGHT
+    }
+    if eq_ci(button.clone(), "Middle".clone()) {
+        return BTN_MIDDLE
+    }
+    if eq_ci(button.clone(), "Side".clone()) {
+        return BTN_SIDE
+    }
+    if eq_ci(button.clone(), "Extra".clone()) {
+        return BTN_EXTRA
+    }
+    if eq_ci(button.clone(), "Forward".clone()) {
+        return BTN_FORWARD
+    }
+    if eq_ci(button.clone(), "Back".clone()) {
+        return BTN_BACK
+    }
+    if eq_ci(button.clone(), "Task".clone()) {
+        return BTN_TASK
+    }
+    if eq_ci(button.clone(), "Pad".clone()) {
+        return LAB_BTN_PAD
+    }
+    if eq_ci(button.clone(), "Pad2".clone()) {
+        return LAB_BTN_PAD2
+    }
+    if eq_ci(button.clone(), "Pad3".clone()) {
+        return LAB_BTN_PAD3
+    }
+    if eq_ci(button.clone(), "Pad4".clone()) {
+        return LAB_BTN_PAD4
+    }
+    if eq_ci(button.clone(), "Pad5".clone()) {
+        return LAB_BTN_PAD5
+    }
+    if eq_ci(button.clone(), "Pad6".clone()) {
+        return LAB_BTN_PAD6
+    }
+    if eq_ci(button.clone(), "Pad7".clone()) {
+        return LAB_BTN_PAD7
+    }
+    if eq_ci(button.clone(), "Pad8".clone()) {
+        return LAB_BTN_PAD8
+    }
+    if eq_ci(button.clone(), "Pad9".clone()) {
+        return LAB_BTN_PAD9
+    }
+    BTN_INVALID
+}
+
+/// tablet_button_mapping_add equivalent: overwrites an
+/// existing `from`, else appends up to BUTTON_MAP_MAX.
+/// Returns (list, added_or_overwritten).
+pub fn tablet_button_mapping_add(list_in: Vec<ButtonMapEntry>, from: u32, to: u32) -> (Vec<ButtonMapEntry>, bool) {
+    let list = list_in.clone()
+    let i = 0u64
+    while i < list.len() {
+        if list[i].from == from {
+            let e = list[i].clone()
+            e.to = to
+            list[i] = e
+            return (list.clone(), true)
+        }
+        i = i + 1
+    }
+    if list.len().to_i64() >= BUTTON_MAP_MAX {
+        return (list.clone(), false)
+    }
+    list.push(ButtonMapEntry { from, to })
+    (list.clone(), true)
+}
+
+/// tablet_load_default_button_mappings equivalent.
+pub fn tablet_load_default_button_mappings() -> Vec<ButtonMapEntry> {
+    let list: Vec<ButtonMapEntry> = std.Vec.new()
+    let pairs: Vec<(u32, u32)> = std.Vec.new()
+    pairs.push((BTN_TOOL_PEN, BTN_LEFT))
+    pairs.push((BTN_STYLUS, BTN_RIGHT))
+    pairs.push((BTN_STYLUS2, BTN_MIDDLE))
+    pairs.push((BTN_LEFT, BTN_LEFT))
+    pairs.push((BTN_RIGHT, BTN_RIGHT))
+    pairs.push((BTN_MIDDLE, BTN_MIDDLE))
+    pairs.push((BTN_SIDE, BTN_SIDE))
+    pairs.push((BTN_EXTRA, BTN_EXTRA))
+    pairs.push((BTN_FORWARD, BTN_FORWARD))
+    pairs.push((BTN_BACK, BTN_BACK))
+    pairs.push((BTN_TASK, BTN_TASK))
+    let out = list.clone()
+    for (from, to) in pairs.view_of() {
+        let (next, _added) = tablet_button_mapping_add(out.clone(), from, to)
+        out = next
+    }
+    out.clone()
+}
+
+/// tablet_get_mapped_button equivalent (0 when unmapped).
+pub fn tablet_get_mapped_button(list: Vec<ButtonMapEntry>, src_button: u32) -> u32 {
+    for e in list.view_of() {
+        if e.from == src_button {
+            return e.to
+        }
+    }
+    0
+}
+
+test "labwc tablet: rotation, button names, default mappings, overwrite+cap" {
+    assert tablet_parse_rotation(90) == LAB_ROTATE_90
+    assert tablet_parse_rotation(45) == LAB_ROTATE_NONE
+    assert tablet_get_dbl_if_positive("2.5".clone(), "x".clone()) == 2.5
+    assert tablet_get_dbl_if_positive("-1".clone(), "x".clone()) == 0.0
+    assert tablet_button_from_str("Tip".clone()) == BTN_TOOL_PEN
+    assert tablet_button_from_str("stylus2".clone()) == BTN_STYLUS2
+    assert tablet_button_from_str("Pad9".clone()) == LAB_BTN_PAD9
+    assert tablet_button_from_str("Bogus".clone()) == BTN_INVALID
+    let defs = tablet_load_default_button_mappings()
+    assert defs.len() == 11
+    assert tablet_get_mapped_button(defs.clone(), BTN_TOOL_PEN) == BTN_LEFT
+    assert tablet_get_mapped_button(defs.clone(), BTN_STYLUS) == BTN_RIGHT
+    assert tablet_get_mapped_button(defs.clone(), 999) == 0
+    // overwrite existing from
+    let (l2, added) = tablet_button_mapping_add(defs.clone(), BTN_TOOL_PEN, BTN_MIDDLE)
+    assert added && l2.len() == 11 && tablet_get_mapped_button(l2.clone(), BTN_TOOL_PEN) == BTN_MIDDLE
+    // cap at BUTTON_MAP_MAX
+    let list: Vec<ButtonMapEntry> = std.Vec.new()
+    let i = 0u64
+    while i < 16 {
+        let (next, added2) = tablet_button_mapping_add(list.clone(), (1000 + i).to_u32(), 1u32)
+        assert added2
+        list = next
+        i = i + 1
+    }
+    let (_l3, added3) = tablet_button_mapping_add(list.clone(), 2000u32, 1u32)
+    assert !added3
+}

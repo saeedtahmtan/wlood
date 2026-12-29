@@ -1,0 +1,110 @@
+/// Ported line-by-line from labwc src/config/accel.c
+/// (file-by-file mirror). The XML node walk becomes a
+/// (step, points) pair parse; libinput_custom_accel_create
+/// validates curves (our host-forwarded input does not
+/// apply libinput accel, so creation reports validity).
+namespace wlood.examples.labwc.src.config.accel
+
+pub const LAB_ACCEL_CURVE_MAX_POINTS: i64 = 32
+
+pub struct AccelCurve {
+    pub step: f64,
+    pub points: Vec<f64>,
+}
+
+fn is_space(b: u8) -> bool {
+    b == 32 || b == 9 || b == 13 || b == 10
+}
+
+/// parse_points equivalent: whitespace-separated finite
+/// non-negative doubles, at most MAX, at least 2 points.
+pub fn parse_points(content: str) -> (bool, Vec<f64>) {
+    let bytes: [u8] = content
+    let points: Vec<f64> = std.Vec.new()
+    let i = 0u64
+    let start = 0u64
+    while i <= bytes.len() {
+        if i == bytes.len() || is_space(bytes[i]) {
+            if i > start {
+                let tok = str.from_utf8_lossy(bytes[start .. i])
+                if points.len().to_i64() >= LAB_ACCEL_CURVE_MAX_POINTS {
+                    return (false, points.clone())
+                }
+                let (ok, v) = wlood.examples.labwc.src.common.parse_double.set_double(tok.clone())
+                if !ok || !v.is_finite() || v < 0.0 {
+                    return (false, points.clone())
+                }
+                points.push(v)
+            }
+            start = i + 1
+        }
+        i = i + 1
+    }
+    (points.len() >= 2, points.clone())
+}
+
+/// libinput_curve_parse equivalent over string content:
+/// step must be finite and > 0, points per parse_points.
+pub fn libinput_curve_parse(step_content: str, points_content: str) -> (bool, AccelCurve) {
+    let curve = AccelCurve { step: 0.0, points: std.Vec.new() }
+    let (ok_step, step) = wlood.examples.labwc.src.common.parse_double.set_double(step_content.clone())
+    if !ok_step || !step.is_finite() || step <= 0.0 {
+        return (false, curve.clone())
+    }
+    let (ok_points, points) = parse_points(points_content.clone())
+    if !ok_points {
+        return (false, curve.clone())
+    }
+    curve.step = step
+    curve.points = points.clone()
+    (true, curve.clone())
+}
+
+/// libinput_custom_accel_create equivalent: validates that
+/// every configured curve is well-formed. curves_invalid
+/// mirrors category->accel_curve_invalid in C.
+pub fn libinput_custom_accel_create(curves: Vec<AccelCurve>, curves_invalid: bool) -> bool {
+    if curves_invalid {
+        return false
+    }
+    for c in curves.view_of() {
+        if c.points.len() == 0 {
+            continue
+        }
+        if !(c.step > 0.0) || !c.step.is_finite() {
+            return false
+        }
+        if c.points.len() < 2 || c.points.len().to_i64() > LAB_ACCEL_CURVE_MAX_POINTS {
+            return false
+        }
+        for p in c.points.view_of() {
+            if p < 0.0 || !p.is_finite() {
+                return false
+            }
+        }
+    }
+    true
+}
+
+test "labwc accel: parse_points bounds, curve step validation, create gate" {
+    let (ok1, pts) = parse_points("0 0.5 1.0 2".clone())
+    assert ok1 && pts.len() == 4 && pts[2] == 1.0
+    let (ok2, _p2) = parse_points("1".clone())
+    assert !ok2
+    let (ok3, _p3) = parse_points("0 -1".clone())
+    assert !ok3
+    let (ok4, _p4) = parse_points("0 abc".clone())
+    assert !ok4
+    let (okc, curve) = libinput_curve_parse("0.5".clone(), "0 1 2".clone())
+    assert okc && curve.step == 0.5 && curve.points.len() == 3
+    let (okc2, _c2) = libinput_curve_parse("0".clone(), "0 1".clone())
+    assert !okc2
+    let (okc3, _c3) = libinput_curve_parse("-1".clone(), "0 1".clone())
+    assert !okc3
+    let curves: Vec<AccelCurve> = std.Vec.new()
+    curves.push(curve.clone())
+    assert libinput_custom_accel_create(curves.clone(), false)
+    assert !libinput_custom_accel_create(curves.clone(), true)
+    curves.clear()
+    assert libinput_custom_accel_create(curves.clone(), false)
+}
