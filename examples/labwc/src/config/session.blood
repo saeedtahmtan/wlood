@@ -285,6 +285,60 @@ pub fn session_shutdown_commands(env: Vec<(str, str)>, have_drm: bool, dbus_pres
     update_activation_env_commands(false, val.clone(), has, have_drm, dbus_present)
 }
 
+/// strdup_env_path_validate equivalent: join + regular check.
+pub fn strdup_env_path_validate(prefix: str, name: str, is_regular: bool) -> (bool, str) {
+    if !is_regular {
+        return (false, "".clone())
+    }
+    (true, cat(cat(prefix.clone(), "/".clone()), name.clone()))
+}
+
+/// read_environment_dir equivalent (names -> sorted .env files).
+pub fn read_environment_dir(names: Vec<str>) -> Vec<str> {
+    env_dir_files(names.clone())
+}
+
+/// backend_check_drm equivalent (single nested backend flag).
+pub fn backend_check_drm(is_drm: bool) -> bool {
+    is_drm
+}
+
+/// execute_update equivalent: commands for initialize/unset.
+pub fn execute_update(initialize: bool) -> Vec<str> {
+    execute_update_commands(initialize)
+}
+
+/// update_activation_env equivalent.
+pub fn update_activation_env(initialize: bool, update_env_value: str, has_update_env: bool, have_drm: bool, has_dbus: bool) -> Vec<str> {
+    update_activation_env_commands(initialize, update_env_value.clone(), has_update_env, have_drm, has_dbus)
+}
+
+/// session_environment_init equivalent (defaults part; file
+/// reading is done by the caller with read_environment_file).
+pub fn session_environment_init(env_in: Vec<(str, str)>) -> Vec<(str, str)> {
+    session_env_defaults(env_in.clone())
+}
+
+/// session_run_script equivalent.
+pub fn session_run_script(paths: Vec<str>, existing: Vec<bool>, merge_config: bool) -> Vec<str> {
+    session_run_script_select(paths.clone(), existing.clone(), merge_config)
+}
+
+/// session_autostart_init equivalent: (activation commands,
+/// autostart scripts to run).
+pub fn session_autostart_init(env: Vec<(str, str)>, have_drm: bool, dbus_present: bool, script_paths: Vec<str>, existing: Vec<bool>, merge_config: bool) -> (Vec<str>, Vec<str>) {
+    let cmds = session_autostart_commands(env.clone(), have_drm, dbus_present)
+    let scripts = session_run_script_select(script_paths.clone(), existing.clone(), merge_config)
+    (cmds.clone(), scripts.clone())
+}
+
+/// session_shutdown equivalent: (shutdown scripts, unset commands).
+pub fn session_shutdown(env: Vec<(str, str)>, have_drm: bool, dbus_present: bool, script_paths: Vec<str>, existing: Vec<bool>, merge_config: bool) -> (Vec<str>, Vec<str>) {
+    let scripts = session_run_script_select(script_paths.clone(), existing.clone(), merge_config)
+    let cmds = session_shutdown_commands(env.clone(), have_drm, dbus_present)
+    (scripts.clone(), cmds.clone())
+}
+
 test "labwc session: process_line strip/expand/size gate, env filter+sort, activation gate, script select" {
     let env0: Vec<(str, str)> = std.Vec.new()
     env0.push(("HOME".clone(), "/home/u".clone()))
