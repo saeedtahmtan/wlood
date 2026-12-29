@@ -61,12 +61,12 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/decorations/xdg-deco.c | examples/labwc/src/decorations/xdg_deco.blood | 136 | ported |
 | src/desktop-entry.c | examples/labwc/src/desktop_entry.blood | 439 | ported |
 | src/desktop.c | examples/labwc/src/desktop.blood | 460 | pending |
-| src/dnd.c | examples/labwc/src/dnd.blood | 120 | pending |
+| src/dnd.c | examples/labwc/src/dnd.blood | 120 | ported |
 | src/edges.c | examples/labwc/src/edges.blood | 635 | ported |
 | src/foreign-toplevel/ext-foreign.c | examples/labwc/src/foreign-toplevel/ext-foreign.blood | 100 | pending |
 | src/foreign-toplevel/foreign.c | examples/labwc/src/foreign_toplevel/foreign.blood | 44 | ported |
 | src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
-| src/idle.c | examples/labwc/src/idle.blood | 100 | pending |
+| src/idle.c | examples/labwc/src/idle.blood | 100 | ported |
 | src/img/img-png.c | examples/labwc/src/img/img_png.blood | 78 | ported |
 | src/img/img-svg.c | examples/labwc/src/img/img_svg.blood | 66 | ported |
 | src/img/img-xbm.c | examples/labwc/src/img/img_xbm.blood | 291 | ported |
@@ -88,7 +88,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/menu/menu.c | examples/labwc/src/menu/menu.blood | 1718 | pending |
 | src/node.c | examples/labwc/src/node.blood | 82 | ported |
 | src/output-state.c | examples/labwc/src/output_state.blood | 43 | ported |
-| src/output-virtual.c | examples/labwc/src/output-virtual.blood | 138 | pending |
+| src/output-virtual.c | examples/labwc/src/output_virtual.blood | 138 | ported |
 | src/output.c | examples/labwc/src/output.blood | 1397 | pending |
 | src/overlay.c | examples/labwc/src/overlay.blood | 180 | pending |
 | src/placement.c | examples/labwc/src/placement.blood | 522 | ported |

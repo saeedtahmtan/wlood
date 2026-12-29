@@ -1611,6 +1611,7 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
 }
 
 pub fn pointer_motion(mut app: App, lx: f64, ly: f64) {
+    wlood.examples.blooditor.server.idle_activity(mut app.srv, wlood.util.time.now_msec())
     app.cursor_x = lx
     app.cursor_y = ly
     app.srv.wm.cursor_x = lx
@@ -2436,6 +2437,7 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.sys
         resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
     }
     let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    wlood.examples.blooditor.server.idle_tick_srv(mut app.srv, wlood.util.time.now_msec())
     if app.srv.maps != app.last_maps {
         app.last_maps = app.srv.maps
         let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: client window mapped (total ${app.srv.maps})\n"))? } catch { _ => {} }

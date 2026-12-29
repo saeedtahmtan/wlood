@@ -29,6 +29,8 @@ pub fn globals() -> Vec<Global> {
     gs.push(Global { name: 11, iface: "zxdg_decoration_manager_v1".clone(), version: 1 })
     gs.push(Global { name: 12, iface: "xdg_activation_v1".clone(), version: 1 })
     gs.push(Global { name: 13, iface: "org_kde_server_decoration".clone(), version: 2 })
+    gs.push(Global { name: 14, iface: "ext_idle_notifier_v1".clone(), version: 2 })
+    gs.push(Global { name: 15, iface: "zwlr_idle_inhibit_manager_v1".clone(), version: 1 })
     gs
 }
 
@@ -136,6 +138,7 @@ pub struct PosRec {
 
 pub struct Server {
     pub wm: wlood.compositor.wm.Wm,
+    pub idle: wlood.examples.labwc.src.idle.IdleManager,
     pub listen_fd: i32,
     pub socket_path: str,
     pub clients: Vec<Client>,
@@ -176,7 +179,7 @@ pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
-        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
+        next_wm_id: 1, next_surf_uid: 0, cur_client: -1, cur_surf: 0, cur_hot_x: 0, cur_hot_y: 0, act_counter: 0, pos_list: std.Vec.new(), idle: wlood.examples.labwc.src.idle.idle_manager_create(), configures_sent: 0, frame_dones_sent: 0, maps: 0,
         seat_serial: 1, kb_data: std.Vec.new(), out_log: std.Vec.new(),
     }
 }
@@ -606,6 +609,28 @@ fn drop_disconnected(mut srv: Server) needs { std.os.Libc } {
 /// One event-loop iteration: accept, recv+dispatch per
 /// client, drain WM spawns, honor Exit. Returns false when
 /// the server should stop (Exit requested or not running).
+/// Idle tick (labwc idle.c): fire/resume ext-idle-notify
+/// events for elapsed timeouts unless inhibited.
+pub fn idle_tick_srv(mut srv: Server, now_ms: i64) needs { wlood.util.fdpass.FdPass } {
+    let (mgr, events) = wlood.examples.labwc.src.idle.idle_tick(srv.idle.clone(), now_ms)
+    srv.idle = mgr
+    for (ci, obj, is_idle) in events.view_of() {
+        if ci < srv.clients.len() {
+            let fd = srv.clients[ci].fd
+            let out: Vec<u8> = std.Vec.new()
+            let a = wlood.util.wire.begin_msg(mut out, obj, if is_idle { 0 } else { 1 })
+            wlood.util.wire.finish_msg(mut out, a, obj, if is_idle { 0 } else { 1 })
+            send_bytes_srv(mut srv, ci, out)
+            let _ = fd
+        }
+    }
+}
+
+/// idle_manager_notify_activity wrapper for input paths.
+pub fn idle_activity(mut srv: Server, now_ms: i64) {
+    srv.idle = wlood.examples.labwc.src.idle.idle_manager_notify_activity(srv.idle.clone(), now_ms)
+}
+
 pub fn tick(mut srv: Server, timeout_ms: i32) -> bool needs { std.os.Libc, wlood.util.fdpass.FdPass, std.sys.Stdio } {
     if !srv.running {
         return false
@@ -1354,6 +1379,30 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         }
         return true
     }
+    if iface == "ext_idle_notifier_v1" && h.opcode == 0 {
+        // get_idle_timeout(new_id, seat, timeout_ms)
+        let timeout = wlood.util.wire.read_u32_at(msg, 16)
+        srv.clients[ci].objs.push((a0, "ext_idle_notification_v1".clone()))
+        srv.idle = wlood.examples.labwc.src.idle.idle_add_timeout(srv.idle.clone(), ci, a0, timeout.to_i64())
+        return true
+    }
+    if iface == "ext_idle_notification_v1" && h.opcode == 0 {
+        // destroy
+        srv.idle = wlood.examples.labwc.src.idle.idle_remove_timeout_for(srv.idle.clone(), ci, h.object)
+        return true
+    }
+    if iface == "zwlr_idle_inhibit_manager_v1" && h.opcode == 0 {
+        // create_inhibitor(new_id, surface)
+        srv.clients[ci].objs.push((a0, "zwlr_idle_inhibitor_v1".clone()))
+        srv.idle = wlood.examples.labwc.src.idle.handle_idle_inhibitor_new(srv.idle.clone(), a0)
+        return true
+    }
+    if iface == "zwlr_idle_inhibitor_v1" && h.opcode == 0 {
+        // destroy inhibitor
+        let (mgr, _still) = wlood.examples.labwc.src.idle.handle_idle_inhibitor_destroy(srv.idle.clone(), h.object)
+        srv.idle = mgr
+        return true
+    }
     if iface == "xdg_toplevel" && (h.opcode == 2 || h.opcode == 3) {
         // set_title(2) / set_app_id(3)
         let r = wlood.util.wire.reader_at(msg, 8)
@@ -1966,7 +2015,7 @@ test "blooditor server: globals, sync+registry wire replies, bind bookkeeping, u
         .Some(b) => assert str.from_utf8_lossy(b.view_of()) == "xdg_wm_base",
         .None => assert false,
     }
-    assert globals().len() == 13 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration"
+    assert globals().len() == 15 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration" && globals()[13].iface == "ext_idle_notifier_v1"
 }
 
 fn craft_sync_and_registry() -> Vec<u8> {

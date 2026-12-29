@@ -1,0 +1,122 @@
+/// Ported line-by-line from labwc src/output-virtual.c
+/// (file-by-file mirror). Our nested compositor has a
+/// single host output, so virtual outputs are modelled as
+/// a name list with the same add/remove/fallback rules;
+/// creating one is a state change only (no backend here).
+namespace wlood.examples.labwc.src.output_virtual
+
+pub const FALLBACK_ADD: i64 = 1
+pub const FALLBACK_REMOVE: i64 = 2
+pub const FALLBACK_NONE: i64 = 0
+
+pub struct VirtualOutput {
+    pub name: str,
+    pub is_fallback: bool,
+}
+
+/// output_virtual_add name check: refuse duplicates among
+/// headless (virtual) outputs.
+pub fn output_name_taken(outputs: Vec<VirtualOutput>, name: str) -> bool {
+    for o in outputs.view_of() {
+        if o.name == name {
+            return true
+        }
+    }
+    false
+}
+
+pub fn output_virtual_add(outputs_in: Vec<VirtualOutput>, name_opt: str) -> (Vec<VirtualOutput>, bool) {
+    let outputs = outputs_in.clone()
+    if name_opt.len() > 0 && output_name_taken(outputs.clone(), name_opt.clone()) {
+        return (outputs.clone(), false)
+    }
+    outputs.push(VirtualOutput { name: name_opt.clone(), is_fallback: false })
+    (outputs.clone(), true)
+}
+
+/// output_virtual_remove equivalent: with a name, remove
+/// that virtual output (never the fallback); without,
+/// remove the first non-fallback virtual output.
+pub fn output_virtual_remove(outputs_in: Vec<VirtualOutput>, name_opt: str) -> (Vec<VirtualOutput>, bool) {
+    let outputs = outputs_in.clone()
+    let keep: Vec<VirtualOutput> = std.Vec.new()
+    let removed = false
+    for o in outputs.view_of() {
+        if o.is_fallback {
+            keep.push(o.clone())
+            continue
+        }
+        if removed {
+            keep.push(o.clone())
+            continue
+        }
+        if name_opt.len() > 0 {
+            if o.name == name_opt {
+                removed = true
+                continue
+            }
+            keep.push(o.clone())
+        } else {
+            removed = true
+            continue
+        }
+    }
+    (keep.clone(), removed)
+}
+
+/// output_virtual_update_fallback equivalent. Returns
+/// (action, outputs): add the LABWC_FALLBACK_OUTPUT named
+/// output when no real outputs exist; remove it when real
+/// outputs appear or the env name goes away.
+pub fn output_virtual_update_fallback(outputs_in: Vec<VirtualOutput>, real_outputs: i64, env_name: str, fallback_active_in: bool) -> (i64, Vec<VirtualOutput>, bool) {
+    let outputs = outputs_in.clone()
+    let has_fallback = fallback_active_in
+    if !has_fallback && real_outputs == 0 && env_name.len() > 0 {
+        if !output_name_taken(outputs.clone(), env_name.clone()) {
+            let next = outputs.clone()
+            next.push(VirtualOutput { name: env_name.clone(), is_fallback: true })
+            return (FALLBACK_ADD, next.clone(), true)
+        }
+        return (FALLBACK_NONE, outputs.clone(), has_fallback)
+    }
+    if has_fallback && (real_outputs > 0 || env_name.len() == 0) {
+        let keep: Vec<VirtualOutput> = std.Vec.new()
+        for o in outputs.view_of() {
+            if !o.is_fallback {
+                keep.push(o.clone())
+            }
+        }
+        return (FALLBACK_REMOVE, keep.clone(), false)
+    }
+    (FALLBACK_NONE, outputs.clone(), has_fallback)
+}
+
+test "labwc output_virtual: dup refused, remove named/first, fallback lifecycle" {
+    let outs: Vec<VirtualOutput> = std.Vec.new()
+    let (o1, a1) = output_virtual_add(outs.clone(), "HEADLESS-1".clone())
+    assert a1 && o1.len() == 1
+    let (_o2, a2) = output_virtual_add(o1.clone(), "HEADLESS-1".clone())
+    assert !a2
+    let (o3, a3) = output_virtual_add(o1.clone(), "HEADLESS-2".clone())
+    assert a3 && o3.len() == 2
+    let (o4, r1) = output_virtual_remove(o3.clone(), "HEADLESS-1".clone())
+    assert r1 && o4.len() == 1 && o4[0].name == "HEADLESS-2"
+    let (o5, r2) = output_virtual_remove(o4.clone(), "".clone())
+    assert r2 && o5.len() == 0
+    let (o6, r3) = output_virtual_remove(o5.clone(), "nope".clone())
+    assert !r3 && o6.len() == 0
+    // fallback: no real outputs + env -> add
+    let (act1, outs1, fb1) = output_virtual_update_fallback(std.Vec.new(), 0, "FALLBACK".clone(), false)
+    assert act1 == FALLBACK_ADD && fb1 && outs1.len() == 1
+    // real output appears -> remove fallback
+    let (act2, outs2, fb2) = output_virtual_update_fallback(outs1.clone(), 1, "FALLBACK".clone(), true)
+    assert act2 == FALLBACK_REMOVE && !fb2 && outs2.len() == 0
+    // env cleared -> remove fallback even with no real outputs
+    let (act3, _o3b, fb3) = output_virtual_update_fallback(outs1.clone(), 0, "".clone(), true)
+    assert act3 == FALLBACK_REMOVE && !fb3
+    // no env, no real outputs, no fallback -> nothing (labwc
+    // would leave zero outputs; nested host output covers us)
+    let (act4, _o4b, _fb4) = output_virtual_update_fallback(std.Vec.new(), 0, "".clone(), false)
+    assert act4 == FALLBACK_NONE
+    let _ = outs
+}

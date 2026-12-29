@@ -1,0 +1,170 @@
+/// Ported line-by-line from labwc src/idle.c (file-by-file
+/// mirror). The wlroots notifier/inhibitor objects become
+/// explicit timeout/inhibitor records; idle_tick emits the
+/// (client, object, idle?) events the C notifier sends.
+namespace wlood.examples.labwc.src.idle
+
+pub struct IdleTimeout {
+    pub client: u64,
+    pub obj: u32,
+    pub timeout_ms: i64,
+    pub idle_sent: bool,
+}
+
+pub struct IdleManager {
+    pub created: bool,
+    pub inhibitors: Vec<u32>,
+    pub timeouts: Vec<IdleTimeout>,
+    pub last_activity_ms: i64,
+}
+
+pub fn new_manager() -> IdleManager {
+    IdleManager { created: false, inhibitors: std.Vec.new(), timeouts: std.Vec.new(), last_activity_ms: 0 }
+}
+
+pub fn idle_manager_create() -> IdleManager {
+    let m = new_manager()
+    m.created = true
+    m.clone()
+}
+
+/// handle_idle_inhibitor_new equivalent: returns updated
+/// manager (inhibited while any inhibitor exists).
+pub fn handle_idle_inhibitor_new(mgr_in: IdleManager, inhibitor_obj: u32) -> IdleManager {
+    let mgr = mgr_in.clone()
+    if !mgr.created {
+        return mgr.clone()
+    }
+    mgr.inhibitors.push(inhibitor_obj)
+    mgr.clone()
+}
+
+pub fn idle_inhibited(mgr: IdleManager) -> bool {
+    mgr.inhibitors.len() > 0 && mgr.created
+}
+
+/// handle_idle_inhibitor_destroy equivalent: remove the
+/// inhibitor; still_inhibited mirrors C's >1 check before
+/// removal (another inhibitor remains after this one dies).
+pub fn handle_idle_inhibitor_destroy(mgr_in: IdleManager, inhibitor_obj: u32) -> (IdleManager, bool) {
+    let mgr = mgr_in.clone()
+    let keep: Vec<u32> = std.Vec.new()
+    for o in mgr.inhibitors.view_of() {
+        if o != inhibitor_obj {
+            keep.push(o)
+        }
+    }
+    mgr.inhibitors = keep.clone()
+    let still = mgr.created && keep.len() > 0
+    (mgr.clone(), still)
+}
+
+pub fn idle_add_timeout(mgr_in: IdleManager, client: u64, obj: u32, timeout_ms: i64) -> IdleManager {
+    let mgr = mgr_in.clone()
+    if !mgr.created {
+        return mgr.clone()
+    }
+    mgr.timeouts.push(IdleTimeout { client, obj, timeout_ms, idle_sent: false })
+    mgr.clone()
+}
+
+
+pub fn idle_remove_timeout_for(mgr_in: IdleManager, client: u64, obj: u32) -> IdleManager {
+    let mgr = mgr_in.clone()
+    let keep: Vec<IdleTimeout> = std.Vec.new()
+    for t in mgr.timeouts.view_of() {
+        if !(t.client == client && t.obj == obj) {
+            keep.push(t.clone())
+        }
+    }
+    mgr.timeouts = keep.clone()
+    mgr.clone()
+}
+
+/// idle_manager_notify_activity equivalent.
+pub fn idle_manager_notify_activity(mgr_in: IdleManager, now_ms: i64) -> IdleManager {
+    let mgr = mgr_in.clone()
+    if !mgr.created {
+        return mgr.clone()
+    }
+    mgr.last_activity_ms = now_ms
+    let i = 0u64
+    while i < mgr.timeouts.len() {
+        let t = mgr.timeouts[i].clone()
+        t.idle_sent = false
+        mgr.timeouts[i] = t
+        i = i + 1
+    }
+    mgr.clone()
+}
+
+/// Tick: returns (manager, events) where events are
+/// (client, obj, is_idle). Inhibited managers resume any
+/// idle-sent timeouts; otherwise timeouts fire once.
+pub fn idle_tick(mgr_in: IdleManager, now_ms: i64) -> (IdleManager, Vec<(u64, u32, bool)>) {
+    let mgr = mgr_in.clone()
+    let events: Vec<(u64, u32, bool)> = std.Vec.new()
+    if !mgr.created {
+        return (mgr.clone(), events.clone())
+    }
+    let inhibited = idle_inhibited(mgr.clone())
+    let i = 0u64
+    while i < mgr.timeouts.len() {
+        let t = mgr.timeouts[i].clone()
+        if inhibited {
+            if t.idle_sent {
+                events.push((t.client, t.obj, false))
+                t.idle_sent = false
+                mgr.timeouts[i] = t
+            }
+        } else if t.timeout_ms > 0 && !t.idle_sent && now_ms - mgr.last_activity_ms >= t.timeout_ms {
+            events.push((t.client, t.obj, true))
+            t.idle_sent = true
+            mgr.timeouts[i] = t
+        }
+        i = i + 1
+    }
+    (mgr.clone(), events.clone())
+}
+
+pub fn handle_inhibitor_manager_destroy(mgr_in: IdleManager) -> IdleManager {
+    let mgr = mgr_in.clone()
+    mgr.created = false
+    mgr.inhibitors = std.Vec.new()
+    mgr.timeouts = std.Vec.new()
+    mgr.clone()
+}
+
+test "labwc idle: inhibit blocks, timeout fires once, activity resumes, destroy recalc" {
+    let mgr = idle_manager_create()
+    let mgr = idle_add_timeout(mgr.clone(), 0, 10, 1000)
+    let mgr = idle_add_timeout(mgr.clone(), 0, 11, 2000)
+    // t=500: nothing
+    let (mgr, ev) = idle_tick(mgr.clone(), 500)
+    assert ev.len() == 0
+    // t=1000: first fires
+    let (mgr, ev) = idle_tick(mgr.clone(), 1000)
+    assert ev.len() == 1 && ev[0].1 == 10 && ev[0].2
+    // t=1500: no repeat
+    let (mgr, ev) = idle_tick(mgr.clone(), 1500)
+    assert ev.len() == 0
+    // inhibitor appears: idle-sent resumes
+    let mgr = handle_idle_inhibitor_new(mgr.clone(), 77)
+    assert idle_inhibited(mgr.clone())
+    let (mgr, ev) = idle_tick(mgr.clone(), 1600)
+    assert ev.len() == 1 && ev[0].1 == 10 && !ev[0].2
+    // while inhibited, t=5000: second timeout does not fire
+    let (mgr, ev) = idle_tick(mgr.clone(), 5000)
+    assert ev.len() == 0
+    // destroy inhibitor: not inhibited anymore
+    let (mgr, still) = handle_idle_inhibitor_destroy(mgr.clone(), 77)
+    assert !still && !idle_inhibited(mgr.clone())
+    // activity resets the clock: last_activity=5000, t=5500 nothing
+    let mgr = idle_manager_notify_activity(mgr.clone(), 5000)
+    let (mgr, ev) = idle_tick(mgr.clone(), 5500)
+    assert ev.len() == 0
+    let (mgr, ev) = idle_tick(mgr.clone(), 6500)
+    assert ev.len() >= 1
+    let _ = mgr
+    let _ = ev
+}

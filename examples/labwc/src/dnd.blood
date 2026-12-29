@@ -1,0 +1,113 @@
+/// Ported line-by-line from labwc src/dnd.c (file-by-file
+/// mirror). The seat drag state machine: drag request
+/// validated by serial, start saves cursor context, destroy
+/// refocuses under-cursor surface when followMouse is on.
+namespace wlood.examples.labwc.src.dnd
+
+pub struct DragState {
+    pub active: bool,
+    pub icons_shown: bool,
+    pub icon_x: i64,
+    pub icon_y: i64,
+    pub initialized: bool,
+}
+
+pub fn new_drag_state() -> DragState {
+    DragState { active: false, icons_shown: false, icon_x: 0, icon_y: 0, initialized: false }
+}
+
+/// dnd_init equivalent.
+pub fn dnd_init() -> DragState {
+    let st = new_drag_state()
+    st.initialized = true
+    st.icons_shown = false
+    st.clone()
+}
+
+/// handle_drag_request equivalent: valid serial starts the
+/// drag; invalid destroys the drag source (returns false).
+pub fn handle_drag_request(state_in: DragState, serial_valid: bool) -> (DragState, bool) {
+    let state = state_in.clone()
+    if serial_valid {
+        return (state.clone(), true)
+    }
+    (state.clone(), false)
+}
+
+/// handle_drag_start equivalent.
+pub fn handle_drag_start(state_in: DragState, has_icon: bool) -> DragState {
+    let state = state_in.clone()
+    state.active = true
+    if has_icon {
+        state.icons_shown = true
+    }
+    state.clone()
+}
+
+/// handle_drag_destroy equivalent: returns (state,
+/// refocus_under_cursor) — refocus happens only with
+/// focus_follow_mouse and a surface under the cursor.
+pub fn handle_drag_destroy(state_in: DragState, focus_follow_mouse: bool, surface_under_cursor: bool) -> (DragState, bool) {
+    let state = state_in.clone()
+    state.active = false
+    state.icons_shown = false
+    if !focus_follow_mouse {
+        return (state.clone(), false)
+    }
+    if !surface_under_cursor {
+        return (state.clone(), false)
+    }
+    (state.clone(), true)
+}
+
+pub fn dnd_icons_show(state_in: DragState, show: bool) -> DragState {
+    let state = state_in.clone()
+    state.icons_shown = show
+    state.clone()
+}
+
+pub fn dnd_icons_move(state_in: DragState, x: i64, y: i64) -> DragState {
+    let state = state_in.clone()
+    state.icon_x = x
+    state.icon_y = y
+    state.clone()
+}
+
+/// dnd_finish equivalent: destroy icons + drop listeners.
+pub fn dnd_finish(state_in: DragState) -> DragState {
+    let state = state_in.clone()
+    state.active = false
+    state.icons_shown = false
+    state.initialized = false
+    state.clone()
+}
+
+test "labwc dnd: request validation, start/destroy refocus rules, icons" {
+    let st = dnd_init()
+    assert st.initialized && !st.active
+    // invalid serial: source destroyed, drag not started
+    let (s1, started1) = handle_drag_request(st.clone(), false)
+    assert !started1 && !s1.active
+    let (s2, started2) = handle_drag_request(st.clone(), true)
+    assert started2
+    // start with icon
+    let s3 = handle_drag_start(s2.clone(), true)
+    assert s3.active && s3.icons_shown
+    let s4 = dnd_icons_move(s3.clone(), 120, 45)
+    assert s4.icon_x == 120 && s4.icon_y == 45
+    let s5 = dnd_icons_show(s4.clone(), false)
+    assert !s5.icons_shown && s5.active
+    // destroy without followMouse: no refocus
+    let (s6, refocus1) = handle_drag_destroy(s5.clone(), false, true)
+    assert !s6.active && !refocus1
+    // destroy with followMouse + surface: refocus
+    let s7 = handle_drag_start(s6.clone(), false)
+    let (s8, refocus2) = handle_drag_destroy(s7.clone(), true, true)
+    assert refocus2 && !s8.active
+    // followMouse but no surface under cursor: no refocus
+    let s9 = handle_drag_start(s8.clone(), false)
+    let (_s10, refocus3) = handle_drag_destroy(s9.clone(), true, false)
+    assert !refocus3
+    let done = dnd_finish(s9.clone())
+    assert !done.initialized && !done.active
+}
