@@ -212,7 +212,7 @@ pub fn report(set: wlood.examples.labwc.src.common.set.LabSet, msg: str, enabled
     if !enabled {
         return "".clone()
     }
-    let mut out = msg.clone()
+    let out = msg.clone()
     for kc in set.values.view_of() {
         out = cat(out.clone(), itoa(kc.to_i64()))
         out = cat(out.clone(), ",".clone())
