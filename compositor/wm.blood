@@ -194,7 +194,7 @@ fn visible_on_desktop(wm: Wm, id: u64) -> bool {
 }
 
 /// Focus the most recent visible window on the current desktop.
-fn focus_top_mru(mut wm: Wm) {
+pub fn focus_top_mru(mut wm: Wm) {
     let i = 0u64
     while i < wm.mru.len() {
         let id = wm.mru[i]

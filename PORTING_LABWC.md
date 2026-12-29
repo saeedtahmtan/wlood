@@ -57,8 +57,8 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/cycle/osd-scroll.c | examples/labwc/src/cycle/osd-scroll.blood | 94 | pending |
 | src/cycle/osd-thumbnail.c | examples/labwc/src/cycle/osd-thumbnail.blood | 326 | pending |
 | src/debug.c | examples/labwc/src/debug.blood | 270 | pending |
-| src/decorations/kde-deco.c | examples/labwc/src/decorations/kde-deco.blood | 142 | pending |
-| src/decorations/xdg-deco.c | examples/labwc/src/decorations/xdg-deco.blood | 136 | pending |
+| src/decorations/kde-deco.c | examples/labwc/src/decorations/kde_deco.blood | 142 | ported |
+| src/decorations/xdg-deco.c | examples/labwc/src/decorations/xdg_deco.blood | 136 | ported |
 | src/desktop-entry.c | examples/labwc/src/desktop_entry.blood | 439 | ported |
 | src/desktop.c | examples/labwc/src/desktop.blood | 460 | pending |
 | src/dnd.c | examples/labwc/src/dnd.blood | 120 | pending |
@@ -114,7 +114,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/ssd/ssd.c | examples/labwc/src/ssd/ssd.blood | 389 | ported |
 | src/tearing.c | examples/labwc/src/tearing.blood | 59 | ported |
 | src/theme.c | examples/labwc/src/theme.blood | 1914 | pending |
-| src/view-impl-common.c | examples/labwc/src/view-impl-common.blood | 118 | pending |
+| src/view-impl-common.c | examples/labwc/src/view_impl_common.blood | 118 | ported |
 | src/view.c | examples/labwc/src/view.blood | 2607 | pending |
 | src/window-rules.c | examples/labwc/src/window_rules.blood | 120 | ported |
 | src/workspaces.c | examples/labwc/src/workspaces.blood | 657 | pending |

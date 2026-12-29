@@ -28,6 +28,7 @@ pub fn globals() -> Vec<Global> {
     gs.push(Global { name: 10, iface: "wl_subcompositor".clone(), version: 1 })
     gs.push(Global { name: 11, iface: "zxdg_decoration_manager_v1".clone(), version: 1 })
     gs.push(Global { name: 12, iface: "xdg_activation_v1".clone(), version: 1 })
+    gs.push(Global { name: 13, iface: "org_kde_server_decoration".clone(), version: 2 })
     gs
 }
 
@@ -89,6 +90,8 @@ pub struct SSurface {
     pub sub_parent: u32,
     pub deco_obj: u32,
     pub deco_mode: u32,
+    pub kde_deco_obj: u32,
+    pub kde_mode: u32,
     pub sub_x: i64,
     pub sub_y: i64,
     pub configured: bool,
@@ -922,8 +925,19 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
             let bw2 = srv.surfaces[si].buf_w
             let bh2 = srv.surfaces[si].buf_h
             if bw2 > 0 && bh2 > 0 && !srv.surfaces[si].buf_single && !srv.wm.windows[wi2.to_u64()].maximized && !srv.wm.windows[wi2.to_u64()].fullscreen {
-                srv.wm.windows[wi2.to_u64()].w = bw2
-                srv.wm.windows[wi2.to_u64()].h = bh2
+                // labwc view_impl_apply_geometry: anchor the
+                // far edge when the client size lags a
+                // left/top-edge resize grab
+                let cur_win = srv.wm.windows[wi2.to_u64()].clone()
+                let cur_rect = wlood.compositor.wm.Rect { x: cur_win.x, y: cur_win.y, w: cur_win.w, h: cur_win.h }
+                let edges = wlood.examples.labwc.src.view_impl_common.resizing_edge(srv.wm.clone(), wid2)
+                let resizing_left = (edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0
+                let resizing_top = (edges & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0
+                let geo = wlood.examples.labwc.src.view_impl_common.view_impl_apply_geometry(cur_rect.clone(), cur_rect.clone(), bw2, bh2, resizing_left, resizing_top)
+                srv.wm.windows[wi2.to_u64()].x = geo.x
+                srv.wm.windows[wi2.to_u64()].y = geo.y
+                srv.wm.windows[wi2.to_u64()].w = geo.w
+                srv.wm.windows[wi2.to_u64()].h = geo.h
             }
         }
     }
@@ -1033,7 +1047,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             id: a0, client: ci, uid: new_uid, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
             xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
         srv.clients[ci].objs.push((a0, "wl_surface".clone()))
         return true
@@ -1250,35 +1264,94 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         while i < srv.surfaces.len() {
             if srv.surfaces[i].client == ci && srv.surfaces[i].toplevel == top_id {
                 srv.surfaces[i].deco_obj = a0
-                srv.surfaces[i].deco_mode = 2
+                srv.surfaces[i].deco_mode = if srv.wm.cfg.xdg_shell_server_side_deco { 2 } else { 1 }
             }
             i = i + 1
         }
-        // configure(mode=2 server_side) — labwc behavior
+        // configure(effective mode) — labwc xdg_deco_new default
         let fd = srv.clients[ci].fd
         let out: Vec<u8> = std.Vec.new()
         let a = wlood.util.wire.begin_msg(mut out, a0, 0)
-        wlood.util.wire.push_u32(mut out, 2)
+        wlood.util.wire.push_u32(mut out, if srv.wm.cfg.xdg_shell_server_side_deco { 2 } else { 1 })
         wlood.util.wire.finish_msg(mut out, a, a0, 0)
         send_bytes_srv(mut srv, ci, out)
         let _ = fd
         return true
     }
     if iface == "zxdg_decoration_v1" && h.opcode == 1 {
-        // set_mode(mode): echo final mode back via configure
+        // set_mode(mode): labwc xdg_deco_request_mode — map to
+        // SSD preference (none -> config default), apply
+        // decorations (windowRules serverDecoration wins),
+        // echo the effective mode via configure
         let mode = wlood.util.wire.read_u32_at(msg, 8)
+        let pref = if mode == 2 { wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_SERVER } else if mode == 1 { wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_CLIENT } else { wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_UNSPEC }
+        let effective = if pref == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_SERVER { 2u32 } else if pref == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_CLIENT { 1u32 } else if srv.wm.cfg.xdg_shell_server_side_deco { 2u32 } else { 1u32 }
         let i = 0u64
         while i < srv.surfaces.len() {
             if srv.surfaces[i].client == ci && srv.surfaces[i].deco_obj == h.object {
-                srv.surfaces[i].deco_mode = mode
+                srv.surfaces[i].deco_mode = effective
+                let wid = srv.surfaces[i].wm_id
+                if wid != 0 {
+                    let wi = wlood.compositor.wm.window_index(srv.wm.windows.clone(), wid)
+                    if wi >= 0 {
+                        let win = srv.wm.windows[wi.to_u64()].clone()
+                        if !win.fullscreen {
+                            let wants = wlood.examples.labwc.src.decorations.xdg_deco.decorations_wanted(srv.wm.clone(), win.clone(), pref)
+                            srv.wm.windows[wi.to_u64()].decorations = wants
+                        }
+                    }
+                }
             }
             i = i + 1
         }
         let out: Vec<u8> = std.Vec.new()
         let a = wlood.util.wire.begin_msg(mut out, h.object, 0)
-        wlood.util.wire.push_u32(mut out, mode)
+        wlood.util.wire.push_u32(mut out, effective)
         wlood.util.wire.finish_msg(mut out, a, h.object, 0)
         send_bytes_srv(mut srv, ci, out)
+        return true
+    }
+    if iface == "org_kde_server_decoration" && h.opcode == 0 {
+        // get_decoration(new_id, surface): track + send default mode
+        let surf_id = wlood.util.wire.read_u32_at(msg, 12)
+        srv.clients[ci].objs.push((a0, "kde_server_decoration".clone()))
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].id == surf_id {
+                srv.surfaces[i].kde_deco_obj = a0
+                srv.surfaces[i].kde_mode = if srv.wm.cfg.xdg_shell_server_side_deco { 2 } else { 1 }
+            }
+            i = i + 1
+        }
+        let out: Vec<u8> = std.Vec.new()
+        let a = wlood.util.wire.begin_msg(mut out, a0, 0)
+        wlood.util.wire.push_u32(mut out, if srv.wm.cfg.xdg_shell_server_side_deco { 2u32 } else { 1u32 })
+        wlood.util.wire.finish_msg(mut out, a, a0, 0)
+        send_bytes_srv(mut srv, ci, out)
+        return true
+    }
+    if iface == "kde_server_decoration" && h.opcode == 0 {
+        // set_mode(mode): kde handle_mode preference -> SSD
+        let mode = wlood.util.wire.read_u32_at(msg, 8)
+        let pref = wlood.examples.labwc.src.decorations.kde_deco.kde_preference(mode)
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].kde_deco_obj == h.object {
+                srv.surfaces[i].kde_mode = mode
+                let wid = srv.surfaces[i].wm_id
+                if wid != 0 {
+                    let wi = wlood.compositor.wm.window_index(srv.wm.windows.clone(), wid)
+                    if wi >= 0 {
+                        let win = srv.wm.windows[wi.to_u64()].clone()
+                        if !win.fullscreen {
+                            let wants = wlood.examples.labwc.src.decorations.kde_deco.decorations_wanted(srv.wm.clone(), win.clone(), pref)
+                            srv.wm.windows[wi.to_u64()].decorations = wants
+                        }
+                    }
+                }
+            }
+            i = i + 1
+        }
         return true
     }
     if iface == "xdg_toplevel" && (h.opcode == 2 || h.opcode == 3) {
@@ -1893,7 +1966,7 @@ test "blooditor server: globals, sync+registry wire replies, bind bookkeeping, u
         .Some(b) => assert str.from_utf8_lossy(b.view_of()) == "xdg_wm_base",
         .None => assert false,
     }
-    assert globals().len() == 12 && globals()[2].iface == "xdg_wm_base"
+    assert globals().len() == 13 && globals()[2].iface == "xdg_wm_base" && globals()[12].iface == "org_kde_server_decoration"
 }
 
 fn craft_sync_and_registry() -> Vec<u8> {

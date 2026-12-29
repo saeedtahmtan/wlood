@@ -1,0 +1,150 @@
+/// Ported line-by-line from labwc src/decorations/xdg-deco.c
+/// + view_wants_decorations from src/view.c (file-by-file
+/// mirror). Listeners become explicit handler calls; the
+/// ssd mode result is FULL (decorations on) or NONE (off)
+/// in our bool model.
+namespace wlood.examples.labwc.src.decorations.xdg_deco
+
+pub const LAB_SSD_PREF_UNSPEC: i64 = 0
+pub const LAB_SSD_PREF_CLIENT: i64 = 1
+pub const LAB_SSD_PREF_SERVER: i64 = 2
+
+pub const MODE_NONE: u32 = 0
+pub const MODE_CLIENT_SIDE: u32 = 1
+pub const MODE_SERVER_SIDE: u32 = 2
+
+pub struct XdgDeco {
+    pub client_mode: u32,
+    pub preference: i64,
+    pub commit_pending: bool,
+    pub destroyed: bool,
+}
+
+pub fn new_xdg_deco() -> XdgDeco {
+    XdgDeco { client_mode: MODE_NONE, preference: LAB_SSD_PREF_UNSPEC, commit_pending: false, destroyed: false }
+}
+
+/// view_wants_decorations equivalent. rule_prop is the
+/// windowRules serverDecoration property for the view.
+pub fn view_wants_decorations(rule_prop: i64, preference: i64, cfg_server_default: bool) -> bool {
+    if rule_prop == wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE {
+        return true
+    }
+    if rule_prop == wlood.examples.labwc.src.window_rules.LAB_PROP_FALSE {
+        return false
+    }
+    if preference == LAB_SSD_PREF_SERVER {
+        return true
+    }
+    if preference == LAB_SSD_PREF_CLIENT {
+        return false
+    }
+    cfg_server_default
+}
+
+/// xdg_deco_request_mode equivalent. Returns (state,
+/// effective_mode, apply_now): apply_now is false when the
+/// toplevel is not initialized yet (mode applies on first
+/// commit via handle_surface_commit).
+pub fn xdg_deco_request_mode(state_in: XdgDeco, requested_mode: u32, cfg_server_default: bool, toplevel_initialized: bool) -> (XdgDeco, u32, bool) {
+    let state = state_in.clone()
+    let client_mode = requested_mode
+    if requested_mode == MODE_SERVER_SIDE {
+        state.preference = LAB_SSD_PREF_SERVER
+    } else if requested_mode == MODE_CLIENT_SIDE {
+        state.preference = LAB_SSD_PREF_CLIENT
+    } else if requested_mode == MODE_NONE {
+        state.preference = LAB_SSD_PREF_UNSPEC
+        client_mode = if cfg_server_default { MODE_SERVER_SIDE } else { MODE_CLIENT_SIDE }
+    } else {
+        // unspecified variant: labwc logs and keeps the
+        // requested value; we keep the previous client_mode
+        client_mode = state.client_mode
+    }
+    state.client_mode = client_mode
+    if toplevel_initialized {
+        state.commit_pending = false
+        return (state.clone(), client_mode, true)
+    }
+    if !state.commit_pending {
+        state.commit_pending = true
+    }
+    (state.clone(), client_mode, false)
+}
+
+/// handle_surface_commit equivalent: on initial commit the
+/// pending mode is applied (set_mode) exactly once.
+pub fn handle_surface_commit(state_in: XdgDeco, initial_commit: bool) -> (XdgDeco, bool, u32) {
+    let state = state_in.clone()
+    if initial_commit && state.commit_pending {
+        state.commit_pending = false
+        return (state.clone(), true, state.client_mode)
+    }
+    (state.clone(), false, state.client_mode)
+}
+
+/// xdg_toplevel_decoration (new decoration) equivalent:
+/// create state and request the current requested mode
+/// (NONE at creation -> preference UNSPEC, mode = config
+/// default), applied via the commit path when uninitialized.
+pub fn xdg_deco_new(cfg_server_default: bool, toplevel_initialized: bool) -> (XdgDeco, u32, bool) {
+    let state = new_xdg_deco()
+    xdg_deco_request_mode(state.clone(), MODE_NONE, cfg_server_default, toplevel_initialized)
+}
+
+pub fn xdg_deco_destroy(state_in: XdgDeco) -> XdgDeco {
+    let state = state_in.clone()
+    state.destroyed = true
+    state.commit_pending = false
+    state.clone()
+}
+
+/// Effective decorations bool from a preference + rule
+/// property (view_set_ssd_mode FULL/NONE result).
+pub fn decorations_wanted(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, preference: i64) -> bool {
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "serverDecoration".clone())
+    view_wants_decorations(prop, preference, wm.cfg.xdg_shell_server_side_deco)
+}
+
+pub fn xdg_server_decoration_init() -> bool {
+    true
+}
+
+pub fn xdg_server_decoration_finish() -> bool {
+    true
+}
+
+/// xdg_toplevel_decoration (new-decoration event) equivalent.
+pub fn xdg_toplevel_decoration(cfg_server_default: bool, toplevel_initialized: bool) -> (XdgDeco, u32, bool) {
+    xdg_deco_new(cfg_server_default, toplevel_initialized)
+}
+
+test "labwc xdg_deco: request modes, none->config default, commit-once, rule priority" {
+    // server request
+    let (s1, m1, a1) = xdg_deco_request_mode(new_xdg_deco(), MODE_SERVER_SIDE, true, true)
+    assert m1 == MODE_SERVER_SIDE && a1 && s1.preference == LAB_SSD_PREF_SERVER
+    // client request
+    let (s2, m2, _a2) = xdg_deco_request_mode(new_xdg_deco(), MODE_CLIENT_SIDE, true, true)
+    assert m2 == MODE_CLIENT_SIDE && s2.preference == LAB_SSD_PREF_CLIENT
+    // none -> config default (server true / client false)
+    let (s3, m3, _a3) = xdg_deco_request_mode(new_xdg_deco(), MODE_NONE, true, true)
+    assert m3 == MODE_SERVER_SIDE && s3.preference == LAB_SSD_PREF_UNSPEC
+    let (_s4, m4, _a4) = xdg_deco_request_mode(new_xdg_deco(), MODE_NONE, false, true)
+    assert m4 == MODE_CLIENT_SIDE
+    // uninitialized: pending until first commit, applied once
+    let (s5, _m5, a5) = xdg_deco_request_mode(new_xdg_deco(), MODE_CLIENT_SIDE, true, false)
+    assert !a5 && s5.commit_pending
+    let (s6, applied, amode) = handle_surface_commit(s5.clone(), true)
+    assert applied && amode == MODE_CLIENT_SIDE && !s6.commit_pending
+    let (_s7, applied2, _am2) = handle_surface_commit(s6.clone(), true)
+    assert !applied2
+    // new deco defaults
+    let (_s8, m8, _a8) = xdg_deco_new(true, true)
+    assert m8 == MODE_SERVER_SIDE
+    // wants: rule property wins over preference
+    assert view_wants_decorations(wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE, LAB_SSD_PREF_CLIENT, false)
+    assert !view_wants_decorations(wlood.examples.labwc.src.window_rules.LAB_PROP_FALSE, LAB_SSD_PREF_SERVER, true)
+    assert view_wants_decorations(wlood.examples.labwc.src.window_rules.LAB_PROP_UNSET, LAB_SSD_PREF_SERVER, false)
+    assert !view_wants_decorations(wlood.examples.labwc.src.window_rules.LAB_PROP_UNSET, LAB_SSD_PREF_CLIENT, true)
+    assert view_wants_decorations(wlood.examples.labwc.src.window_rules.LAB_PROP_UNSPECIFIED, LAB_SSD_PREF_UNSPEC, true)
+}

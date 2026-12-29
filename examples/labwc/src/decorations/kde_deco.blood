@@ -1,0 +1,160 @@
+/// Ported line-by-line from labwc src/decorations/kde-deco.c
+/// (file-by-file mirror). The decorations list becomes a
+/// Vec<KdeDeco>; surface/view identity is by id (0 = none,
+/// view not yet associated).
+namespace wlood.examples.labwc.src.decorations.kde_deco
+
+pub const MODE_NONE: u32 = 0
+pub const MODE_CLIENT: u32 = 1
+pub const MODE_SERVER: u32 = 2
+
+pub struct KdeDeco {
+    pub surface_id: u64,
+    pub view_id: u64,
+    pub mode: u32,
+}
+
+pub fn new_kde_deco(surface_id: u64, view_id: u64, mode: u32) -> KdeDeco {
+    KdeDeco { surface_id, view_id, mode }
+}
+
+/// handle_mode equivalent: preference from client mode.
+pub fn kde_preference(mode: u32) -> i64 {
+    if mode == MODE_SERVER {
+        return wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_SERVER
+    }
+    // NONE and CLIENT both prefer client decorations
+    wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_CLIENT
+}
+
+/// Effective mode reported back to the client.
+pub fn kde_effective_mode(preference: i64, cfg_server_default: bool) -> u32 {
+    if preference == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_SERVER {
+        return MODE_SERVER
+    }
+    if preference == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_CLIENT {
+        return MODE_CLIENT
+    }
+    if cfg_server_default { MODE_SERVER } else { MODE_CLIENT }
+}
+
+/// handle_destroy equivalent: remove by surface id.
+pub fn kde_handle_destroy(list_in: Vec<KdeDeco>, surface_id: u64) -> Vec<KdeDeco> {
+    let list = list_in.clone()
+    let keep: Vec<KdeDeco> = std.Vec.new()
+    for d in list.view_of() {
+        if d.surface_id != surface_id {
+            keep.push(d.clone())
+        }
+    }
+    keep.clone()
+}
+
+/// handle_new_server_decoration equivalent: append, and if
+/// the surface already maps to a view, apply its mode now.
+pub fn handle_new_server_decoration(list_in: Vec<KdeDeco>, surface_id: u64, view_id: u64, mode: u32) -> (Vec<KdeDeco>, bool, i64) {
+    let list = list_in.clone()
+    list.push(new_kde_deco(surface_id, view_id, mode))
+    if view_id != 0 {
+        let pref = kde_preference(mode)
+        return (list.clone(), true, pref)
+    }
+    (list.clone(), false, unspec_pref())
+}
+
+fn unspec_pref() -> i64 {
+    wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_UNSPEC
+}
+
+/// kde_server_decoration_set_view equivalent: associate the
+/// first view-less decoration for this surface and apply.
+pub fn kde_server_decoration_set_view(list_in: Vec<KdeDeco>, surface_id: u64, view_id: u64) -> (Vec<KdeDeco>, bool, i64) {
+    let list = list_in.clone()
+    let i = 0u64
+    while i < list.len() {
+        let d = list[i].clone()
+        if d.surface_id == surface_id {
+            if d.view_id == 0 {
+                let entry = list[i].clone()
+                entry.view_id = view_id
+                let pref = kde_preference(entry.mode)
+                list[i] = entry
+                return (list.clone(), true, pref)
+            }
+            return (list.clone(), false, unspec_pref())
+        }
+        i = i + 1
+    }
+    (list.clone(), false, unspec_pref())
+}
+
+/// handle_mode on an existing decoration by surface id.
+pub fn kde_handle_mode(list_in: Vec<KdeDeco>, surface_id: u64, mode: u32) -> (Vec<KdeDeco>, bool, i64) {
+    let list = list_in.clone()
+    let i = 0u64
+    while i < list.len() {
+        let d = list[i].clone()
+        if d.surface_id == surface_id {
+            if d.view_id == 0 {
+                return (list.clone(), false, unspec_pref())
+            }
+            let entry = list[i].clone()
+            entry.mode = mode
+            list[i] = entry
+            let pref = kde_preference(mode)
+            return (list.clone(), true, pref)
+        }
+        i = i + 1
+    }
+    (list.clone(), false, unspec_pref())
+}
+
+pub fn decorations_wanted(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, preference: i64) -> bool {
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "serverDecoration".clone())
+    wlood.examples.labwc.src.decorations.xdg_deco.view_wants_decorations(prop, preference, wm.cfg.xdg_shell_server_side_deco)
+}
+
+/// handle_destroy / handle_mode equivalents (C names).
+pub fn handle_destroy(list_in: Vec<KdeDeco>, surface_id: u64) -> Vec<KdeDeco> {
+    kde_handle_destroy(list_in.clone(), surface_id)
+}
+
+pub fn handle_mode(list_in: Vec<KdeDeco>, surface_id: u64, mode: u32) -> (Vec<KdeDeco>, bool, i64) {
+    kde_handle_mode(list_in.clone(), surface_id, mode)
+}
+
+/// kde_server_decoration_update_default equivalent.
+pub fn kde_server_decoration_update_default(cfg_server_default: bool) -> u32 {
+    if cfg_server_default { MODE_SERVER } else { MODE_CLIENT }
+}
+
+pub fn kde_server_decoration_init() -> bool {
+    true
+}
+
+pub fn kde_server_decoration_finish() -> bool {
+    true
+}
+
+test "labwc kde_deco: preference mapping, set_view associates once, destroy removes" {
+    let (list, applied, pref) = handle_new_server_decoration(std.Vec.new(), 42, 0, MODE_SERVER)
+    assert !applied && pref == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_UNSPEC
+    assert list.len() == 1
+    let (list2, applied2, pref2) = kde_server_decoration_set_view(list.clone(), 42, 7)
+    assert applied2 && pref2 == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_SERVER
+    assert list2[0].view_id == 7
+    // second set_view: already associated -> no-op
+    let (_l3, applied3, _p3) = kde_server_decoration_set_view(list2.clone(), 42, 9)
+    assert !applied3
+    // mode change recorded + applied
+    let (list4, applied4, pref4) = kde_handle_mode(list2.clone(), 42, MODE_CLIENT)
+    assert applied4 && pref4 == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_CLIENT
+    assert list4[0].mode == MODE_CLIENT
+    // new decoration already bound to a view applies at once
+    let (_l5, applied5, pref5) = handle_new_server_decoration(std.Vec.new(), 1, 3, MODE_NONE)
+    assert applied5 && pref5 == wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_CLIENT
+    assert kde_effective_mode(wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_SERVER, false) == MODE_SERVER
+    assert kde_effective_mode(wlood.examples.labwc.src.decorations.xdg_deco.LAB_SSD_PREF_UNSPEC, true) == MODE_SERVER
+    let list6 = kde_handle_destroy(list4.clone(), 42)
+    assert list6.len() == 0
+}
