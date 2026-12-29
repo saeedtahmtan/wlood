@@ -150,6 +150,7 @@ pub struct Config {
     pub desktops: Vec<str>,
     pub keybinds: Vec<Keybind>,
     pub rules: Vec<WinRule>,
+    pub window_rules: Vec<wlood.examples.labwc.src.window_rules.WindowRule>,
     pub mousebinds: Vec<Mousebind>,
     pub fonts: Vec<FontCfg>,
     /// labwc titlebar layout, e.g. "icon:iconify,max,close".
@@ -239,7 +240,7 @@ pub fn default_config() -> Config {
         border_width: 1, titlebar_height: 28, corner_radius: 8, resize_minimum_area: 8, gap: 0,
         placement_policy: "cascade".clone(),
         cascade_x: 32, cascade_y: 32,
-        desktops, keybinds: binds, rules: std.Vec.new(),
+        desktops, keybinds: binds, rules: std.Vec.new(), window_rules: std.Vec.new(),
         mousebinds: default_mousebinds(), fonts,
         titlebar_layout: "icon:iconify,max,close".clone(),
         // labwc Clearlooks themerc defaults
@@ -917,6 +918,52 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
             })
         }
     }
+    if wlood.compositor.json.has(get.clone(), "windowRules") {
+        let wrs = wlood.compositor.json.get(get.clone(), "windowRules")
+        cfg.window_rules = std.Vec.new()
+        for item in wrs.arr.view_of() {
+            let rule = wlood.examples.labwc.src.window_rules.new_rule()
+            if wlood.compositor.json.has(item.clone(), "identifier") {
+                rule.identifier = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "identifier"))
+                rule.has_identifier = true
+            }
+            if wlood.compositor.json.has(item.clone(), "title") {
+                rule.title = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "title"))
+                rule.has_title = true
+            }
+            if wlood.compositor.json.has(item.clone(), "matchOnce") {
+                rule.match_once = wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "matchOnce"))
+            }
+            if wlood.compositor.json.has(item.clone(), "serverDecoration") {
+                rule.server_decoration = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "serverDecoration")))
+            }
+            if wlood.compositor.json.has(item.clone(), "skipTaskbar") {
+                rule.skip_taskbar = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "skipTaskbar")))
+            }
+            if wlood.compositor.json.has(item.clone(), "skipWindowSwitcher") {
+                rule.skip_window_switcher = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "skipWindowSwitcher")))
+            }
+            if wlood.compositor.json.has(item.clone(), "ignoreFocusRequest") {
+                rule.ignore_focus_request = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "ignoreFocusRequest")))
+            }
+            if wlood.compositor.json.has(item.clone(), "ignoreConfigureRequest") {
+                rule.ignore_configure_request = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "ignoreConfigureRequest")))
+            }
+            if wlood.compositor.json.has(item.clone(), "fixedPosition") {
+                rule.fixed_position = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "fixedPosition")))
+            }
+            if wlood.compositor.json.has(item.clone(), "iconPreferClient") {
+                rule.icon_prefer_client = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "iconPreferClient")))
+            }
+            if wlood.compositor.json.has(item.clone(), "allowAlwaysOnTop") {
+                rule.allow_always_on_top = wlood.examples.labwc.src.window_rules.property_parse(wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "allowAlwaysOnTop")))
+            }
+            if wlood.compositor.json.has(item.clone(), "actions") {
+                rule.actions = actions_from_json(wlood.compositor.json.get(item.clone(), "actions"))
+            }
+            cfg.window_rules.push(rule.clone())
+        }
+    }
     if wlood.compositor.json.has(get.clone(), "rules") {
         let rs = wlood.compositor.json.get(get.clone(), "rules")
         cfg.rules = std.Vec.new()
@@ -955,7 +1002,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
 }
 
 test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when absent, bad json" {
-    let text = b"{\"core\":{\"gap\":4},\"theme\":{\"cornerRadius\":12,\"borderWidth\":2,\"borderColor\":\"#aabbcc\",\"titlebar\":{\"height\":30,\"layout\":\"icon:minimize,maximize,close\",\"activeBg\":\"#112233\",\"inactiveBg\":\"#445566\",\"activeText\":\"#ffffff\"}},\"fonts\":{\"ActiveWindow\":{\"name\":\"serif\",\"size\":13,\"slant\":\"italic\",\"weight\":\"bold\"}},\"desktops\":{\"names\":[\"one\",\"two\"]},\"placement\":{\"cascadeOffset\":{\"x\":40,\"y\":24}},\"keyboard\":[{\"key\":\"A-Tab\",\"actions\":[{\"name\":\"NextWindow\"}]},{\"key\":\"W-1\",\"actions\":[{\"name\":\"GoToDesktop\",\"desktop\":1}]}],\"mouse\":[{\"context\":\"TitleBar\",\"button\":\"Left\",\"action\":\"Press\",\"actions\":[{\"name\":\"Move\"}]}],\"rules\":[{\"app_id\":\"firefox\",\"desktop\":2,\"decorations\":false}]}"
+    let text = b"{\"core\":{\"gap\":4},\"theme\":{\"cornerRadius\":12,\"borderWidth\":2,\"borderColor\":\"#aabbcc\",\"titlebar\":{\"height\":30,\"layout\":\"icon:minimize,maximize,close\",\"activeBg\":\"#112233\",\"inactiveBg\":\"#445566\",\"activeText\":\"#ffffff\"}},\"fonts\":{\"ActiveWindow\":{\"name\":\"serif\",\"size\":13,\"slant\":\"italic\",\"weight\":\"bold\"}},\"desktops\":{\"names\":[\"one\",\"two\"]},\"placement\":{\"cascadeOffset\":{\"x\":40,\"y\":24}},\"keyboard\":[{\"key\":\"A-Tab\",\"actions\":[{\"name\":\"NextWindow\"}]},{\"key\":\"W-1\",\"actions\":[{\"name\":\"GoToDesktop\",\"desktop\":1}]}],\"mouse\":[{\"context\":\"TitleBar\",\"button\":\"Left\",\"action\":\"Press\",\"actions\":[{\"name\":\"Move\"}]}],\"rules\":[{\"app_id\":\"firefox\",\"desktop\":2,\"decorations\":false}],\"windowRules\":[{\"identifier\":\"*\",\"serverDecoration\":\"no\"},{\"identifier\":\"foot\",\"serverDecoration\":\"default\",\"matchOnce\":true}]}"
     let (cfg, errs, ok) = parse_config_json(text)
     assert ok && errs == 0
     assert cfg.gap == 4
@@ -978,6 +1025,7 @@ test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when 
     let wi = find_bind(cfg.clone(), MOD_SUPER, "1".clone())
     assert wi >= 0 && cfg.keybinds[wi.to_u64()].actions[0].arg_num == 1
     assert cfg.mousebinds.len() == 1 && cfg.mousebinds[0].context == "TitleBar" && cfg.mousebinds[0].actions[0].kind is ActionKind.Move
+    assert cfg.window_rules.len() == 2 && cfg.window_rules[0].server_decoration == wlood.examples.labwc.src.window_rules.LAB_PROP_FALSE && cfg.window_rules[1].match_once && cfg.window_rules[1].server_decoration == wlood.examples.labwc.src.window_rules.LAB_PROP_UNSET
     assert cfg.rules.len() == 1 && cfg.rules[0].has_desktop && !cfg.rules[0].decorations
     let (cfgd, _e, okd) = parse_config_json(b"{}")
     assert okd && cfgd.titlebar_active_bg == 0xe1dedb && cfgd.keybinds.len() > 0
