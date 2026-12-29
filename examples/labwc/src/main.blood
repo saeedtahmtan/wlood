@@ -53,6 +53,41 @@ fn cat(a: str, b: str) -> str {
     str.from_utf8_lossy(out.view_of())
 }
 
+pub fn usage(prog: str) -> str {
+    labwc_usage(prog.clone())
+}
+
+pub fn die_on_no_fonts(has_fonts: bool) -> bool {
+    !has_fonts
+}
+
+pub fn send_signal_to_labwc_pid(env_value: str, has_env: bool) -> (bool, i64) {
+    parse_labwc_pid(env_value.clone(), has_env)
+}
+
+pub struct IdleCtx {
+    pub primary_client: str,
+    pub startup_cmd: str,
+}
+
+/// idle_callback equivalent: ordered startup actions.
+pub fn idle_callback(ctx: IdleCtx) -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    if ctx.primary_client.len() > 0 {
+        out.push("spawn_primary_client".clone())
+    }
+    out.push("session_autostart_init".clone())
+    if ctx.startup_cmd.len() > 0 {
+        out.push("spawn_async_no_shell".clone())
+    }
+    out.clone()
+}
+
+/// main() CLI equivalent.
+pub fn main(argv: Vec<str>) -> (MainArgs, i64) {
+    parse_args(argv.clone())
+}
+
 pub fn labwc_usage(prog: str) -> str {
     let u = "".clone()
     u = cat(u.clone(), "Usage: ".clone())
