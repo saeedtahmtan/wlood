@@ -49,6 +49,9 @@ pub enum ActionKind {
     ToggleSnapToEdge,
     UnSnap,
     ToggleShowDesktop,
+    ToggleMagnify,
+    ZoomIn,
+    ZoomOut,
     ToggleAlwaysOnBottom,
     MoveTo,
     ResizeTo,
@@ -185,6 +188,13 @@ pub struct Config {
     pub snap_edge_range_outer: i64,
     pub snap_edge_corner_range: i64,
     pub snap_top_maximize: bool,
+    pub mag_width: i64,
+    pub mag_height: i64,
+    pub mag_scale: f64,
+    pub mag_increment: f64,
+    pub mag_filter: bool,
+    pub mag_border_width: i64,
+    pub mag_border_color: u32,
     pub snap_overlay_enabled: bool,
     pub snap_overlay_on_top: bool,
     pub snap_overlay_delay_inner: i64,
@@ -278,7 +288,7 @@ pub fn default_config() -> Config {
         border_color_inactive: 0xaaaaaa,
         screen_edge_strength: 20,
         window_edge_strength: 20,
-        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, window_switcher_unshade: true, window_switcher_workspace_filter: 1,
+        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, window_switcher_unshade: true, window_switcher_workspace_filter: 1,
         unmaximize_threshold: 150,
         auto_raise: true,
         focus_model: "ClickToFocus".clone(),
@@ -391,6 +401,9 @@ fn action_from_name(name: str) -> ActionKind {
         "ToggleSnapToEdge" => ActionKind.ToggleSnapToEdge,
         "UnSnap" => ActionKind.UnSnap,
         "ToggleShowDesktop" => ActionKind.ToggleShowDesktop,
+        "ToggleMagnify" => ActionKind.ToggleMagnify,
+        "ZoomIn" => ActionKind.ZoomIn,
+        "ZoomOut" => ActionKind.ZoomOut,
         "ToggleAlwaysOnBottom" => ActionKind.ToggleAlwaysOnBottom,
         "MoveTo" => ActionKind.MoveTo,
         "ResizeTo" => ActionKind.ResizeTo,
@@ -916,6 +929,35 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         if wlood.compositor.json.has(ws.clone(), "workspace") {
             let wsf = wlood.compositor.json.as_str(wlood.compositor.json.get(ws.clone(), "workspace"))
             cfg.window_switcher_workspace_filter = if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(wsf.clone(), "all".clone()) { 0 } else { 1 }
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "magnifier") {
+        let mg = wlood.compositor.json.get(get.clone(), "magnifier")
+        if wlood.compositor.json.has(mg.clone(), "width") {
+            cfg.mag_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(mg.clone(), "width"))
+        }
+        if wlood.compositor.json.has(mg.clone(), "height") {
+            cfg.mag_height = wlood.compositor.json.as_i64(wlood.compositor.json.get(mg.clone(), "height"))
+        }
+        if wlood.compositor.json.has(mg.clone(), "scale") {
+            let ms = wlood.compositor.json.as_f64(wlood.compositor.json.get(mg.clone(), "scale"))
+            cfg.mag_scale = if ms < 1.0 { 1.0 } else { ms }
+        }
+        if wlood.compositor.json.has(mg.clone(), "increment") {
+            let mi = wlood.compositor.json.as_f64(wlood.compositor.json.get(mg.clone(), "increment"))
+            cfg.mag_increment = if mi < 0.0 { 0.0 } else { mi }
+        }
+        if wlood.compositor.json.has(mg.clone(), "filter") {
+            cfg.mag_filter = wlood.compositor.json.as_bool(wlood.compositor.json.get(mg.clone(), "filter"))
+        }
+        if wlood.compositor.json.has(mg.clone(), "borderWidth") {
+            cfg.mag_border_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(mg.clone(), "borderWidth"))
+        }
+        if wlood.compositor.json.has(mg.clone(), "borderColor") {
+            let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(mg.clone(), "borderColor")))
+            if okc {
+                cfg.mag_border_color = c
+            }
         }
     }
     if wlood.compositor.json.has(get.clone(), "snapOverlay") {

@@ -1,0 +1,302 @@
+/// Ported line-by-line from labwc src/magnifier.c
+/// (file-by-file mirror). Output scale is 1 and transform
+/// identity in our nested compositor, so logical==physical;
+/// the tmp-buffer extraction/paste becomes a region snapshot
+/// + resample over the CPU framebuffer.
+namespace wlood.examples.labwc.src.magnifier
+
+pub const MAGNIFY_INCREASE: i64 = 0
+pub const MAGNIFY_DECREASE: i64 = 1
+
+pub struct Magnifier {
+    pub on: bool,
+    pub scale: f64,
+}
+
+pub fn new_magnifier() -> Magnifier {
+    Magnifier { on: false, scale: 0.0 }
+}
+
+pub fn magnifier_is_enabled(st: Magnifier) -> bool {
+    st.on
+}
+
+/// output_wants_magnification equivalent (single output,
+/// always usable here).
+pub fn output_wants_magnification(st: Magnifier) -> bool {
+    st.on
+}
+
+pub fn enable_magnifier(st_in: Magnifier, enable: bool) -> Magnifier {
+    let st = st_in.clone()
+    st.on = enable
+    st.clone()
+}
+
+pub fn magnifier_toggle(st_in: Magnifier) -> Magnifier {
+    enable_magnifier(st_in.clone(), !st_in.on)
+}
+
+pub fn effective_scale(st: Magnifier, cfg_scale: f64) -> f64 {
+    if st.scale == 0.0 {
+        return cfg_scale
+    }
+    st.scale
+}
+
+/// magnifier_set_scale equivalent.
+pub fn magnifier_set_scale(st_in: Magnifier, dir: i64, cfg_scale: f64, increment: f64) -> Magnifier {
+    let st = st_in.clone()
+    let cur = effective_scale(st.clone(), cfg_scale)
+    if dir == MAGNIFY_INCREASE {
+        if st.on {
+            st.scale = cur + increment
+        } else {
+            st.on = true
+            st.scale = 1.0 + increment
+        }
+    } else {
+        if st.on && cur > 1.0 + increment {
+            st.scale = cur - increment
+        } else {
+            st.on = false
+        }
+    }
+    let _ = cur
+    st.clone()
+}
+
+pub fn magnifier_reset(st_in: Magnifier) -> Magnifier {
+    let st = st_in.clone()
+    st.scale = 0.0
+    st.clone()
+}
+
+/// box_logical_to_physical equivalent (scale multiply only;
+/// identity transform in our nested output).
+pub fn box_logical_to_physical(box_in: wlood.compositor.wm.Rect, scale: f64) -> wlood.compositor.wm.Rect {
+    let b = box_in.clone()
+    wlood.compositor.wm.Rect {
+        x: (b.x.to_f64() * scale).round().to_i64(),
+        y: (b.y.to_f64() * scale).round().to_i64(),
+        w: (b.w.to_f64() * scale).round().to_i64(),
+        h: (b.h.to_f64() * scale).round().to_i64(),
+    }
+}
+
+pub fn mag_fullscreen(mag_w: i64, mag_h: i64) -> bool {
+    mag_w == -1 || mag_h == -1
+}
+
+/// Magnifier box in output coords (cursor centered).
+pub fn magnifier_box(cursor_x: i64, cursor_y: i64, out_w: i64, out_h: i64, mag_w: i64, mag_h: i64) -> wlood.compositor.wm.Rect {
+    if mag_fullscreen(mag_w, mag_h) {
+        return wlood.compositor.wm.Rect { x: 0, y: 0, w: out_w, h: out_h }
+    }
+    wlood.compositor.wm.Rect { x: cursor_x - (mag_w / 2), y: cursor_y - (mag_h / 2), w: mag_w, h: mag_h }
+}
+
+fn intersect(a: wlood.compositor.wm.Rect, b: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
+    let x1 = if a.x > b.x { a.x } else { b.x }
+    let y1 = if a.y > b.y { a.y } else { b.y }
+    let x2a = a.x + a.w
+    let x2b = b.x + b.w
+    let x2 = if x2a < x2b { x2a } else { x2b }
+    let y2a = a.y + a.h
+    let y2b = b.y + b.h
+    let y2 = if y2a < y2b { y2a } else { y2b }
+    if x2 <= x1 || y2 <= y1 {
+        return wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    }
+    wlood.compositor.wm.Rect { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }
+}
+
+fn px(pixels: Vec<u8>, stride: i64, x: i64, y: i64, ch: i64) -> u8 {
+    let idx = (y * stride + x * 4 + ch).to_u64()
+    if idx < pixels.len() {
+        return pixels[idx]
+    }
+    0u8
+}
+
+fn set_px(mut pixels: Vec<u8>, stride: i64, x: i64, y: i64, b: u8, g: u8, r: u8, a: u8) {
+    let base = (y * stride + x * 4).to_u64()
+    if base + 3 < pixels.len() {
+        pixels[base] = b
+        pixels[base + 1] = g
+        pixels[base + 2] = r
+        pixels[base + 3] = a
+    }
+}
+
+fn sample(src: Vec<u8>, sw: i64, sh: i64, sx: f64, sy: f64, bilinear: bool) -> (u8, u8, u8, u8) {
+    let stride = sw * 4
+    if !bilinear {
+        let ix = sx.round().to_i64()
+        let iy = sy.round().to_i64()
+        if ix < 0 {
+            ix = 0
+        }
+        if iy < 0 {
+            iy = 0
+        }
+        if ix > sw - 1 {
+            ix = sw - 1
+        }
+        if iy > sh - 1 {
+            iy = sh - 1
+        }
+        return (px(src.clone(), stride, ix, iy, 0), px(src.clone(), stride, ix, iy, 1), px(src.clone(), stride, ix, iy, 2), px(src.clone(), stride, ix, iy, 3))
+    }
+    let x0 = sx.to_i64()
+    let y0 = sy.to_i64()
+    if x0 < 0 {
+        x0 = 0
+    }
+    if y0 < 0 {
+        y0 = 0
+    }
+    if x0 > sw - 1 {
+        x0 = sw - 1
+    }
+    if y0 > sh - 1 {
+        y0 = sh - 1
+    }
+    let x1 = if x0 + 1 < sw { x0 + 1 } else { x0 }
+    let y1 = if y0 + 1 < sh { y0 + 1 } else { y0 }
+    let tx = sx - x0.to_f64()
+    let ty = sy - y0.to_f64()
+    let chans = [0i64, 1, 2, 3]
+    let out = [0u8, 0u8, 0u8, 0u8]
+    let ci = 0i64
+    while ci < 4 {
+        let _ = chans[ci.to_u64()]
+        let top = px(src.clone(), stride, x0, y0, ci).to_f64() * (1.0 - tx) + px(src.clone(), stride, x1, y0, ci).to_f64() * tx
+        let bot = px(src.clone(), stride, x0, y1, ci).to_f64() * (1.0 - tx) + px(src.clone(), stride, x1, y1, ci).to_f64() * tx
+        out[ci.to_u64()] = (top * (1.0 - ty) + bot * ty + 0.5).to_i64().to_u8()
+        ci = ci + 1
+    }
+    (out[0], out[1], out[2], out[3])
+}
+
+/// magnifier_draw equivalent over the CPU framebuffer.
+/// Returns the damage box (border box intersected with the
+/// output, or the whole output when fullscreen).
+pub fn magnifier_draw(mut pixels: Vec<u8>, out_w: i64, out_h: i64, cursor_x: i64, cursor_y: i64, mag_w: i64, mag_h: i64, scale_in: f64, bilinear: bool, border_width: i64, border_r: u8, border_g: u8, border_b: u8, border_a: u8) -> wlood.compositor.wm.Rect {
+    let out_box = wlood.compositor.wm.Rect { x: 0, y: 0, w: out_w, h: out_h }
+    if cursor_x < 0 || cursor_y < 0 || cursor_x >= out_w || cursor_y >= out_h {
+        return wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    }
+    let scale = scale_in
+    if scale == 0.0 {
+        scale = 2.0
+    }
+    if scale < 1.0 {
+        scale = 1.0
+    }
+    let fullscreen = mag_fullscreen(mag_w, mag_h)
+    let mag_box = magnifier_box(cursor_x, cursor_y, out_w, out_h, mag_w, mag_h)
+    // snapshot the mag box region (tmp buffer in C)
+    let src_region = intersect(mag_box.clone(), out_box.clone())
+    let snap_w = src_region.w
+    let snap_h = src_region.h
+    let snap: Vec<u8> = std.Vec.new()
+    let sy = 0i64
+    while sy < snap_h {
+        let sx = 0i64
+        while sx < snap_w {
+            snap.push(px(pixels.clone(), out_w * 4, src_region.x + sx, src_region.y + sy, 0))
+            snap.push(px(pixels.clone(), out_w * 4, src_region.x + sx, src_region.y + sy, 1))
+            snap.push(px(pixels.clone(), out_w * 4, src_region.x + sx, src_region.y + sy, 2))
+            snap.push(px(pixels.clone(), out_w * 4, src_region.x + sx, src_region.y + sy, 3))
+            sx = sx + 1
+        }
+        sy = sy + 1
+    }
+    // border behind the paste area (non-fullscreen)
+    let damage = out_box.clone()
+    if !fullscreen {
+        let border_box = wlood.compositor.wm.Rect { x: mag_box.x - border_width, y: mag_box.y - border_width, w: mag_box.w + border_width * 2, h: mag_box.h + border_width * 2 }
+        damage = intersect(border_box.clone(), out_box.clone())
+        let fy = 0i64
+        while fy < border_box.h {
+            let fx = 0i64
+            while fx < border_box.w {
+                let ax = border_box.x + fx
+                let ay = border_box.y + fy
+                if ax >= 0 && ay >= 0 && ax < out_w && ay < out_h {
+                    set_px(mut pixels, out_w * 4, ax, ay, border_b, border_g, border_r, border_a)
+                }
+                fx = fx + 1
+            }
+            fy = fy + 1
+        }
+    }
+    // paste: dst = mag_box clipped to output; src sub-box per mode
+    let dst = intersect(mag_box.clone(), out_box.clone())
+    let (src_x0, src_y0, src_w, src_h) = if fullscreen {
+        (cursor_x.to_f64() - cursor_x.to_f64() / scale, cursor_y.to_f64() - cursor_y.to_f64() / scale, out_w.to_f64() / scale, out_h.to_f64() / scale)
+    } else {
+        (mag_box.w.to_f64() * (scale - 1.0) / (2.0 * scale), mag_box.h.to_f64() * (scale - 1.0) / (2.0 * scale), mag_box.w.to_f64() / scale, mag_box.h.to_f64() / scale)
+    }
+    let dy2 = dst.y
+    while dy2 < dst.y + dst.h {
+        let dx2 = dst.x
+        while dx2 < dst.x + dst.w {
+            let rel_x = dx2 - mag_box.x
+            let rel_y = dy2 - mag_box.y
+            let src_fx = src_x0 + rel_x.to_f64() * (src_w / mag_box.w.to_f64())
+            let src_fy = src_y0 + rel_y.to_f64() * (src_h / mag_box.h.to_f64())
+            let (b, g, r, a) = if fullscreen {
+                sample(pixels.clone(), out_w, out_h, src_region.x.to_f64() + src_fx, src_region.y.to_f64() + src_fy, bilinear)
+            } else {
+                sample(snap.clone(), snap_w, snap_h, src_fx - (mag_box.x - src_region.x).to_f64(), src_fy - (mag_box.y - src_region.y).to_f64(), bilinear)
+            }
+            set_px(mut pixels, out_w * 4, dx2, dy2, b, g, r, a)
+            dx2 = dx2 + 1
+        }
+        dy2 = dy2 + 1
+    }
+    damage.clone()
+}
+
+test "labwc magnifier: toggle/scale state, box geometry, pixel paste nearest" {
+    let st = new_magnifier()
+    assert !magnifier_is_enabled(st.clone())
+    let st = magnifier_toggle(st.clone())
+    assert st.on
+    let st = magnifier_set_scale(st.clone(), MAGNIFY_INCREASE, 2.0, 0.2)
+    // was on with unset scale: effective 2.0 + 0.2
+    assert (st.scale - 2.2).abs() < 0.001
+    let st2 = magnifier_set_scale(new_magnifier(), MAGNIFY_INCREASE, 2.0, 0.2)
+    assert st2.on && (st2.scale - 1.2).abs() < 0.001
+    let st3 = magnifier_set_scale(st2.clone(), MAGNIFY_DECREASE, 2.0, 0.2)
+    assert !st3.on
+    assert magnifier_box(500, 400, 1920, 1080, 400, 400).x == 300
+    assert magnifier_box(500, 400, 1920, 1080, -1, -1).w == 1920
+    // 8x8 fb, cursor (4,4), mag 4x4 scale 2 nearest: dst (2,2) samples src center-ish
+    let pixels: Vec<u8> = std.Vec.new()
+    let y = 0i64
+    while y < 8 {
+        let x = 0i64
+        while x < 8 {
+            pixels.push((x * 16).to_u8())
+            pixels.push((y * 16).to_u8())
+            pixels.push(0u8)
+            pixels.push(255u8)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    let dmg = magnifier_draw(mut pixels, 8, 8, 4, 4, 4, 4, 2.0, false, 1, 255, 0, 0, 255)
+    assert dmg.x == 1 && dmg.y == 1 && dmg.w == 6 && dmg.h == 6
+    // dst (2,2): src tmp coords (1,1) -> snap (1,1) -> orig (3,3): B=48,G=48
+    let base: i64 = ((2 * 8) + 2) * 4
+    assert pixels[base.to_u64()] == 48 && pixels[base.to_u64() + 1] == 48
+    // border pixel (1,1) is red (B=0,G=0,R=255)
+    let bb: i64 = ((1 * 8) + 1) * 4
+    assert pixels[bb.to_u64() + 2] == 255
+    let _ = magnifier_reset(st.clone())
+    let phys = box_logical_to_physical(wlood.compositor.wm.Rect { x: 10, y: 20, w: 30, h: 40 }, 2.0)
+    assert phys.x == 20 && phys.w == 60
+}

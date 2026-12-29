@@ -1233,6 +1233,17 @@ fn draw_frame_cpu(mut app: App) needs { wlood.util.font.Fontconfig, wlood.util.f
         }
         i = i + 1
     }
+    if app.srv.wm.mag.on {
+        let cfgm = app.srv.wm.cfg.clone()
+        let (br, bgc, bb) = rgb_of(cfgm.mag_border_color)
+        let dmg = wlood.examples.labwc.src.magnifier.magnifier_draw(mut app.pixels, app.out_w, app.out_h, app.srv.wm.cursor_x.to_i64(), app.srv.wm.cursor_y.to_i64(), cfgm.mag_width, cfgm.mag_height, wlood.examples.labwc.src.magnifier.effective_scale(app.srv.wm.mag.clone(), cfgm.mag_scale), cfgm.mag_filter, cfgm.mag_border_width, br.to_u8(), bgc.to_u8(), bb.to_u8(), 255u8)
+        if dmg.w > 0 && dmg.h > 0 {
+            if dmg.x < app.dmg_x0 { app.dmg_x0 = dmg.x }
+            if dmg.y < app.dmg_y0 { app.dmg_y0 = dmg.y }
+            if dmg.x + dmg.w > app.dmg_x1 { app.dmg_x1 = dmg.x + dmg.w }
+            if dmg.y + dmg.h > app.dmg_y1 { app.dmg_y1 = dmg.y + dmg.h }
+        }
+    }
 }
 
 fn rgb_of(hex: u32) -> (i64, i64, i64) {
@@ -1946,6 +1957,9 @@ fn symbol_cmds(win_id: u64, bk: i64, br: wlood.compositor.wm.Rect, maximized: bo
 /// Compose one frame's draw list (back-to-front).
 pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim, std.os.Libc, wlood.util.fdpass.FdPass } {
     let wm = app.srv.wm.clone()
+    if wm.mag.on {
+        app.full_redraw = true
+    }
     let out: Vec<DrawCmd> = std.Vec.new()
     let i = wm.windows.len()
     while i > 0 {
@@ -2094,7 +2108,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
     app.frames = app.frames + 1
     // Idle fast path: identical draw list and no new client
     // messages (hence no new buffer commits) - skip entirely.
-    if !app.full_redraw && app.srv.messages == app.last_srv_messages && cmds_equal(prev_frame.clone(), app.last_frame.clone()) {
+    if !app.full_redraw && !wm.mag.on && app.srv.messages == app.last_srv_messages && cmds_equal(prev_frame.clone(), app.last_frame.clone()) {
         app.dmg_x0 = 0
         app.dmg_y0 = 0
         app.dmg_x1 = 0
@@ -2102,7 +2116,7 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
         return
     }
     compute_damage(mut app, prev_frame)
-    if app.gpu_ok && gpu_damage_draw(mut app) {
+    if app.gpu_ok && !wm.mag.on && gpu_damage_draw(mut app) {
         // Real-font text is drawn on CPU over the GPU result
         for cmd in app.last_frame.clone().view_of() {
             if cmd.kind == DRAW_TEXT {

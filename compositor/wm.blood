@@ -96,6 +96,7 @@ pub struct Wm {
     pub cursor_hidden: bool,
     pub held_mods: u32,
     pub now_ms: i64,
+    pub mag: wlood.examples.labwc.src.magnifier.Magnifier,
     pub overlay: wlood.examples.labwc.src.overlay.OverlayState,
     pub cursor_x: f64,
     pub cursor_y: f64,
@@ -114,7 +115,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, now_ms: 0, overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
     }
 }
 
@@ -1675,6 +1676,15 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
             if idx >= 0 {
                 wm.windows[idx.to_u64()].decorations = arg_num != 0
             }
+        }
+        wlood.compositor.config.ActionKind.ToggleMagnify => {
+            wm.mag = wlood.examples.labwc.src.magnifier.magnifier_toggle(wm.mag.clone())
+        }
+        wlood.compositor.config.ActionKind.ZoomIn => {
+            wm.mag = wlood.examples.labwc.src.magnifier.magnifier_set_scale(wm.mag.clone(), wlood.examples.labwc.src.magnifier.MAGNIFY_INCREASE, wm.cfg.mag_scale, wm.cfg.mag_increment)
+        }
+        wlood.compositor.config.ActionKind.ZoomOut => {
+            wm.mag = wlood.examples.labwc.src.magnifier.magnifier_set_scale(wm.mag.clone(), wlood.examples.labwc.src.magnifier.MAGNIFY_DECREASE, wm.cfg.mag_scale, wm.cfg.mag_increment)
         }
         wlood.compositor.config.ActionKind.ToggleKeybinds => {
             wm.keybinds_disabled = !wm.keybinds_disabled
