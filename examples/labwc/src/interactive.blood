@@ -2,7 +2,7 @@
 /// (file-by-file mirror). Single output: adjacent-output
 /// ranges never apply, so all snap ranges are the outer
 /// range. Regions (drop indicators) are not ported yet;
-/// snap_to_region is reported as no-region here and the
+/// snap_to_region is reported as no-reg here and the
 /// edge snap in interactive_finish still applies.
 namespace wlood.examples.labwc.src.interactive
 
@@ -188,10 +188,15 @@ pub fn interactive_begin(mut wm: wlood.compositor.wm.Wm, id: u64, mode: i64, edg
     true
 }
 
-/// snap_to_region equivalent: regions.c is not ported yet,
-/// so there is never a drop region under the cursor.
-pub fn snap_to_region() -> bool {
-    false
+/// snap_to_region equivalent: snap to the reg under the
+/// cursor (regions_from_cursor with held modifiers).
+pub fn snap_to_region(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let (found, reg) = wlood.examples.labwc.src.regions.regions_from_cursor(wm.clone(), true, false)
+    if !found {
+        return false
+    }
+    wlood.examples.labwc.src.regions.regions_snap_window(mut wm, id, reg.clone())
+    true
 }
 
 /// snap_to_edge (static in C) equivalent: edge snap/maximize
@@ -201,14 +206,14 @@ pub fn snap_to_edge(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: i64, curs
 }
 
 /// interactive_finish equivalent: snap on move release
-/// (region first, then edge), then cancel the grab.
+/// (reg first, then edge), then cancel the grab.
 pub fn interactive_finish(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: i64, cursor_y: i64) -> bool {
     if wm.grab_id != id {
         return false
     }
     let snapped = false
     if wm.grab_mode == wlood.compositor.wm.GRAB_MOVE {
-        if snap_to_region() {
+        if snap_to_region(mut wm, id) {
             snapped = true
         } else {
             snapped = snap_to_edge(mut wm, id, cursor_x, cursor_y)

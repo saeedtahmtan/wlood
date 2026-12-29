@@ -184,8 +184,7 @@ pub fn view_matches_query(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.W
             return false
         }
     }
-    let tiled_region = "".clone()
-    if !query_str_match(query.has_tiled_region, query.tiled_region.clone(), tiled_region.clone()) {
+    if !query_str_match(query.has_tiled_region, query.tiled_region.clone(), win.tiled_region_name.clone()) {
         return false
     }
     if query.has_desktop {

@@ -161,6 +161,10 @@ pub struct Config {
     pub keybinds: Vec<Keybind>,
     pub rules: Vec<WinRule>,
     pub window_rules: Vec<wlood.examples.labwc.src.window_rules.WindowRule>,
+    pub regions: Vec<wlood.examples.labwc.src.regions.Region>,
+    pub regions_drop_indicator: bool,
+    pub region_drop_indicator_width: i64,
+    pub region_drop_indicator_height: i64,
     pub mousebinds: Vec<Mousebind>,
     pub fonts: Vec<FontCfg>,
     /// labwc titlebar layout, e.g. "icon:iconify,max,close".
@@ -254,7 +258,7 @@ pub fn default_config() -> Config {
         border_width: 1, titlebar_height: 28, corner_radius: 8, resize_minimum_area: 8, hide_maximized_titlebar: false, resize_corner_range: -1, button_width: 26, button_height: 26, button_spacing: 0, titlebar_padding_width: 0, shadows_enabled: false, shadows_on_tiled: false, shadow_size_active: 60, shadow_size_inactive: 40, gap: 0,
         placement_policy: "cascade".clone(),
         cascade_x: 32, cascade_y: 32,
-        desktops, keybinds: binds, rules: std.Vec.new(), window_rules: std.Vec.new(),
+        desktops, keybinds: binds, rules: std.Vec.new(), window_rules: std.Vec.new(), regions: std.Vec.new(), regions_drop_indicator: false, region_drop_indicator_width: 90, region_drop_indicator_height: 60,
         mousebinds: default_mousebinds(), fonts,
         titlebar_layout: "icon:iconify,max,close".clone(),
         // labwc Clearlooks themerc defaults
@@ -972,6 +976,22 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
                 actions: actions_from_json(wlood.compositor.json.get(item.clone(), "actions")),
             })
         }
+    }
+    if wlood.compositor.json.has(get.clone(), "regions") {
+        let rgs = wlood.compositor.json.get(get.clone(), "regions")
+        cfg.regions = std.Vec.new()
+        for item in rgs.arr.view_of() {
+            let perc = wlood.compositor.json.get(item.clone(), "percentage")
+            cfg.regions.push(wlood.examples.labwc.src.regions.new_region(
+                wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "name")),
+                wlood.compositor.json.as_i64(wlood.compositor.json.get(perc.clone(), "x")),
+                wlood.compositor.json.as_i64(wlood.compositor.json.get(perc.clone(), "y")),
+                wlood.compositor.json.as_i64(wlood.compositor.json.get(perc.clone(), "width")),
+                wlood.compositor.json.as_i64(wlood.compositor.json.get(perc.clone(), "height"))))
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "regionsDropIndicator") {
+        cfg.regions_drop_indicator = wlood.compositor.json.as_bool(wlood.compositor.json.get(get.clone(), "regionsDropIndicator"))
     }
     if wlood.compositor.json.has(get.clone(), "windowRules") {
         let wrs = wlood.compositor.json.get(get.clone(), "windowRules")

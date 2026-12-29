@@ -2359,6 +2359,7 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
         }
         if ev.kind == 9 {
             app.kb_mods = ev.state
+            app.srv.wm.held_mods = wm_mods(app.kb_mods)
             wlood.examples.blooditor.server.seat_keyboard_modifiers(mut app.srv, ev.state, ev.x, ev.y, ev.button)
         }
         if ev.kind == 8 {
