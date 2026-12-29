@@ -110,6 +110,36 @@ pub fn cycle_osd_classic_update(ids: Vec<u64>, selected_id: u64) -> i64 {
     wlood.examples.labwc.src.cycle.osd_scroll.get_cycle_idx(ids.clone(), selected_id)
 }
 
+pub struct CycleOsdClassicItem {
+    pub view_id: u64,
+    pub active: bool,
+}
+
+/// create_fields_scene equivalent: per-field nodes as
+/// (x, y, w, h, is_icon, text) relative to the OSD box.
+pub fn create_fields_scene(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, layout: ClassicLayout, row_y: i64) -> Vec<(i64, i64, i64, i64, bool, str)> {
+    let cfg = wm.cfg.clone()
+    let fields = switcher_fields(wm.clone())
+    let cols = field_columns(layout.clone(), cfg.clone(), fields.clone())
+    let out: Vec<(i64, i64, i64, i64, bool, str)> = std.Vec.new()
+    let fi = 0u64
+    while fi < fields.len() {
+        let field = fields[fi].clone()
+        let (fx, fw) = cols[fi]
+        if field.content == wlood.examples.labwc.src.cycle.osd_field.LAB_FIELD_ICON {
+            let icon_sz = if fw < layout.icon_size { fw } else { layout.icon_size }
+            out.push((fx, row_y + (layout.item_height - icon_sz) / 2, icon_sz, icon_sz, true, "".clone()))
+        } else {
+            let text = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_get_content(field.clone(), wm.clone(), win.clone())
+            if text.len() > 0 {
+                out.push((fx, row_y + (layout.item_height - 16) / 2, fw, 16, false, text.clone()))
+            }
+        }
+        fi = fi + 1
+    }
+    out.clone()
+}
+
 test "labwc osd_classic: box sizing, visible clamp, field columns, centered" {
     let wm = make_wm()
     // font 16, icon default -> item_height 16+2+4=22; padding = 1+4=5

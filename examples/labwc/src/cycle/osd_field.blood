@@ -382,6 +382,73 @@ pub fn cycle_osd_field_free(field: OsdField) -> OsdField {
     out.clone()
 }
 
+pub struct FieldConverter {
+    pub fmt_char: u8,
+    pub content: i64,
+}
+
+pub fn field_converter(content: i64) -> FieldConverter {
+    if content == LAB_FIELD_TYPE {
+        return FieldConverter { fmt_char: 66, content }
+    }
+    if content == LAB_FIELD_TYPE_SHORT {
+        return FieldConverter { fmt_char: 98, content }
+    }
+    if content == LAB_FIELD_WIN_STATE_ALL {
+        return FieldConverter { fmt_char: 83, content }
+    }
+    if content == LAB_FIELD_WIN_STATE {
+        return FieldConverter { fmt_char: 115, content }
+    }
+    if content == LAB_FIELD_IDENTIFIER {
+        return FieldConverter { fmt_char: 73, content }
+    }
+    if content == LAB_FIELD_TRIMMED_IDENTIFIER {
+        return FieldConverter { fmt_char: 105, content }
+    }
+    if content == LAB_FIELD_DESKTOP_ENTRY_NAME {
+        return FieldConverter { fmt_char: 110, content }
+    }
+    if content == LAB_FIELD_WORKSPACE {
+        return FieldConverter { fmt_char: 87, content }
+    }
+    if content == LAB_FIELD_WORKSPACE_SHORT {
+        return FieldConverter { fmt_char: 119, content }
+    }
+    if content == LAB_FIELD_OUTPUT {
+        return FieldConverter { fmt_char: 79, content }
+    }
+    if content == LAB_FIELD_OUTPUT_SHORT {
+        return FieldConverter { fmt_char: 111, content }
+    }
+    if content == LAB_FIELD_TITLE {
+        return FieldConverter { fmt_char: 84, content }
+    }
+    if content == LAB_FIELD_TITLE_SHORT {
+        return FieldConverter { fmt_char: 116, content }
+    }
+    FieldConverter { fmt_char: 0, content: LAB_FIELD_CUSTOM }
+}
+
+fn by_content(content: i64, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
+    let f = new_field(content, 0)
+    cycle_osd_field_get_content(f, wm.clone(), win.clone())
+}
+
+pub fn field_set_type(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_TYPE, wm.clone(), win.clone()) }
+pub fn field_set_type_short(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_TYPE_SHORT, wm.clone(), win.clone()) }
+pub fn field_set_workspace(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_WORKSPACE, wm.clone(), win.clone()) }
+pub fn field_set_workspace_short(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_WORKSPACE_SHORT, wm.clone(), win.clone()) }
+pub fn field_set_win_state(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_WIN_STATE, wm.clone(), win.clone()) }
+pub fn field_set_win_state_all(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_WIN_STATE_ALL, wm.clone(), win.clone()) }
+pub fn field_set_output(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_OUTPUT, wm.clone(), win.clone()) }
+pub fn field_set_output_short(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_OUTPUT_SHORT, wm.clone(), win.clone()) }
+pub fn field_set_identifier(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_IDENTIFIER, wm.clone(), win.clone()) }
+pub fn field_set_identifier_trimmed(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_TRIMMED_IDENTIFIER, wm.clone(), win.clone()) }
+pub fn field_set_desktop_entry_name(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_DESKTOP_ENTRY_NAME, wm.clone(), win.clone()) }
+pub fn field_set_title(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_TITLE, wm.clone(), win.clone()) }
+pub fn field_set_title_short(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str { by_content(LAB_FIELD_TITLE_SHORT, wm.clone(), win.clone()) }
+
 test "labwc osd_field: identifier trim, content getters, custom format padding, xml args" {
     let wm = make_wm()
     let win = wm.windows[0].clone()
