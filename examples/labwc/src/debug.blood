@@ -85,12 +85,17 @@ pub fn get_special(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) 
     cat(cat("view (".clone(), win.app_id.clone()), ")".clone())
 }
 
-/// get_center_padding equivalent: (left, right) doubles.
-pub fn get_center_padding(text: str, max_width: i64) -> (f64, f64) {
+pub struct Pad {
+    pub left: f64,
+    pub right: f64,
+}
+
+/// get_center_padding equivalent.
+pub fn get_center_padding(text: str, max_width: i64) -> Pad {
     let text_len = text.len().to_i64()
     let left = (max_width - text_len).to_f64() / 2.0 + 0.5
     let right = (max_width - text_len).to_f64() - left
-    (left, right)
+    Pad { left, right }
 }
 
 fn repeat_char(c: u8, n: i64) -> str {
@@ -158,7 +163,8 @@ fn num4(v: i64) -> str {
 pub fn dump_tree(wm: wlood.compositor.wm.Wm) -> Vec<str> {
     let lines: Vec<str> = std.Vec.new()
     // header (pos == 0 branch in C)
-    let (node_left, _node_right) = get_center_padding("Node".clone(), 16)
+    let node_pad = get_center_padding("Node".clone(), 16)
+    let node_left = node_pad.left
     let header = repeat_char(32, LEFT_COL_SPACE + 4)
     header = cat(header.clone(), "   X     Y".clone())
     let _ = node_left
@@ -215,8 +221,8 @@ test "labwc debug: layer names, node types, center padding, dump header+windows"
     assert get_node_type(NODE_BUFFER, false, true) == "surface"
     assert get_node_type(NODE_BUFFER, false, false) == "buffer"
     assert get_node_type(99, false, false) == "error"
-    let (l, r) = get_center_padding("Node".clone(), 16)
-    assert (l - 6.5).abs() < 0.001 && (r - 5.5).abs() < 0.001
+    let pad = get_center_padding("Node".clone(), 16)
+    assert (pad.left - 6.5).abs() < 0.001 && (pad.right - 5.5).abs() < 0.001
     let wm = make_wm()
     let dump = debug_dump_scene(wm.clone())
     assert dump.len() > 100
