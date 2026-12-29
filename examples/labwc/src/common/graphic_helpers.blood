@@ -45,6 +45,28 @@ pub fn pack_premult(color: (f64, f64, f64, f64)) -> u32 {
 
 /// lookup_named_color: case-insensitive X11 color name lookup.
 /// Returns (found, argb8888).
+pub fn rounded_rect_points(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64, f64)> {
+    let pts: Vec<(f64, f64)> = std.Vec.new()
+    let corners: Vec<(f64, f64, f64)> = std.Vec.new()
+    corners.push((x + w - r, y + r, 270.0))
+    corners.push((x + w - r, y + h - r, 0.0))
+    corners.push((x + r, y + h - r, 90.0))
+    corners.push((x + r, y + r, 180.0))
+    for (cx, cy, start) in corners.view_of() {
+        let seg = 0i64
+        while seg <= 4 {
+            let ang = (start + seg.to_f64() * 22.5) * 3.14159265 / 180.0
+            pts.push((cx + r * std.f64.cos(ang), cy + r * std.f64.sin(ang)))
+            seg = seg + 1
+        }
+    }
+    if pts.len() > 0 {
+        let first = pts[0]
+        pts.push(first)
+    }
+    pts
+}
+
 pub fn lookup_named_color(name: str) -> (bool, u32) {
     // Linear scan is fine at config-parse time; the C uses
     // bsearch over the same table with g_ascii_strcasecmp.

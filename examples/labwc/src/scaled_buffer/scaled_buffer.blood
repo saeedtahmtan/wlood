@@ -192,7 +192,7 @@ test "labwc scaled_buffer: cache hit, LRU, request_update clears" {
     sb.img = wlood.examples.labwc.src.img.img.LabImg {
         kind: wlood.examples.labwc.src.img.img.IMG_PNG, w: 2, h: 2,
         pixels: std.Vec.filled(4, 0xffff0000u32),
-        svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(),
+        svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), svg_data: std.Vec.new(),
         modifiers: std.Vec.new(), valid: true,
     }
     sb.img_w = 2

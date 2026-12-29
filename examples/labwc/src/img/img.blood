@@ -22,6 +22,8 @@ pub struct LabImg {
     pub svg_paths: Vec<(Vec<(f64, f64)>, bool)>,
     pub svg_fill: Vec<u32>,
     pub svg_stroke: Vec<u32>,
+    /// Source SVG bytes (SVG kind only) for exact-size re-render.
+    pub svg_data: Vec<u8>,
     /// Modifier tags (C stores cairo callbacks; unimplemented
     /// in this port beyond counting for equality).
     pub modifiers: Vec<i64>,
@@ -29,7 +31,7 @@ pub struct LabImg {
 }
 
 fn empty_img() -> LabImg {
-    LabImg { kind: IMG_PNG, w: 0, h: 0, pixels: std.Vec.new(), svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid: false }
+    LabImg { kind: IMG_PNG, w: 0, h: 0, pixels: std.Vec.new(), svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), svg_data: std.Vec.new(), modifiers: std.Vec.new(), valid: false }
 }
 
 fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
@@ -77,7 +79,7 @@ fn parse_color_attr(s: str) -> u32 {
 
 pub fn create_img(kind: i64, w: i64, h: i64, pixels: Vec<u32>) -> LabImg {
     let valid = w > 0 && h > 0
-    LabImg { kind, w: if valid { w } else { 0 }, h: if valid { h } else { 0 }, pixels: if valid { pixels } else { std.Vec.new() }, svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid }
+    LabImg { kind, w: if valid { w } else { 0 }, h: if valid { h } else { 0 }, pixels: if valid { pixels } else { std.Vec.new() }, svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), svg_data: std.Vec.new(), modifiers: std.Vec.new(), valid }
 }
 
 pub fn lab_img_load(kind: i64, path: str) -> LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
@@ -88,22 +90,12 @@ pub fn lab_img_load(kind: i64, path: str) -> LabImg needs { std.os.Libc, wlood.u
         return wlood.examples.labwc.src.img.img_png.img_png_load(path.clone())
     }
     if kind == IMG_SVG {
-        let data = read_file(path.clone())
-        if data.len() == 0 {
-            return empty_img()
-        }
-        return load_svg(data.view_of())
+        return wlood.examples.labwc.src.img.img_svg.img_svg_load(path.clone())
     }
     // XBM/XPM loaders land with their own files
     empty_img()
 }
 
-fn load_svg(data: [u8]) -> LabImg {
-    // SVG rendering (librsvg in C) lands with img-svg.c port;
-    // PNG icons cover the hicolor theme paths used today.
-    let _ = data
-    empty_img()
-}
 
 pub fn lab_img_copy(img: LabImg) -> LabImg {
     img.clone()
@@ -148,6 +140,9 @@ pub fn lab_img_render(img: LabImg, width: i64, height: i64, scale: f64) -> (i64,
     let th = (height.to_f64() * scale + 0.5).to_i64()
     if tw <= 0 || th <= 0 {
         return (0, 0, std.Vec.new())
+    }
+    if img.kind == IMG_SVG && img.svg_data.len() > 0 {
+        return wlood.examples.labwc.src.img.img_svg.img_svg_render(img.svg_data.view_of(), width, height, scale)
     }
     if img.kind == IMG_PNG {
         // Bytes back to RGBA for the resizer

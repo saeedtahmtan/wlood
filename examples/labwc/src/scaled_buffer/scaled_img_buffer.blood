@@ -46,7 +46,7 @@ test "labwc scaled_img_buffer: create/equal/destroy" {
     let img = wlood.examples.labwc.src.img.img.LabImg {
         kind: wlood.examples.labwc.src.img.img.IMG_PNG, w: 2, h: 2,
         pixels: std.Vec.filled(4, 0xff00ff00u32),
-        svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(),
+        svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), svg_data: std.Vec.new(),
         modifiers: std.Vec.new(), valid: true,
     }
     let a = scaled_img_buffer_create(mut s, s.root, img.clone(), 4, 4)

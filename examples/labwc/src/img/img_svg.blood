@@ -1,0 +1,85 @@
+/// Ported from labwc src/img/img-svg.c (file-by-file mirror).
+/// C uses librsvg+cairo; this port uses upstream pkg/svg
+/// (svg.probe_svg_viewport + svg.render) instead - a Blood
+/// library per https://blood-lib.quisto.ph (blood-svg) -
+/// which is the supported path rather than a librsvg shim.
+namespace wlood.examples.labwc.src.img.img_svg
+
+fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
+    let out: Vec<u8> = std.Vec.new()
+    let off = 0i64
+    while true {
+        let chunk = std.buf.filled(65536, 0u8)
+        let n = wlood.util.fdpass.FdPass.pread(fd, mut std.buf.view_of_mut(mut chunk), off)
+        if n <= 0 {
+            break
+        }
+        std.Vec.push_bytes(mut out, std.buf.view_of(chunk)[0 .. n.to_u64()])
+        off = off + n
+    }
+    std.os.close_quiet(std.os.from_raw(fd))
+    out
+}
+
+fn pack_rgba(rgba: Vec<u8>, np: u64) -> Vec<u32> {
+    let out: Vec<u32> = std.Vec.new()
+    let i = 0u64
+    while i < np {
+        let at = i * 4
+        if at + 3 < rgba.len() {
+            out.push((rgba[at + 3].to_u32() << 24) | (rgba[at].to_u32() << 16) | (rgba[at + 1].to_u32() << 8) | rgba[at + 2].to_u32())
+        } else {
+            out.push(0)
+        }
+        i = i + 1
+    }
+    out
+}
+
+/// img_svg_load equivalent: probe the viewport, rasterize at
+/// intrinsic size (capped at 512px longest side) for the
+/// stored pixels; source bytes are kept on the LabImg so
+/// lab_img_render can re-rasterize at exact sizes.
+pub fn img_svg_load(path: str) -> wlood.examples.labwc.src.img.img.LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let empty = wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_SVG, 0, 0, std.Vec.new())
+    if path == "" {
+        return empty
+    }
+    let data = read_file(path.clone())
+    if data.len() == 0 {
+        return empty
+    }
+    let vp = try { svg.probe_svg_viewport(data.view_of(), 512, 512)? } catch { _ => return empty }
+    if vp.width == 0 || vp.height == 0 {
+        return empty
+    }
+    let surf = try { svg.render(data.view_of(), vp.width, vp.height)? } catch { _ => return empty }
+    let px = pack_rgba(surf.pixels.clone(), vp.width * vp.height)
+    let created = wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_SVG, vp.width.to_i64(), vp.height.to_i64(), px)
+    created.svg_data = data.clone()
+    created
+}
+
+/// img_svg_render equivalent: rasterize at (w*scale, h*scale)
+/// from source bytes; returns (tw, th, argb_pixels).
+pub fn img_svg_render(data: [u8], w: i64, h: i64, scale: f64) -> (i64, i64, Vec<u32>) {
+    let tw = (w.to_f64() * scale + 0.5).to_i64()
+    let th = (h.to_f64() * scale + 0.5).to_i64()
+    if tw <= 0 || th <= 0 || data.len() == 0 {
+        return (0, 0, std.Vec.new())
+    }
+    let surf = try { svg.render(data, tw.to_u64(), th.to_u64())? } catch { _ => return (0, 0, std.Vec.new()) }
+    (tw, th, pack_rgba(surf.pixels.clone(), (tw * th).to_u64()))
+}
+
+test "labwc img_svg: pkg/svg renders a red rect + x strokes" {
+    let svg_text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" fill=\"#ff0000\"/></svg>"
+    let (tw, th, px) = img_svg_render(svg_text.clone(), 24, 24, 1.0)
+    assert tw == 24 && th == 24 && px.len() == 576
+    let cidx: u64 = 300
+    let center = px[cidx]
+    assert (center >> 24) == 0xff && ((center >> 16) & 0xff) == 0xff
+    let corner = px[0]
+    assert (corner >> 24) == 0
+}
