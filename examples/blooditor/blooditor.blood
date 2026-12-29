@@ -2054,7 +2054,62 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
             out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: bx4 + (bw4 - clipped_w) / 2, y: by4 + text_y, w: clipped_w, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: ws_name2.clone(), r: RGB_TEXT_FOCUSED.0, g: RGB_TEXT_FOCUSED.1, b: RGB_TEXT_FOCUSED.2, surf_client: 0, surf_id: 0 })
         }
     }
-    if wm.switcher_on {
+    if wm.switcher_on && wm.cfg.switcher_osd_style == 1 {
+        let cands_t = wlood.compositor.wm.switcher_candidates(wm.clone())
+        if cands_t.len() > 0 {
+            let tlayout = wlood.examples.labwc.src.cycle.osd_thumbnail.cycle_osd_thumbnail_layout(wm.cfg.clone(), app.out_w, app.out_h, cands_t.len().to_i64(), 16)
+            let tbx = (app.out_w - tlayout.bg_width) / 2
+            let tby = (app.out_h - tlayout.bg_height) / 2
+            out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: tbx, y: tby, w: tlayout.bg_width, h: tlayout.bg_height, radius: wm.cfg.corner_radius, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_FRAME.0, g: RGB_FRAME.1, b: RGB_FRAME.2, surf_client: 0, surf_id: 0 })
+            let tscroll = wlood.examples.labwc.src.cycle.osd_scroll.cycle_osd_scroll_init(tbx + tlayout.scrollbar_x, tby + tlayout.padding, tlayout.scrollbar_w, tlayout.bg_height - 2 * tlayout.padding, wm.cfg.switcher_thumb_item_height, tlayout.nr_cols, tlayout.nr_rows, tlayout.nr_visible_rows)
+            tscroll.top_row_idx = wm.switcher_top_row
+            let (tscroll2, titems_y, tthumb_y, tbottom) = wlood.examples.labwc.src.cycle.osd_scroll.cycle_osd_scroll_update(tscroll.clone(), cands_t.clone(), wm.switcher_id)
+            app.srv.wm.switcher_top_row = tscroll2.top_row_idx
+            let ti = 0u64
+            while ti < cands_t.len() {
+                if wlood.examples.labwc.src.cycle.osd_scroll.scroll_item_visible(tscroll2.clone(), ti.to_i64(), tbottom) {
+                    let tcid = cands_t[ti]
+                    let twi = wlood.compositor.wm.window_index(wm.windows.clone(), tcid)
+                    let (tix, tiy) = wlood.examples.labwc.src.cycle.osd_thumbnail.thumbnail_item_pos(tlayout.clone(), wm.cfg.clone(), ti.to_i64())
+                    let ix = tbx + tix
+                    let iy = tby + tiy + titems_y
+                    let hot_t = tcid == wm.switcher_id
+                    if hot_t {
+                        let (hr3, hg3, hb3) = rgb_of(wm.cfg.titlebar_active_bg)
+                        out.push(DrawCmd { kind: DRAW_TITLEBAR, win_id: 0, x: ix, y: iy, w: wm.cfg.switcher_thumb_item_width, h: wm.cfg.switcher_thumb_item_height, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: hr3, g: hg3, b: hb3, surf_client: 0, surf_id: 0 })
+                    }
+                    if twi >= 0 {
+                        let twin = wm.windows[twi.to_u64()].clone()
+                        let tsi = buffer_surface_index(app.srv, twin.id)
+                        let tfit = wlood.examples.labwc.src.cycle.osd_thumbnail.thumb_fit_box(tlayout.clone(), twin.w, twin.h)
+                        if tsi >= 0 {
+                            out.push(DrawCmd { kind: DRAW_BUFFER, win_id: twin.id, x: ix + tfit.x, y: iy + tfit.y, w: tfit.w, h: tfit.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0, surf_client: 0, surf_id: 0 })
+                        } else {
+                            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: 0, x: ix + tfit.x, y: iy + tfit.y, w: tfit.w, h: tfit.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_CONTENT.0, g: RGB_CONTENT.1, b: RGB_CONTENT.2, surf_client: 0, surf_id: 0 })
+                        }
+                        let (icon_x, icon_y) = wlood.examples.labwc.src.cycle.osd_thumbnail.thumbnail_icon_pos(tlayout.clone(), wm.cfg.clone())
+                        let isz = wm.cfg.switcher_thumb_item_icon_size
+                        let tipath = resolve_app_icon(mut app, twin.app_id.clone())
+                        let tiname = if tipath != "" { "@${tipath}".clone() } else { "app-window".clone() }
+                        let (tir, tig, tib) = app_color(twin.app_id.clone())
+                        out.push(DrawCmd { kind: DRAW_ICONBMP, win_id: 0, x: ix + icon_x, y: iy + icon_y, w: isz, h: isz, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: tiname, r: tir, g: tig, b: tib, surf_client: 0, surf_id: 0 })
+                        let tlabel = wlood.examples.labwc.src.cycle.osd_thumbnail.thumbnail_label(wm.clone(), twin.clone())
+                        if tlabel.len() > 0 {
+                            let (txr3, txg3, txb3) = if hot_t { rgb_of(wm.cfg.titlebar_active_text) } else { (RGB_TEXT_UNFOCUSED.0, RGB_TEXT_UNFOCUSED.1, RGB_TEXT_UNFOCUSED.2) }
+                            let tshown = truncate_title_app(mut app, tlabel.clone(), hot_t, wm.cfg.switcher_thumb_item_width - 2 * wm.cfg.switcher_thumb_item_padding)
+                            out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: ix + wm.cfg.switcher_thumb_item_padding, y: iy + tlayout.title_y, w: wm.cfg.switcher_thumb_item_width - 2 * wm.cfg.switcher_thumb_item_padding, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: tshown, r: txr3, g: txg3, b: txb3, surf_client: 0, surf_id: 0 })
+                        }
+                    }
+                }
+                ti = ti + 1
+            }
+            if tscroll2.has_bar {
+                let (hr4, hg4, hb4) = rgb_of(wm.cfg.titlebar_active_bg)
+                out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: tbx + tlayout.scrollbar_x, y: tby + tlayout.padding + tthumb_y, w: tlayout.scrollbar_w, h: tscroll2.thumb_h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: hr4, g: hg4, b: hb4, surf_client: 0, surf_id: 0 })
+            }
+        }
+    } else if wm.switcher_on {
+
         let cands = wlood.compositor.wm.switcher_candidates(wm.clone())
         if cands.len() > 0 {
             // labwc cycle_osd_classic: centered box, workspace

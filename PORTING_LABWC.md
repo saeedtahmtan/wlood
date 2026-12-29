@@ -55,7 +55,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/cycle/osd-classic.c | examples/labwc/src/cycle/osd_classic.blood | 257 | ported |
 | src/cycle/osd-field.c | examples/labwc/src/cycle/osd_field.blood | 370 | ported |
 | src/cycle/osd-scroll.c | examples/labwc/src/cycle/osd_scroll.blood | 94 | ported |
-| src/cycle/osd-thumbnail.c | examples/labwc/src/cycle/osd-thumbnail.blood | 326 | pending |
+| src/cycle/osd-thumbnail.c | examples/labwc/src/cycle/osd_thumbnail.blood | 326 | ported |
 | src/debug.c | examples/labwc/src/debug.blood | 270 | ported |
 | src/decorations/kde-deco.c | examples/labwc/src/decorations/kde_deco.blood | 142 | ported |
 | src/decorations/xdg-deco.c | examples/labwc/src/decorations/xdg_deco.blood | 136 | ported |

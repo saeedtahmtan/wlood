@@ -1,0 +1,165 @@
+/// Ported line-by-line from labwc src/cycle/osd-thumbnail.c
+/// (file-by-file mirror). Scene/screencopy thumbnails
+/// become layout geometry; the caller draws each window's
+/// client buffer scaled into its thumb box.
+namespace wlood.examples.labwc.src.cycle.osd_thumbnail
+
+pub struct ThumbnailLayout {
+    pub nr_cols: i64,
+    pub nr_rows: i64,
+    pub nr_visible_rows: i64,
+    pub bg_width: i64,
+    pub bg_height: i64,
+    pub padding: i64,
+    pub item_padding: i64,
+    pub title_y: i64,
+    pub thumb_bounds_w: i64,
+    pub thumb_bounds_h: i64,
+    pub scrollbar_x: i64,
+    pub scrollbar_w: i64,
+}
+
+fn mini(a: i64, b: i64) -> i64 {
+    if a < b { a } else { b }
+}
+
+fn ceil_div(a: i64, b: i64) -> i64 {
+    (a + b - 1) / b
+}
+
+/// get_items_geometry equivalent.
+pub fn get_items_geometry(cfg: wlood.compositor.config.Config, out_w: i64, out_h: i64, nr_thumbs: i64) -> (i64, i64, i64) {
+    let padding = cfg.border_width + cfg.switcher_thumb_padding
+    let max_bg = cfg.switcher_thumb_max_width
+    if cfg.switcher_thumb_max_width_is_percent {
+        max_bg = out_w * cfg.switcher_thumb_max_width / 100
+    }
+    let rows = 1i64
+    let cols = nr_thumbs
+    while true {
+        let bg_width = cols * cfg.switcher_thumb_item_width + 2 * padding
+        if bg_width < max_bg {
+            break
+        }
+        if rows >= nr_thumbs {
+            break
+        }
+        rows = rows + 1
+        cols = ceil_div(nr_thumbs, rows)
+    }
+    let visible = (out_h - 2 * padding) / cfg.switcher_thumb_item_height
+    visible = mini(visible, rows)
+    if visible < 0 {
+        visible = 0
+    }
+    (cols, rows, visible)
+}
+
+/// cycle_osd_thumbnail_init geometry equivalent.
+pub fn cycle_osd_thumbnail_layout(cfg: wlood.compositor.config.Config, out_w: i64, out_h: i64, nr_views: i64, font_h: i64) -> ThumbnailLayout {
+    let padding = cfg.border_width + cfg.switcher_thumb_padding
+    let (cols, rows, visible) = get_items_geometry(cfg.clone(), out_w, out_h, nr_views)
+    let items_w = cfg.switcher_thumb_item_width * cols
+    let items_h = cfg.switcher_thumb_item_height * visible
+    let item_padding = cfg.border_width + cfg.switcher_thumb_item_padding
+    let title_height = font_h
+    let title_y = cfg.switcher_thumb_item_height - item_padding - title_height
+    ThumbnailLayout {
+        nr_cols: cols, nr_rows: rows, nr_visible_rows: visible,
+        bg_width: items_w + 2 * padding, bg_height: items_h + 2 * padding,
+        padding, item_padding, title_y,
+        thumb_bounds_w: cfg.switcher_thumb_item_width - 2 * item_padding,
+        thumb_bounds_h: title_y - 2 * item_padding,
+        scrollbar_x: padding + items_w - wlood.examples.labwc.src.cycle.osd_scroll.SCROLLBAR_W,
+        scrollbar_w: wlood.examples.labwc.src.cycle.osd_scroll.SCROLLBAR_W,
+    }
+}
+
+/// Item position within the OSD box (relative).
+pub fn thumbnail_item_pos(layout: ThumbnailLayout, cfg: wlood.compositor.config.Config, index: i64) -> (i64, i64) {
+    (layout.padding + (index % layout.nr_cols) * cfg.switcher_thumb_item_width, layout.padding + (index / layout.nr_cols) * cfg.switcher_thumb_item_height)
+}
+
+/// thumb fit box within thumb bounds (absolute within item).
+pub fn thumb_fit_box(layout: ThumbnailLayout, src_w: i64, src_h: i64) -> wlood.compositor.wm.Rect {
+    let bounds = wlood.compositor.wm.Rect { x: layout.item_padding, y: layout.item_padding, w: layout.thumb_bounds_w, h: layout.thumb_bounds_h }
+    wlood.examples.labwc.src.common.box.box_fit_within(src_w, src_h, bounds.clone())
+}
+
+/// Icon position within an item.
+pub fn thumbnail_icon_pos(layout: ThumbnailLayout, cfg: wlood.compositor.config.Config) -> (i64, i64) {
+    let icon = cfg.switcher_thumb_item_icon_size
+    ((cfg.switcher_thumb_item_width - icon) / 2, layout.title_y - layout.item_padding - icon + 10)
+}
+
+/// create_label equivalent: label text via the custom
+/// thumbnail format (default "%T").
+pub fn thumbnail_label(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
+    wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_set_custom(wm.cfg.switcher_thumb_label_format.clone(), wm.clone(), win.clone())
+}
+
+pub fn cycle_osd_thumbnail_update(ids: Vec<u64>, selected_id: u64) -> i64 {
+    wlood.examples.labwc.src.cycle.osd_scroll.get_cycle_idx(ids.clone(), selected_id)
+}
+
+pub fn cycle_osd_thumbnail_init(wm: wlood.compositor.wm.Wm, out_w: i64, out_h: i64, nr_views: i64, font_h: i64) -> ThumbnailLayout {
+    cycle_osd_thumbnail_layout(wm.cfg.clone(), out_w, out_h, nr_views, font_h)
+}
+
+pub struct CycleOsdThumbnailItem {
+    pub view_id: u64,
+    pub active: bool,
+    pub x: i64,
+    pub y: i64,
+}
+
+/// render_node equivalent: accumulate scene offsets.
+pub fn render_node(x: i64, y: i64, child_x: i64, child_y: i64) -> (i64, i64) {
+    (x + child_x, y + child_y)
+}
+
+/// render_thumb equivalent (availability): a thumbnail can
+/// be rendered when the window has content size.
+pub fn render_thumb(win: wlood.compositor.wm.Window) -> bool {
+    win.w > 0 && win.h > 0
+}
+
+/// create_label equivalent: (text, x, y) within the item.
+pub fn create_label(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, y: i64) -> (str, i64, i64) {
+    let text = thumbnail_label(wm.clone(), win.clone())
+    let tw = text.len().to_i64() * 9
+    let x = (wm.cfg.switcher_thumb_item_width - tw) / 2
+    (text.clone(), x, y)
+}
+
+/// create_item_scene equivalent.
+pub fn create_item_scene(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, layout: ThumbnailLayout, index: i64) -> CycleOsdThumbnailItem {
+    let (x, y) = thumbnail_item_pos(layout.clone(), wm.cfg.clone(), index)
+    CycleOsdThumbnailItem { view_id: win.id, active: false, x, y }
+}
+
+test "labwc osd_thumbnail: cols/rows by max width, bounds, fit, icon pos" {
+    let cfg = make_cfg()
+    // 10 thumbs, item 300 wide, max 80% of 1920 = 1536, padding 1+4=5
+    // cols start 10 -> bg 3010 >= 1536 -> rows++ ... rows=2 cols5 bg1510 <1536 stop
+    let (cols, rows, _vis) = get_items_geometry(cfg.clone(), 1920, 1080, 10)
+    assert cols == 5 && rows == 2
+    let lay = cycle_osd_thumbnail_layout(cfg.clone(), 1920, 1080, 10, 16)
+    // item_padding = border 1 + 10 = 11; title_y = 250-11-16=223
+    assert lay.item_padding == 11 && lay.title_y == 223
+    assert lay.thumb_bounds_w == 278 && lay.thumb_bounds_h == 201
+    assert lay.bg_width == 5 * 300 + 10
+    let (x1, y1) = thumbnail_item_pos(lay.clone(), cfg.clone(), 6)
+    assert x1 == 5 + 300 && y1 == 5 + 250
+    let fit = thumb_fit_box(lay.clone(), 800, 600)
+    // bounds (11,11,278,201): fit 800x600 -> w=278,h=209? taller: h=201, w=201*800/600=268
+    assert fit.w == 268 && fit.h == 201
+    let (ix, iy) = thumbnail_icon_pos(lay.clone(), cfg.clone())
+    assert ix == (300 - 60) / 2 && iy == 223 - 11 - 60 + 10
+    assert lay.scrollbar_x == 5 + 1500 - 10 && lay.scrollbar_w == 10
+    assert cycle_osd_thumbnail_update([7u64, 8].clone(), 8) == 1
+}
+
+fn make_cfg() -> wlood.compositor.config.Config {
+    wlood.compositor.config.default_config()
+}
