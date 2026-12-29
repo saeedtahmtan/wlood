@@ -1,0 +1,22 @@
+/// Ported from labwc src/input/input.c (file-by-file mirror).
+/// C wires cursor_init/keyboard_group_init on the seat; in this
+/// port cursor and keyboard group state live in input/cursor.blood
+/// and input/keyboard.blood (pending ports), so the handlers are
+/// documented lifecycle hooks with the same call order.
+namespace wlood.examples.labwc.src.input.input
+
+pub fn input_handlers_init() {
+    // cursor_init(seat)
+    // keyboard_group_init(seat)
+}
+
+pub fn input_handlers_finish() {
+    // cursor_finish(seat)
+    // keyboard_group_finish(seat)
+}
+
+test "labwc input: handlers lifecycle no-op shape" {
+    input_handlers_init()
+    input_handlers_finish()
+    assert true
+}

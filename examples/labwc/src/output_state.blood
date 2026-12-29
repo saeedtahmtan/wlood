@@ -1,0 +1,46 @@
+/// Ported from labwc src/output-state.c (file-by-file mirror).
+/// C seeds pending state by converting the current output
+/// configuration through a temporary management config; the
+/// Blood port seeds the wlroots OutputState fields directly
+/// from the current mode (same resulting pending state).
+/// Commit takes the backend result as a parameter (the C calls
+/// wlr_output_commit_state on the wlroots output object).
+namespace wlood.examples.labwc.src.output_state
+
+pub struct OutputStateRec {
+    pub pending: wlood.types.output.state.OutputState,
+}
+
+pub fn output_state_init(current_mode: wlood.types.output.output.Mode, enabled: bool, scale: f64, transform: i64) -> OutputStateRec {
+    let pending = wlood.types.output.state.init_state()
+    pending.mode_type = wlood.types.output.state.MODE_FIXED
+    pending.mode = current_mode.clone()
+    pending.enabled = enabled
+    pending.scale = scale
+    pending.transform = transform
+    pending.committed = wlood.types.output.state.ST_MODE | wlood.types.output.state.ST_ENABLED | wlood.types.output.state.ST_SCALE | wlood.types.output.state.ST_TRANSFORM
+    OutputStateRec { pending }
+}
+
+/// On successful commit the pending state is finished and
+/// re-initialized (C output_state_commit); on failure it is
+/// kept for retry/inspection and false is returned.
+pub fn output_state_commit(rec: OutputStateRec, backend_ok: bool) -> (bool, OutputStateRec) {
+    if backend_ok {
+        let fresh = wlood.types.output.state.init_state()
+        return (true, OutputStateRec { pending: fresh })
+    }
+    (false, rec.clone())
+}
+
+test "labwc output_state: init seeds pending, commit resets on success" {
+    let mode = wlood.types.output.output.Mode { width: 1920, height: 1080, refresh_mhz: 60000, picture_aspect: 0, preferred: true }
+    let rec = output_state_init(mode.clone(), true, 1.0, 0)
+    assert rec.pending.enabled && rec.pending.mode.width == 1920
+    assert (rec.pending.committed & wlood.types.output.state.ST_MODE) != 0
+    let (ok, rec2) = output_state_commit(rec.clone(), true)
+    assert ok && rec2.pending.committed == 0
+    let (bad, rec3) = output_state_commit(rec.clone(), false)
+    assert !bad && rec3.pending.enabled
+    rec = rec3
+}

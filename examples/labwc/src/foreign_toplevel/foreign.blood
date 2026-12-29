@@ -1,0 +1,48 @@
+/// Ported from labwc src/foreign-toplevel/foreign.c
+/// (file-by-file mirror). Wraps the wlroots foreign-toplevel
+/// manager (wlr) and ext foreign-toplevel list (ext) ports:
+/// creating one labwc foreign toplevel registers the view
+/// with both protocols, as in C.
+namespace wlood.examples.labwc.src.foreign_toplevel.foreign
+
+pub struct ForeignToplevel {
+    pub wlr_id: u64,
+    pub ext_id: u64,
+    pub view_id: u64,
+}
+
+pub fn foreign_toplevel_create(mut mgr: wlood.types.wlr_foreign_toplevel_management_v1.Manager, mut lst: wlood.types.wlr_ext_foreign_toplevel_list_v1.List, view_id: u64, surface_id: u64, state: wlood.types.wlr_ext_foreign_toplevel_list_v1.State) -> ForeignToplevel needs { std.os.Libc } {
+    let (wlr_id, _ev1) = wlood.types.wlr_foreign_toplevel_management_v1.create_toplevel(mut mgr, surface_id)
+    let (ext_id, _ev2) = wlood.types.wlr_ext_foreign_toplevel_list_v1.create_toplevel(mut lst, surface_id, state.clone())
+    ForeignToplevel { wlr_id, ext_id, view_id }
+}
+
+pub fn foreign_toplevel_set_parent(mut mgr: wlood.types.wlr_foreign_toplevel_management_v1.Manager, toplevel: ForeignToplevel, parent: ForeignToplevel) {
+    let parent_id = if parent.wlr_id == 0 { 0 } else { parent.wlr_id }
+    let _ev = wlood.types.wlr_foreign_toplevel_management_v1.set_parent(mut mgr, toplevel.wlr_id, parent_id)
+}
+
+pub fn foreign_toplevel_destroy(mut mgr: wlood.types.wlr_foreign_toplevel_management_v1.Manager, mut lst: wlood.types.wlr_ext_foreign_toplevel_list_v1.List, toplevel: ForeignToplevel) {
+    let _ev1 = wlood.types.wlr_foreign_toplevel_management_v1.destroy_toplevel(mut mgr, toplevel.wlr_id)
+    let _ev2 = wlood.types.wlr_ext_foreign_toplevel_list_v1.destroy_toplevel(mut lst, toplevel.ext_id)
+}
+
+test "labwc foreign: create/set-parent/destroy both protocols" {
+    provide { std.os.Libc } {
+        let mgr = wlood.types.wlr_foreign_toplevel_management_v1.create_manager()
+        let lst = wlood.types.wlr_ext_foreign_toplevel_list_v1.create_list()
+        let st = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: "One".clone(), has_title: true, app_id: "one".clone(), has_app_id: true }
+        let top = foreign_toplevel_create(mut mgr, mut lst, 1, 100, st.clone())
+        assert top.wlr_id != 0 && top.ext_id != 0 && top.view_id == 1
+        let parent = foreign_toplevel_create(mut mgr, mut lst, 2, 200, st.clone())
+        foreign_toplevel_set_parent(mut mgr, top.clone(), parent.clone())
+        let got = wlood.types.wlr_foreign_toplevel_management_v1.get_toplevel(mgr.clone(), top.wlr_id)
+        match got {
+            .Some(t) => assert t.parent_id == parent.wlr_id,
+            .None => assert false,
+        }
+        foreign_toplevel_destroy(mut mgr, mut lst, top.clone())
+        assert wlood.types.wlr_foreign_toplevel_management_v1.get_toplevel(mgr.clone(), top.wlr_id) is .None
+        assert wlood.types.wlr_ext_foreign_toplevel_list_v1.get_toplevel(lst.clone(), top.ext_id) is .None
+    }
+}

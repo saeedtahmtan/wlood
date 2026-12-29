@@ -1,0 +1,46 @@
+/// Ported from labwc src/config/touch.c (file-by-file mirror).
+/// Blood adaptation: the rc.touch_configs list is passed in as
+/// a Vec; device_name "" marks the default entry (C NULL).
+/// Search order matches C: reverse list order (last matching
+/// entry wins), falling back to the default entry.
+namespace wlood.examples.labwc.src.config.touch
+
+pub struct TouchConfigEntry {
+    pub device_name: str,
+}
+
+fn find_default_config(entries: Vec<TouchConfigEntry>) -> i64 {
+    let idx = entries.len().to_i64() - 1
+    while idx >= 0 {
+        if entries[idx.to_u64()].device_name == "" {
+            return idx
+        }
+        idx = idx - 1
+    }
+    -1
+}
+
+/// Returns the index of the matching entry, or -1 (C NULL).
+pub fn touch_find_config_for_device(entries: Vec<TouchConfigEntry>, device_name: str) -> i64 {
+    let idx = entries.len().to_i64() - 1
+    while idx >= 0 {
+        let e = entries[idx.to_u64()].clone()
+        if e.device_name != "" && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(e.device_name.clone(), device_name.clone()) {
+            return idx
+        }
+        idx = idx - 1
+    }
+    find_default_config(entries.clone())
+}
+
+test "labwc touch: exact match wins (reverse order), default fallback" {
+    let entries: Vec<TouchConfigEntry> = std.Vec.new()
+    entries.push(TouchConfigEntry { device_name: "".clone() })
+    entries.push(TouchConfigEntry { device_name: "Synaptics".clone() })
+    entries.push(TouchConfigEntry { device_name: "synaptics".clone() })
+    assert touch_find_config_for_device(entries.clone(), "SYNAPTICS".clone()) == 2
+    assert touch_find_config_for_device(entries.clone(), "Other".clone()) == 0
+    let nodefault: Vec<TouchConfigEntry> = std.Vec.new()
+    nodefault.push(TouchConfigEntry { device_name: "X".clone() })
+    assert touch_find_config_for_device(nodefault.clone(), "Y".clone()) == -1
+}

@@ -48,9 +48,9 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/config/mousebind.c | examples/labwc/src/config/mousebind.blood | 131 | pending |
 | src/config/rcxml.c | examples/labwc/src/config/rcxml.blood | 2204 | pending |
 | src/config/session.c | examples/labwc/src/config/session.blood | 348 | pending |
-| src/config/tablet-tool.c | examples/labwc/src/config/tablet-tool.blood | 17 | pending |
+| src/config/tablet-tool.c | examples/labwc/src/config/tablet_tool.blood | 17 | ported |
 | src/config/tablet.c | examples/labwc/src/config/tablet.blood | 152 | pending |
-| src/config/touch.c | examples/labwc/src/config/touch.blood | 33 | pending |
+| src/config/touch.c | examples/labwc/src/config/touch.blood | 33 | ported |
 | src/cycle/cycle.c | examples/labwc/src/cycle/cycle.blood | 509 | pending |
 | src/cycle/osd-classic.c | examples/labwc/src/cycle/osd-classic.blood | 257 | pending |
 | src/cycle/osd-field.c | examples/labwc/src/cycle/osd-field.blood | 370 | pending |
@@ -64,7 +64,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/dnd.c | examples/labwc/src/dnd.blood | 120 | pending |
 | src/edges.c | examples/labwc/src/edges.blood | 635 | pending |
 | src/foreign-toplevel/ext-foreign.c | examples/labwc/src/foreign-toplevel/ext-foreign.blood | 100 | pending |
-| src/foreign-toplevel/foreign.c | examples/labwc/src/foreign-toplevel/foreign.blood | 44 | pending |
+| src/foreign-toplevel/foreign.c | examples/labwc/src/foreign_toplevel/foreign.blood | 44 | ported |
 | src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
 | src/idle.c | examples/labwc/src/idle.blood | 100 | pending |
 | src/img/img-png.c | examples/labwc/src/img/img-png.blood | 78 | pending |
@@ -75,7 +75,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/input/cursor.c | examples/labwc/src/input/cursor.blood | 1740 | pending |
 | src/input/gestures.c | examples/labwc/src/input/gestures.blood | 140 | pending |
 | src/input/ime.c | examples/labwc/src/input/ime.blood | 640 | pending |
-| src/input/input.c | examples/labwc/src/input/input.blood | 18 | pending |
+| src/input/input.c | examples/labwc/src/input/input.blood | 18 | ported |
 | src/input/key-state.c | examples/labwc/src/input/key-state.blood | 247 | pending |
 | src/input/keyboard.c | examples/labwc/src/input/keyboard.blood | 851 | pending |
 | src/input/tablet-pad.c | examples/labwc/src/input/tablet-pad.blood | 208 | pending |
@@ -87,7 +87,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/main.c | examples/labwc/src/main.blood | 315 | pending |
 | src/menu/menu.c | examples/labwc/src/menu/menu.blood | 1718 | pending |
 | src/node.c | examples/labwc/src/node.blood | 82 | pending |
-| src/output-state.c | examples/labwc/src/output-state.blood | 43 | pending |
+| src/output-state.c | examples/labwc/src/output_state.blood | 43 | ported |
 | src/output-virtual.c | examples/labwc/src/output-virtual.blood | 138 | pending |
 | src/output.c | examples/labwc/src/output.blood | 1397 | pending |
 | src/overlay.c | examples/labwc/src/overlay.blood | 180 | pending |

@@ -1,0 +1,24 @@
+/// Ported from labwc src/config/tablet-tool.c (file-by-file mirror).
+namespace wlood.examples.labwc.src.config.tablet_tool
+
+pub enum Motion {
+    Absolute,
+    Relative,
+}
+
+pub fn tablet_parse_motion(name: str) -> Motion {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "Absolute".clone()) {
+        return Motion.Absolute
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "Relative".clone()) {
+        return Motion.Relative
+    }
+    // Invalid values fall back to Absolute (C logs an error).
+    Motion.Absolute
+}
+
+test "labwc tablet_tool: parse motion" {
+    assert tablet_parse_motion("Absolute".clone()) is Motion.Absolute
+    assert tablet_parse_motion("relative".clone()) is Motion.Relative
+    assert tablet_parse_motion("bogus".clone()) is Motion.Absolute
+}
