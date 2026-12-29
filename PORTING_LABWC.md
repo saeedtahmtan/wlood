@@ -67,7 +67,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/foreign-toplevel/foreign.c | examples/labwc/src/foreign_toplevel/foreign.blood | 44 | ported |
 | src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
 | src/idle.c | examples/labwc/src/idle.blood | 100 | pending |
-| src/img/img-png.c | examples/labwc/src/img/img-png.blood | 78 | ported |
+| src/img/img-png.c | examples/labwc/src/img/img_png.blood | 78 | ported |
 | src/img/img-svg.c | examples/labwc/src/img/img-svg.blood | 66 | pending |
 | src/img/img-xbm.c | examples/labwc/src/img/img-xbm.blood | 291 | pending |
 | src/img/img-xpm.c | examples/labwc/src/img/img-xpm.blood | 400 | pending |

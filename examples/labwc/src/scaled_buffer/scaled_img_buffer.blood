@@ -18,8 +18,20 @@ pub fn scaled_img_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent
     ScaledImgBuffer { scaled_buffer: sb, img: wlood.examples.labwc.src.img.img.lab_img_copy(img), width, height }
 }
 
-pub fn scaled_img_buffer_equal(a: ScaledImgBuffer, b: ScaledImgBuffer) -> bool {
+fn _equal(a: ScaledImgBuffer, b: ScaledImgBuffer) -> bool {
     wlood.examples.labwc.src.img.img.lab_img_equal(a.img.clone(), b.img.clone()) && a.width == b.width && a.height == b.height
+}
+
+pub fn scaled_img_buffer_equal(a: ScaledImgBuffer, b: ScaledImgBuffer) -> bool {
+    _equal(a.clone(), b.clone())
+}
+
+fn _create_buffer(sb: wlood.examples.labwc.src.scaled_buffer.scaled_buffer.ScaledBuffer, scale: f64) -> (i64, i64, Vec<u32>) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    wlood.examples.labwc.src.img.img.lab_img_render(sb.img.clone(), sb.img_w, sb.img_h, scale)
+}
+
+fn _destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledImgBuffer) {
+    scaled_img_buffer_destroy(mut s, mut self_)
 }
 
 pub fn scaled_img_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledImgBuffer) {
