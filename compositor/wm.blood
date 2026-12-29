@@ -106,6 +106,8 @@ pub struct Wm {
     pub switcher_on: bool,
     pub switcher_id: u64,
     pub switcher_top_row: i64,
+    pub pending_auto_raise_id: u64,
+    pub pending_auto_raise_at_ms: i64,
 }
 
 pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) -> Wm {
@@ -118,7 +120,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, debug_dump_requested: false, ks: wlood.examples.labwc.src.input.key_state.new_key_state(), now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0, switcher_top_row: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, debug_dump_requested: false, ks: wlood.examples.labwc.src.input.key_state.new_key_state(), now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0, switcher_top_row: 0, pending_auto_raise_id: 0, pending_auto_raise_at_ms: 0,
     }
 }
 
@@ -175,7 +177,7 @@ fn mru_without(mru: Vec<u64>, drop_id: u64) -> Vec<u64> {
 }
 
 /// Raise window to front of stacking order (rebuild).
-fn raise_to_front(mut wm: Wm, id: u64) {
+pub fn raise_to_front(mut wm: Wm, id: u64) {
     let idx = window_index(wm.windows.clone(), id)
     if idx < 0 {
         return

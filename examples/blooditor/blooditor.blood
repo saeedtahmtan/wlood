@@ -2505,6 +2505,8 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.sys
         resize_output(mut app, app.host.cfg_w, app.host.cfg_h)
     }
     let alive = wlood.examples.blooditor.server.tick(mut app.srv, timeout_ms)
+    app.srv.wm.now_ms = wlood.util.time.now_msec()
+    wlood.examples.labwc.src.desktop.desktop_auto_raise_tick(mut app.srv.wm)
     if app.srv.wm.debug_dump_requested {
         app.srv.wm.debug_dump_requested = false
         let dump = wlood.examples.labwc.src.debug.debug_dump_scene(app.srv.wm.clone())

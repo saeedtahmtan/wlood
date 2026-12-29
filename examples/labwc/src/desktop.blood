@@ -1,0 +1,371 @@
+/// Ported line-by-line from labwc src/desktop.c
+/// (file-by-file mirror). Auto-raise timers use the wm
+/// now_ms clock; layer-shell visibility is the fullscreen
+/// coverage computation for the single output.
+namespace wlood.examples.labwc.src.desktop
+
+pub fn desktop_cancel_pending_auto_raise(mut wm: wlood.compositor.wm.Wm) {
+    wm.pending_auto_raise_id = 0
+    wm.pending_auto_raise_at_ms = 0
+}
+
+fn schedule_delayed_auto_raise(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wm.pending_auto_raise_id = id
+    wm.pending_auto_raise_at_ms = wm.now_ms + wm.cfg.raise_on_focus_delay_ms
+}
+
+/// handle_auto_raise_timer equivalent, driven by tick time.
+pub fn desktop_auto_raise_tick(mut wm: wlood.compositor.wm.Wm) -> bool {
+    if wm.pending_auto_raise_id == 0 {
+        return false
+    }
+    if wm.now_ms < wm.pending_auto_raise_at_ms {
+        return false
+    }
+    let id = wm.pending_auto_raise_id
+    wm.pending_auto_raise_id = 0
+    wm.pending_auto_raise_at_ms = 0
+    let idx = wlood.compositor.wm.window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wlood.compositor.wm.raise_to_front(mut wm, id)
+    wlood.compositor.wm.restack(mut wm)
+    true
+}
+
+/// desktop_focus_view_internal equivalent. Modal-dialog
+/// focus offering is not modelled (no dialog parents in
+/// the WM); show-desktop reset is a no-op here.
+pub fn desktop_focus_view_internal(mut wm: wlood.compositor.wm.Wm, id: u64, raise: bool, allow_delay: bool) {
+    let idx = wlood.compositor.wm.window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return
+    }
+    if wm.switcher_on {
+        return
+    }
+    let win = wm.windows[idx.to_u64()].clone()
+    if win.minimized {
+        // view_minimize(view, false) path: unminimize + focus
+        wlood.compositor.wm.focus_window(mut wm, id)
+        return
+    }
+    if !win.omnipresent && win.desktop != wm.desktop {
+        wm.desktop = win.desktop
+    }
+    desktop_cancel_pending_auto_raise(mut wm)
+    // focus (unminimize already handled; set focus + MRU)
+    wm.focused_id = id
+    wm.mru = wlodash_mru_push(wm.clone(), id)
+    if raise {
+        if allow_delay && wm.cfg.raise_on_focus_delay_ms > 0 {
+            schedule_delayed_auto_raise(mut wm, id)
+        } else if wm.cfg.auto_raise {
+            wlood.compositor.wm.raise_to_front(mut wm, id)
+            wlood.compositor.wm.restack(mut wm)
+        }
+    }
+}
+
+fn wlodash_mru_push(wm: wlood.compositor.wm.Wm, id: u64) -> Vec<u64> {
+    let out: Vec<u64> = std.Vec.new()
+    out.push(id)
+    for v in wm.mru.view_of() {
+        if v != id {
+            out.push(v)
+        }
+    }
+    out.clone()
+}
+
+/// set_or_offer_focus equivalent: focus the view (modal
+/// dialog targeting is not modelled in the WM).
+pub fn set_or_offer_focus(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    if wm.focused_id == id {
+        return false
+    }
+    desktop_focus_view_internal(mut wm, id, false, false)
+    true
+}
+
+/// handle_auto_raise_timer equivalent.
+pub fn handle_auto_raise_timer(mut wm: wlood.compositor.wm.Wm) -> bool {
+    desktop_auto_raise_tick(mut wm)
+}
+
+pub fn desktop_focus_view(mut wm: wlood.compositor.wm.Wm, id: u64, raise: bool) {
+    desktop_focus_view_internal(mut wm, id, raise, false)
+}
+
+pub fn desktop_focus_view_or_surface(mut wm: wlood.compositor.wm.Wm, id: u64, raise: bool) {
+    desktop_focus_view_internal(mut wm, id, raise, true)
+}
+
+pub fn desktop_topmost_focusable_view(wm: wlood.compositor.wm.Wm) -> u64 {
+    for t in wm.windows.view_of() {
+        if (t.omnipresent || t.desktop == wm.desktop) && !t.minimized {
+            return t.id
+        }
+    }
+    0
+}
+
+pub fn desktop_focus_topmost_view(mut wm: wlood.compositor.wm.Wm) {
+    let id = desktop_topmost_focusable_view(wm.clone())
+    if id != 0 {
+        desktop_focus_view(mut wm, id, true)
+    } else {
+        wm.focused_id = 0
+    }
+}
+
+/// desktop_focus_output equivalent (single output): focus
+/// the first view on the current workspace and warp the
+/// cursor to its center; else warp to the area center.
+pub fn desktop_focus_output(mut wm: wlood.compositor.wm.Wm) {
+    for t in wm.windows.clone().view_of() {
+        if t.omnipresent || t.desktop == wm.desktop {
+            desktop_focus_view(mut wm, t.id, false)
+            wm.cursor_x = (t.x + t.w / 2).to_f64()
+            wm.cursor_y = (t.y + t.h / 2).to_f64()
+            return
+        }
+    }
+    wm.cursor_x = (wm.area_x + wm.area_w / 2).to_f64()
+    wm.cursor_y = (wm.area_y + wm.area_h / 2).to_f64()
+}
+
+/// desktop_update_top_layer_visibility equivalent: top
+/// layer visible unless a fullscreen window covers it.
+pub fn desktop_update_top_layer_visibility(wm: wlood.compositor.wm.Wm) -> bool {
+    for t in wm.windows.view_of() {
+        if t.minimized {
+            continue
+        }
+        if !(t.omnipresent || t.desktop == wm.desktop) {
+            continue
+        }
+        if t.fullscreen {
+            return false
+        }
+    }
+    true
+}
+
+/// desktop_arrange_all_views equivalent: reapply region /
+/// maximized / snapped geometry after layout changes.
+pub fn desktop_arrange_all_views(mut wm: wlood.compositor.wm.Wm) {
+    let idx = 0u64
+    while idx < wm.windows.len() {
+        let t = wm.windows[idx].clone()
+        if t.fullscreen {
+            idx = idx + 1
+            continue
+        }
+        if t.tiled_region_name.len() > 0 {
+            let regions = wlood.examples.labwc.src.regions.output_regions(wm.clone())
+            let (found, reg) = wlood.examples.labwc.src.regions.regions_from_name(regions.clone(), t.tiled_region_name.clone())
+            if found {
+                wlood.examples.labwc.src.regions.regions_snap_window(mut wm, t.id, reg.clone())
+                idx = idx + 1
+                continue
+            }
+            wm.windows[idx].tiled_region_name = "".clone()
+        }
+        if t.maximized {
+            let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), t.clone())
+            wm.windows[idx].x = wm.area_x + ml
+            wm.windows[idx].y = wm.area_y + mt
+            wm.windows[idx].w = wm.area_w - ml - mr
+            wm.windows[idx].h = wm.area_h - mt - mb
+            idx = idx + 1
+            continue
+        }
+        if t.snapped_edge != 0 {
+            let f = snapped_frame_of(wm.clone(), t.snapped_edge)
+            let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), t.clone())
+            wm.windows[idx].x = f.x + ml
+            wm.windows[idx].y = f.y + mt
+            wm.windows[idx].w = f.w - ml - mr
+            wm.windows[idx].h = f.h - mt - mb
+            idx = idx + 1
+            continue
+        }
+        idx = idx + 1
+    }
+}
+
+fn snapped_frame_of(wm: wlood.compositor.wm.Wm, edges: i64) -> wlood.compositor.wm.Rect {
+    let fx = wm.area_x
+    let fy = wm.area_y
+    let fw = wm.area_w
+    let fh = wm.area_h
+    if (edges & wlodash_edge_left()) != 0 && (edges & wlodash_edge_right()) == 0 {
+        fw = wm.area_w / 2
+    }
+    if (edges & wlodash_edge_right()) != 0 && (edges & wlodash_edge_left()) == 0 {
+        fx = wm.area_x + wm.area_w / 2
+        fw = wm.area_w - wm.area_w / 2
+    }
+    if (edges & wlodash_edge_top()) != 0 && (edges & wlodash_edge_bottom()) == 0 {
+        fh = wm.area_h / 2
+    }
+    if (edges & wlodash_edge_bottom()) != 0 && (edges & wlodash_edge_top()) == 0 {
+        fy = wm.area_y + wm.area_h / 2
+        fh = wm.area_h - wm.area_h / 2
+    }
+    wlood.compositor.wm.Rect { x: fx, y: fy, w: fw, h: fh }
+}
+
+/// avoid_edge_rounding_issues equivalent.
+pub fn avoid_edge_rounding_issues(sx: f64, sy: f64, w: i64, h: i64) -> (f64, f64) {
+    let x = sx
+    let y = sy
+    if x > (w - 1).to_f64() && x < w.to_f64() {
+        x = (w - 1).to_f64()
+    }
+    if y > (h - 1).to_f64() && y < h.to_f64() {
+        y = (h - 1).to_f64()
+    }
+    (x, y)
+}
+
+/// get_cursor_context equivalent (simplified): front-first
+/// window whose frame (expanded by the resize extents) is
+/// under the cursor; returns (view_id, edges, node_type).
+pub fn get_cursor_context(wm: wlood.compositor.wm.Wm, cursor_x: f64, cursor_y: f64) -> (u64, i64, i64) {
+    for t in wm.windows.view_of() {
+        if t.minimized {
+            continue
+        }
+        let f = wlood.compositor.wm.frame_rect(wm.clone(), t.clone())
+        let ext = if wm.cfg.resize_minimum_area > wm.cfg.border_width { wm.cfg.resize_minimum_area - wm.cfg.border_width } else { 0 }
+        let ex = f.x - ext
+        let ey = f.y - ext
+        let er = f.x + f.w + ext
+        let eb = f.y + f.h + ext
+        if cursor_x < ex.to_f64() || cursor_x >= er.to_f64() || cursor_y < ey.to_f64() || cursor_y >= eb.to_f64() {
+            continue
+        }
+        let bw = if wm.cfg.border_width < 6 { 6 } else { wm.cfg.border_width }
+        let edges = 0i64
+        if cursor_x < (f.x + bw).to_f64() {
+            edges = edges | wlodash_edge_left()
+        }
+        if cursor_x >= (f.x + f.w - bw).to_f64() {
+            edges = edges | wlodash_edge_right()
+        }
+        if cursor_y < (f.y + bw).to_f64() {
+            edges = edges | wlodash_edge_top()
+        }
+        if cursor_y >= (f.y + f.h - bw).to_f64() {
+            edges = edges | wlodash_edge_bottom()
+        }
+        if edges == 0 {
+            return (t.id, 0, wlodash_node_view())
+        }
+        let node_type = node_type_for_edges(edges)
+        return (t.id, edges, node_type)
+    }
+    (0, 0, 0)
+}
+
+fn node_type_for_edges(edges: i64) -> i64 {
+    if edges == (wlodash_edge_top() | wlodash_edge_left()) {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_TOP_LEFT
+    }
+    if edges == (wlodash_edge_top() | wlodash_edge_right()) {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_TOP_RIGHT
+    }
+    if edges == (wlodash_edge_bottom() | wlodash_edge_left()) {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_BOTTOM_LEFT
+    }
+    if edges == (wlodash_edge_bottom() | wlodash_edge_right()) {
+        return wlood.examples.labwc.src.common.node_type.NODE_CORNER_BOTTOM_RIGHT
+    }
+    if edges == wlodash_edge_top() {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_TOP
+    }
+    if edges == wlodash_edge_bottom() {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_BOTTOM
+    }
+    if edges == wlodash_edge_left() {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_LEFT
+    }
+    if edges == wlodash_edge_right() {
+        return wlood.examples.labwc.src.common.node_type.NODE_BORDER_RIGHT
+    }
+    wlood.examples.labwc.src.common.node_type.NODE_BORDER
+}
+
+fn wlodash_edge_top() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_TOP }
+fn wlodash_edge_bottom() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_BOTTOM }
+fn wlodash_edge_left() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_LEFT }
+fn wlodash_edge_right() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_RIGHT }
+fn wlodash_node_view() -> i64 { wlood.examples.labwc.src.common.node_type.NODE_VIEW }
+fn wlodash_edge_ns() -> i64 { 0 }
+fn wlodash_node_ns() -> i64 { 0 }
+
+test "labwc desktop: focus raise/delay, topmost, arrange snapped, cursor context edges" {
+    let wm = make_desktop_wm()
+    let wm2 = wm.clone()
+    // focus without raise: order unchanged, focus+desktop set
+    desktop_focus_view(mut wm2, 1, false)
+    assert wm2.focused_id == 1 && wm2.desktop == 0
+    assert wm2.windows[0].id == 3
+    // focus with raise (auto_raise on)
+    desktop_focus_view(mut wm2, 1, true)
+    assert wm2.windows[0].id == 1
+    // delayed auto-raise via focus_view_or_surface
+    wm2.cfg.raise_on_focus_delay_ms = 100
+    wm2.now_ms = 1000
+    desktop_focus_view(mut wm2, 2, true)
+    let _ = wm2
+    let wm3 = wm.clone()
+    wm3.cfg.raise_on_focus_delay_ms = 100
+    wm3.now_ms = 1000
+    desktop_focus_view_or_surface(mut wm3, 2, true)
+    assert wm3.focused_id == 2
+    assert wm3.windows[0].id == 3
+    assert wm3.pending_auto_raise_id == 2
+    wm3.now_ms = 1050
+    assert !desktop_auto_raise_tick(mut wm3)
+    wm3.now_ms = 1100
+    assert desktop_auto_raise_tick(mut wm3)
+    assert wm3.windows[0].id == 2
+    desktop_cancel_pending_auto_raise(mut wm3)
+    assert wm3.pending_auto_raise_id == 0
+    // topmost focusable skips minimized
+    let wm4 = wm.clone()
+    let i2 = wlood.compositor.wm.window_index(wm4.windows.clone(), 3)
+    wm4.windows[i2.to_u64()].minimized = true
+    assert desktop_topmost_focusable_view(wm4.clone()) == 2
+    desktop_focus_topmost_view(mut wm4)
+    assert wm4.focused_id == 2
+    // arrange: snapped window reapplied to half area
+    let wm5 = wm.clone()
+    wlood.compositor.wm.snap_to_edge(mut wm5, 1, wlodash_edge_left())
+    wm5.area_w = 1000
+    desktop_arrange_all_views(mut wm5)
+    let i1 = wlood.compositor.wm.window_index(wm5.windows.clone(), 1)
+    assert wm5.windows[i1.to_u64()].w == 498
+    // cursor context: inside content vs left border (frame x=99 for win at 100)
+    let (vid, edges, _nt) = get_cursor_context(wm.clone(), 300.0, 200.0)
+    assert vid == 1 && edges == 0
+    let (vid2, edges2, nt2) = get_cursor_context(wm.clone(), 1200.0, 35.0)
+    assert vid2 == 3 && (edges2 & wlodash_edge_top()) != 0
+    assert nt2 == wlood.examples.labwc.src.common.node_type.NODE_BORDER_TOP
+    assert desktop_update_top_layer_visibility(wm.clone())
+    let (ax, ay) = avoid_edge_rounding_issues(99.5, 50.0, 100, 100)
+    assert ax == 99.0 && ay == 50.0
+}
+
+fn make_desktop_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 600, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 3, "Three".clone(), "three".clone(), 1000, 60, 400, 300)
+    wm.clone()
+}

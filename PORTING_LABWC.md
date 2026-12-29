@@ -60,7 +60,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/decorations/kde-deco.c | examples/labwc/src/decorations/kde_deco.blood | 142 | ported |
 | src/decorations/xdg-deco.c | examples/labwc/src/decorations/xdg_deco.blood | 136 | ported |
 | src/desktop-entry.c | examples/labwc/src/desktop_entry.blood | 439 | ported |
-| src/desktop.c | examples/labwc/src/desktop.blood | 460 | pending |
+| src/desktop.c | examples/labwc/src/desktop.blood | 460 | ported |
 | src/dnd.c | examples/labwc/src/dnd.blood | 120 | ported |
 | src/edges.c | examples/labwc/src/edges.blood | 635 | ported |
 | src/foreign-toplevel/ext-foreign.c | examples/labwc/src/foreign_toplevel/ext_foreign.blood | 100 | ported |

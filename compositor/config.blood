@@ -216,6 +216,7 @@ pub struct Config {
     pub window_switcher_workspace_filter: i64,
     pub unmaximize_threshold: i64,
     pub auto_raise: bool,
+    pub raise_on_focus_delay_ms: i64,
     /// none|ClickToFocus|SloppyFocus|FocusFollowsMouse (labwc core.focusModel).
     pub focus_model: str,
 }
@@ -302,6 +303,7 @@ pub fn default_config() -> Config {
         unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, error_command: "labnag --message 'Config errors detected' --button-dismiss 'Close' --layer overlay --timeout 0 --detailed-message".clone(), mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, switcher_osd_width: 600, switcher_osd_width_is_percent: false, switcher_osd_padding: 4, switcher_item_padding_x: 10, switcher_item_padding_y: 1, switcher_item_active_border_width: 2, switcher_item_icon_size: -1, switcher_fields: std.Vec.new(), window_switcher_unshade: true, window_switcher_workspace_filter: 1,
         unmaximize_threshold: 150,
         auto_raise: true,
+        raise_on_focus_delay_ms: 0,
         focus_model: "ClickToFocus".clone(),
     }
 }
@@ -806,6 +808,10 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         if wlood.compositor.json.has(core.clone(), "decoration") {
             let deco = wlood.compositor.json.as_str(wlood.compositor.json.get(core.clone(), "decoration"))
             cfg.xdg_shell_server_side_deco = !wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(deco.clone(), "client".clone())
+        }
+        if wlood.compositor.json.has(core.clone(), "raiseOnFocusDelay") {
+            let rd = wlood.compositor.json.as_i64(wlood.compositor.json.get(core.clone(), "raiseOnFocusDelay"))
+            cfg.raise_on_focus_delay_ms = if rd > 0 { rd } else { 0 }
         }
         if wlood.compositor.json.has(core.clone(), "autoRaise") {
             cfg.auto_raise = wlood.compositor.json.as_bool(wlood.compositor.json.get(core.clone(), "autoRaise"))
