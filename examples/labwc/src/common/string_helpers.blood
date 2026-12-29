@@ -1,0 +1,152 @@
+/// Ported line-by-line from labwc src/common/string-helpers.c.
+/// C's strdup_printf/vsnprintf formatting has no Blood counterpart
+/// (string interpolation is native), so str_join takes the
+/// already-formatted parts; all other functions mirror the C.
+namespace wlood.examples.labwc.src.common.string_helpers
+
+pub fn string_null_or_empty(s: str) -> bool {
+    s == ""
+}
+
+fn is_space(b: u8) -> bool {
+    b == 32 || (b >= 9 && b <= 13)
+}
+
+/// string_strip: trim leading whitespace, then trailing
+/// whitespace (C rtrim). Returns the trimmed string.
+pub fn string_strip(s: str) -> str {
+    let bytes: [u8] = s
+    let lo = 0u64
+    while lo < bytes.len() && is_space(bytes[lo]) {
+        lo = lo + 1
+    }
+    let hi = bytes.len()
+    while hi > lo && is_space(bytes[hi - 1]) {
+        hi = hi - 1
+    }
+    str.from_utf8_lossy(bytes[lo .. hi])
+}
+
+/// Truncate at the first occurrence of pattern (C writes NUL).
+pub fn string_truncate_at_pattern(s: str, pattern: str) -> str {
+    let hay: [u8] = s
+    let needle: [u8] = pattern
+    if needle.len() == 0 || needle.len() > hay.len() {
+        return s.clone()
+    }
+    let i = 0u64
+    while i + needle.len() <= hay.len() {
+        let matched = true
+        let j = 0u64
+        while j < needle.len() {
+            if hay[i + j] != needle[j] {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched {
+            return str.from_utf8_lossy(hay[0 .. i])
+        }
+        i = i + 1
+    }
+    s.clone()
+}
+
+/// str_join(parts, fmt="%s", sep=" "): join formatted parts.
+/// Blood port: parts are already formatted strings.
+pub fn str_join(parts: Vec<str>, sep: str) -> str {
+    let separator = if sep == "" { " ".clone() } else { sep.clone() }
+    let out = "".clone()
+    let first = true
+    for part in parts.view_of() {
+        if !first {
+            out = "${out}${separator}"
+        }
+        out = "${out}${part}"
+        first = false
+    }
+    out
+}
+
+pub fn str_endswith(s: str, suffix: str) -> bool {
+    let sb: [u8] = s
+    let xb: [u8] = suffix
+    if sb.len() < xb.len() {
+        return false
+    }
+    if xb.len() == 0 {
+        return true
+    }
+    let tail = str.from_utf8_lossy(sb[sb.len() - xb.len() ..])
+    tail == suffix
+}
+
+pub fn str_endswith_ignore_case(s: str, suffix: str) -> bool {
+    let sb: [u8] = s
+    let xb: [u8] = suffix
+    if sb.len() < xb.len() {
+        return false
+    }
+    if xb.len() == 0 {
+        return true
+    }
+    let tail = str.from_utf8_lossy(sb[sb.len() - xb.len() ..])
+    wlood.examples.labwc.src.common.buf.eq_ignore_case(tail, suffix.clone())
+}
+
+/// str_starts_with(s, needle, ignore_chars): skip ignore_chars
+/// at the start, then check for needle (C strspn semantics).
+pub fn str_starts_with(s: str, needle: u8, ignore_chars: str) -> bool {
+    let sb: [u8] = s
+    let ib: [u8] = ignore_chars
+    let i = 0u64
+    while i < sb.len() {
+        let c = sb[i]
+        let ignored = false
+        for ic in ib {
+            if ic == c {
+                ignored = true
+            }
+        }
+        if !ignored {
+            break
+        }
+        i = i + 1
+    }
+    i < sb.len() && sb[i] == needle
+}
+
+pub fn str_equal(a: str, b: str) -> bool {
+    a == b
+}
+
+pub fn str_space_only(s: str) -> bool {
+    let sb: [u8] = s
+    for c in sb {
+        if !is_space(c) {
+            return false
+        }
+    }
+    true
+}
+
+test "labwc string_helpers: strip/join/endswith/startswith" {
+    assert string_null_or_empty("".clone())
+    assert !string_null_or_empty("x".clone())
+    assert string_strip("  hi there \t".clone()) == "hi there"
+    assert string_strip("".clone()) == ""
+    assert string_truncate_at_pattern("abc.def".clone(), ".".clone()) == "abc"
+    assert string_truncate_at_pattern("abc".clone(), "x".clone()) == "abc"
+    let parts: Vec<str> = std.Vec.new()
+    parts.push("a".clone())
+    parts.push("b".clone())
+    parts.push("c".clone())
+    assert str_join(parts.clone(), ", ".clone()) == "a, b, c"
+    assert str_endswith("hello".clone(), "lo".clone())
+    assert !str_endswith("hello".clone(), "ol".clone())
+    assert str_endswith_ignore_case("hello".clone(), "LO".clone())
+    assert str_starts_with("  #x".clone(), 35, " ".clone())
+    assert !str_starts_with("  #x".clone(), 36, " ".clone())
+    assert str_equal("a".clone(), "a".clone()) && !str_equal("a".clone(), "b".clone())
+    assert str_space_only(" \t ".clone()) && !str_space_only(" a".clone())
+}

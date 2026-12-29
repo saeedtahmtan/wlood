@@ -1,0 +1,125 @@
+/// Ported from labwc src/common/dir.c (file-by-file mirror,
+/// initially scaffolded by the external c2blood translator).
+/// Blood adaptations: wl_list of paths becomes Vec<str>, env
+/// vars are injected as a (key, value) list (the C reads them
+/// via getenv directly), and ctx function pointers become a
+/// build-kind tag. Tables and search order match the C.
+namespace wlood.examples.labwc.src.common.dir
+
+pub struct DirEntry {
+    pub prefix: str,
+    pub default_prefix: str,
+    pub path: str,
+}
+
+pub fn config_dirs() -> Vec<DirEntry> {
+    let out: Vec<DirEntry> = std.Vec.new()
+    out.push(DirEntry { prefix: "XDG_CONFIG_HOME".clone(), default_prefix: "$$HOME/.config".clone(), path: "labwc".clone() })
+    out.push(DirEntry { prefix: "XDG_CONFIG_DIRS".clone(), default_prefix: "/etc/xdg".clone(), path: "labwc".clone() })
+    out
+}
+
+pub fn theme_dirs() -> Vec<DirEntry> {
+    let out: Vec<DirEntry> = std.Vec.new()
+    out.push(DirEntry { prefix: "XDG_DATA_HOME".clone(), default_prefix: "$$HOME/.local/share".clone(), path: "themes".clone() })
+    out.push(DirEntry { prefix: "HOME".clone(), default_prefix: "".clone(), path: ".themes".clone() })
+    out.push(DirEntry { prefix: "XDG_DATA_DIRS".clone(), default_prefix: "/usr/share:/usr/local/share:/opt/share".clone(), path: "themes".clone() })
+    out
+}
+
+fn env_get(env: Vec<(str, str)>, key: str) -> str {
+    for (k, v) in env.view_of() {
+        if k == key {
+            return v.clone()
+        }
+    }
+    "".clone()
+}
+
+fn build_path(kind: str, prefix: str, path: str, theme_name: str, filename: str) -> str {
+    if kind == "labwc" {
+        return "${prefix}/${path}/${theme_name}/labwc/${filename}"
+    }
+    if kind == "openbox" {
+        return "${prefix}/${path}/${theme_name}/openbox-3/${filename}"
+    }
+    "${prefix}/${path}/${filename}"
+}
+
+fn find_dir(env: Vec<(str, str)>, dirs: Vec<DirEntry>, kind: str, theme_name: str, filename: str, mut out: Vec<str>) {
+    for d in dirs.view_of() {
+        // Replace (rather than augment) $HOME/.config with
+        // $XDG_CONFIG_HOME if defined (C semantics).
+        let pfxenv = env_get(env.clone(), d.prefix.clone())
+        let prefix_s = if pfxenv != "" { pfxenv.clone() } else { d.default_prefix.clone() }
+        if prefix_s == "" {
+            continue
+        }
+        // Handle .default_prefix shell variables such as $HOME
+        let buf = wlood.examples.labwc.src.common.buf.new_buf()
+        wlood.examples.labwc.src.common.buf.add(mut buf, prefix_s.clone())
+        wlood.examples.labwc.src.common.buf.expand_shell_variables(mut buf, env.clone())
+        prefix_s = wlood.examples.labwc.src.common.buf.as_str(buf.clone())
+        // $XDG_DATA_DIRS may contain multiple colon-separated paths
+        for p in prefix_s.split(":") {
+            if p == "" {
+                continue
+            }
+            out.push(build_path(kind.clone(), p.clone(), d.path.clone(), theme_name.clone(), filename.clone()))
+        }
+    }
+}
+
+pub fn paths_config_create(env: Vec<(str, str)>, config_dir: str, filename: str) -> Vec<str> {
+    // A user-provided -C config dir trumps the XDG list.
+    if config_dir != "" {
+        let out: Vec<str> = std.Vec.new()
+        out.push("${config_dir}/${filename}")
+        return out
+    }
+    let out: Vec<str> = std.Vec.new()
+    find_dir(env.clone(), config_dirs(), "config".clone(), "".clone(), filename.clone(), mut out)
+    out
+}
+
+pub fn paths_theme_create(env: Vec<(str, str)>, theme_name: str, filename: str) -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    find_dir(env.clone(), theme_dirs(), "labwc".clone(), theme_name.clone(), filename.clone(), mut out)
+    find_dir(env.clone(), theme_dirs(), "openbox".clone(), theme_name.clone(), filename.clone(), mut out)
+    out
+}
+
+/// wl_list prev/next equivalents over the Vec-based path list
+/// (-1 = list head/end). The C returns list-node pointers.
+pub fn paths_get_prev(idx: i64) -> i64 {
+    if idx <= 0 {
+        return -1
+    }
+    idx - 1
+}
+
+pub fn paths_get_next(paths_len: i64, idx: i64) -> i64 {
+    if idx + 1 >= paths_len {
+        return -1
+    }
+    idx + 1
+}
+
+test "labwc dir: config/theme XDG search order and overrides" {
+    let env: Vec<(str, str)> = std.Vec.new()
+    env.push(("HOME".clone(), "/home/gus".clone()))
+    env.push(("XDG_CONFIG_HOME".clone(), "/xdg/config".clone()))
+    let paths = paths_config_create(env.clone(), "".clone(), "rc.xml".clone())
+    assert paths[0] == "/xdg/config/labwc/rc.xml"
+    assert paths[1] == "/etc/xdg/labwc/rc.xml"
+    let paths2 = paths_config_create(env.clone(), "/my/config".clone(), "rc.xml".clone())
+    assert paths2.len() == 1 && paths2[0] == "/my/config/rc.xml"
+    let env2: Vec<(str, str)> = std.Vec.new()
+    env2.push(("HOME".clone(), "/home/gus".clone()))
+    let themes = paths_theme_create(env2.clone(), "MyTheme".clone(), "themerc".clone())
+    assert themes[0] == "/home/gus/.local/share/themes/MyTheme/labwc/themerc"
+    assert themes[1] == "/home/gus/.themes/MyTheme/labwc/themerc"
+    assert themes[2] == "/usr/share/themes/MyTheme/labwc/themerc"
+    assert themes[5] == "/home/gus/.local/share/themes/MyTheme/openbox-3/themerc"
+    assert paths_get_prev(0) == -1 && paths_get_next(3, 2) == -1 && paths_get_next(3, 0) == 1
+}

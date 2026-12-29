@@ -3,7 +3,7 @@
 /// root-to-leaf path of node names; output is the same dotted
 /// lowercase leaf-to-root name, truncated to max_len, with a
 /// leaf "text" node replaced by its parent (as in C).
-namespace wlood.labwc.src.common.nodename
+namespace wlood.examples.labwc.src.common.nodename
 
 pub fn nodename(path: Vec<str>, max_len: i64) -> str {
     if path.len() == 0 || max_len <= 0 {
@@ -20,7 +20,7 @@ pub fn nodename(path: Vec<str>, max_len: i64) -> str {
     let idx = end
     while idx > 0 {
         idx = idx - 1
-        let lowered = wlood.labwc.src.common.buf.ascii_lower(path[idx].clone())
+        let lowered = wlood.examples.labwc.src.common.buf.ascii_lower(path[idx].clone())
         let lb: [u8] = lowered
         for b in lb {
             if out.len() >= limit {

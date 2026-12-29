@@ -1,7 +1,7 @@
 /// Ported from labwc src/common/set.c + include/common/set.h
 /// (file-by-file mirror). Fixed-capacity u32 set with
 /// swap-remove semantics, as in C.
-namespace wlood.labwc.src.common.set
+namespace wlood.examples.labwc.src.common.set
 
 pub const LAB_SET_MAX_SIZE: u64 = 16
 

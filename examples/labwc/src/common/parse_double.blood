@@ -2,7 +2,7 @@
 /// Locale decimal-separator handling simplified: either ',' or
 /// '.' is accepted as THE decimal separator; multiple markers
 /// or trailing garbage are invalid (as in C).
-namespace wlood.labwc.src.common.parse_double
+namespace wlood.examples.labwc.src.common.parse_double
 
 pub struct DecSeparator {
     pub index: i64,

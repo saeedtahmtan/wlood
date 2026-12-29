@@ -3,7 +3,7 @@
 /// Blood adaptation: Vec<u8> storage instead of malloc/realloc,
 /// same operations and semantics (tilde + shell-var expansion,
 /// hex color with alpha un-premultiply, from-file load).
-namespace wlood.labwc.src.common.buf
+namespace wlood.examples.labwc.src.common.buf
 
 pub struct Buf {
     pub data: Vec<u8>,

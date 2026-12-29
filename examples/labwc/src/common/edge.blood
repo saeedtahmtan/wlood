@@ -1,7 +1,7 @@
 /// Ported from labwc src/common/edge.c + include/common/edge.h
 /// (file-by-file mirror). Bit values match enum lab_edge exactly
 /// (and therefore wlr_edges/wlr_direction).
-namespace wlood.labwc.src.common.edge
+namespace wlood.examples.labwc.src.common.edge
 
 pub const EDGE_NONE: i64 = 0
 pub const EDGE_TOP: i64 = 1 << 0
@@ -23,35 +23,35 @@ pub const EDGES_EXCEPT_LEFT: i64 = EDGES_ALL ^ EDGE_LEFT
 pub const EDGES_EXCEPT_RIGHT: i64 = EDGES_ALL ^ EDGE_RIGHT
 
 pub fn lab_edge_parse(direction: str, tiled: bool, any: bool) -> i64 {
-    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "left".clone()) {
+    if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "left".clone()) {
         return EDGE_LEFT
     }
-    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up".clone()) {
+    if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up".clone()) {
         return EDGE_TOP
     }
-    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "right".clone()) {
+    if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "right".clone()) {
         return EDGE_RIGHT
     }
-    if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down".clone()) {
+    if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down".clone()) {
         return EDGE_BOTTOM
     }
-    if any && wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "any".clone()) {
+    if any && wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "any".clone()) {
         return EDGE_ANY
     }
     if tiled {
-        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "center".clone()) {
+        if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "center".clone()) {
             return EDGE_CENTER
         }
-        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up-left".clone()) {
+        if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up-left".clone()) {
             return EDGES_TOP_LEFT
         }
-        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up-right".clone()) {
+        if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "up-right".clone()) {
             return EDGES_TOP_RIGHT
         }
-        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down-left".clone()) {
+        if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down-left".clone()) {
             return EDGES_BOTTOM_LEFT
         }
-        if wlood.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down-right".clone()) {
+        if wlood.examples.labwc.src.common.buf.eq_ignore_case(direction.clone(), "down-right".clone()) {
             return EDGES_BOTTOM_RIGHT
         }
     }

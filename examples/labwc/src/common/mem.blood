@@ -2,7 +2,7 @@
 /// Blood has GC/arena allocation, so the C xmalloc family maps
 /// to value snapshots; semantics kept for call-site parity in
 /// later ports (die_if_null becomes a trap on failure).
-namespace wlood.labwc.src.common.mem
+namespace wlood.examples.labwc.src.common.mem
 
 pub fn die_if_null(ok: bool) {
     if !ok {
