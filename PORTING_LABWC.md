@@ -20,7 +20,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | labwc C file | Blood port (examples/) | lines | status |
 |---|---|---|---|
 | src/action.c | examples/labwc/src/action.blood | 1698 | pending |
-| src/buffer.c | examples/labwc/src/buffer.blood | 223 | pending |
+| src/buffer.c | examples/labwc/src/buffer.blood | 223 | ported |
 | src/common/box.c | examples/labwc/src/common/box.blood | 92 | ported |
 | src/common/buf.c | examples/labwc/src/common/buf.blood | 246 | ported |
 | src/common/dir.c | examples/labwc/src/common/dir.blood | 208 | ported |
@@ -29,7 +29,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/file-helpers.c | examples/labwc/src/common/file_helpers.blood | 10 | ported |
 | src/common/font.c | examples/labwc/src/common/font.blood | 168 | ported |
 | src/common/graphic-helpers.c | examples/labwc/src/common/graphic_helpers.blood | 115 | ported |
-| src/common/lab-scene-rect.c | examples/labwc/src/common/lab-scene-rect.blood | 104 | pending |
+| src/common/lab-scene-rect.c | examples/labwc/src/common/lab_scene_rect.blood | 104 | ported |
 | src/common/match.c | examples/labwc/src/common/match.blood | 10 | ported |
 | src/common/mem.c | examples/labwc/src/common/mem.blood | 47 | ported |
 | src/common/nag.c | examples/labwc/src/common/nag.blood | 132 | pending |

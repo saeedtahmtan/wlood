@@ -1,0 +1,120 @@
+/// Ported line-by-line from labwc
+/// src/common/lab-scene-rect.c (file-by-file mirror).
+/// Scene rects become absolute layout rects; multiple
+/// borders are concentric rings inset by border_width.
+namespace wlood.examples.labwc.src.common.lab_scene_rect
+
+pub struct BorderScene {
+    pub top: wlood.compositor.wm.Rect,
+    pub bottom: wlood.compositor.wm.Rect,
+    pub left: wlood.compositor.wm.Rect,
+    pub right: wlood.compositor.wm.Rect,
+    pub enabled: bool,
+}
+
+pub struct LabSceneRect {
+    pub border_width: i64,
+    pub nr_borders: i64,
+    pub borders: Vec<BorderScene>,
+    pub fill: wlood.compositor.wm.Rect,
+    pub has_fill: bool,
+    pub width: i64,
+    pub height: i64,
+    pub x: i64,
+    pub y: i64,
+}
+
+fn zero_rect() -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+}
+
+pub fn handle_node_destroy(rect_in: LabSceneRect) -> LabSceneRect {
+    let rect = rect_in.clone()
+    rect.borders = std.Vec.new()
+    rect.nr_borders = 0
+    rect.fill = zero_rect()
+    rect.has_fill = false
+    rect.clone()
+}
+
+/// resize_border equivalent: one ring's four sides within
+/// (width,height); disabled when either dim < 2*border.
+pub fn resize_border(bw: i64, width: i64, height: i64, ox: i64, oy: i64) -> BorderScene {
+    let b = BorderScene {
+        top: zero_rect(), bottom: zero_rect(),
+        left: zero_rect(), right: zero_rect(),
+        enabled: !(width < bw * 2 || height < bw * 2),
+    }
+    if !b.enabled {
+        return b.clone()
+    }
+    b.top = wlood.compositor.wm.Rect { x: ox, y: oy, w: width, h: bw }
+    b.bottom = wlood.compositor.wm.Rect { x: ox, y: oy + height - bw, w: width, h: bw }
+    b.left = wlood.compositor.wm.Rect { x: ox, y: oy + bw, w: bw, h: height - bw * 2 }
+    b.right = wlood.compositor.wm.Rect { x: ox + width - bw, y: oy + bw, w: bw, h: height - bw * 2 }
+    b.clone()
+}
+
+/// lab_scene_rect_create equivalent.
+pub fn lab_scene_rect_create(border_width: i64, nr_borders: i64, has_fill: bool, width: i64, height: i64) -> LabSceneRect {
+    let rect = LabSceneRect {
+        border_width, nr_borders,
+        borders: std.Vec.new(),
+        fill: zero_rect(), has_fill,
+        width: 0, height: 0, x: 0, y: 0,
+    }
+    lab_scene_rect_set_size(rect.clone(), width, height)
+}
+
+/// lab_scene_rect_set_size equivalent: ring i inset by
+/// i*border_width, fill covers the whole rect.
+pub fn lab_scene_rect_set_size(rect_in: LabSceneRect, width: i64, height: i64) -> LabSceneRect {
+    let rect = rect_in.clone()
+    rect.width = width
+    rect.height = height
+    rect.borders = std.Vec.new()
+    let bw = rect.border_width
+    let i = 0i64
+    while i < rect.nr_borders {
+        let ring = resize_border(bw, width - 2 * bw * i, height - 2 * bw * i, rect.x + i * bw, rect.y + i * bw)
+        rect.borders.push(ring)
+        i = i + 1
+    }
+    if rect.has_fill {
+        rect.fill = wlood.compositor.wm.Rect { x: rect.x, y: rect.y, w: width, h: height }
+    }
+    rect.clone()
+}
+
+pub fn lab_scene_rect_move(rect_in: LabSceneRect, x: i64, y: i64) -> LabSceneRect {
+    let rect = rect_in.clone()
+    rect.x = x
+    rect.y = y
+    lab_scene_rect_set_size(rect.clone(), rect.width, rect.height)
+}
+
+test "labwc lab_scene_rect: single border ring, fill, disabled when tiny, double ring insets" {
+    let r = lab_scene_rect_create(2, 1, true, 100, 50)
+    assert r.borders.len() == 1 && r.has_fill
+    let b = r.borders[0].clone()
+    assert b.enabled
+    assert b.top.x == 0 && b.top.y == 0 && b.top.w == 100 && b.top.h == 2
+    assert b.bottom.y == 48 && b.bottom.h == 2
+    assert b.left.y == 2 && b.left.h == 46 && b.left.w == 2
+    assert b.right.x == 98 && b.right.w == 2
+    assert r.fill.w == 100 && r.fill.h == 50
+    // tiny: width < 2*bw disables the ring
+    let r2 = lab_scene_rect_create(4, 1, false, 6, 50)
+    assert !r2.borders[0].enabled && !r2.has_fill
+    // double ring: second ring inset by border_width
+    let r3 = lab_scene_rect_create(3, 2, false, 100, 100)
+    assert r3.borders.len() == 2
+    assert r3.borders[1].top.x == 3 && r3.borders[1].top.w == 94
+    assert r3.borders[1].left.x == 3 && r3.borders[1].left.y == 6
+    // move repositions rings absolutely
+    let r4 = lab_scene_rect_move(r.clone(), 10, 20)
+    assert r4.borders[0].top.x == 10 && r4.borders[0].top.y == 20
+    assert r4.fill.x == 10 && r4.fill.w == 100
+    let gone = handle_node_destroy(r.clone())
+    assert gone.borders.len() == 0 && !gone.has_fill
+}

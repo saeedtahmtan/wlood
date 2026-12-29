@@ -1,0 +1,273 @@
+/// Ported line-by-line from labwc src/buffer.c
+/// (file-by-file mirror). Cairo surfaces become owned
+/// ARGB8888 pixel vectors (premultiplied, stride bytes);
+/// buffer_resize resamples bilinearly (cairo FILTER_GOOD
+/// equivalent) into the fit-within destination box.
+namespace wlood.examples.labwc.src.buffer
+
+pub const DRM_FORMAT_ARGB8888: u32 = 875713492
+
+pub struct DataBuffer {
+    pub surface_owns_data: bool,
+    pub data: Vec<u8>,
+    pub format: u32,
+    pub stride: i64,
+    pub width: i64,
+    pub height: i64,
+    pub logical_width: i64,
+    pub logical_height: i64,
+}
+
+pub fn empty_buffer() -> DataBuffer {
+    DataBuffer {
+        surface_owns_data: false,
+        data: std.Vec.new(),
+        format: DRM_FORMAT_ARGB8888,
+        stride: 0, width: 0, height: 0,
+        logical_width: 0, logical_height: 0,
+    }
+}
+
+pub fn data_buffer_from_buffer(buf: DataBuffer) -> DataBuffer {
+    buf.clone()
+}
+
+pub fn data_buffer_destroy(buf_in: DataBuffer) -> DataBuffer {
+    let buf = buf_in.clone()
+    if !buf.surface_owns_data {
+        buf.data = std.Vec.new()
+    }
+    let out = empty_buffer()
+    out.clone()
+}
+
+/// data_buffer_begin_data_ptr_access equivalent:
+/// (ok, byte_len, format, stride).
+pub fn data_buffer_begin_data_ptr_access(buf: DataBuffer) -> (bool, i64, u32, i64) {
+    if buf.data.len() == 0 && buf.width > 0 {
+        // cairo surface with no host-side copy: nothing to map
+        // (our buffers always own data, so this is defensive)
+    }
+    (true, buf.data.len().to_i64(), buf.format, buf.stride)
+}
+
+pub fn data_buffer_end_data_ptr_access() {
+}
+
+/// buffer_adopt_cairo_surface equivalent.
+pub fn buffer_adopt_cairo_surface(width: i64, height: i64, stride: i64, data: Vec<u8>) -> DataBuffer {
+    let buf = empty_buffer()
+    buf.data = data.clone()
+    buf.stride = stride
+    buf.width = width
+    buf.height = height
+    buf.logical_width = width
+    buf.logical_height = height
+    buf.surface_owns_data = true
+    buf.clone()
+}
+
+fn lround_pos(v: f64) -> i64 {
+    // lroundf: round half away from zero (inputs >= 0 here)
+    let r = (v + 0.5).to_i64()
+    if v < 0.0 {
+        r = (v - 0.5).to_i64()
+    }
+    r
+}
+
+/// buffer_create_cairo equivalent: zero-filled ARGB32
+/// surface at scaled size; fails on zero dimensions.
+pub fn buffer_create_cairo(logical_width: i64, logical_height: i64, scale: f64) -> (bool, DataBuffer) {
+    if logical_width <= 0 || logical_height <= 0 {
+        return (false, empty_buffer())
+    }
+    let w = lround_pos(logical_width.to_f64() * scale)
+    let h = lround_pos(logical_height.to_f64() * scale)
+    if w <= 0 || h <= 0 {
+        return (false, empty_buffer())
+    }
+    let stride = w * 4
+    let data = vec_zero((stride * h).to_u64())
+    let buf = buffer_adopt_cairo_surface(w, h, stride, data.clone())
+    buf.logical_width = logical_width
+    buf.logical_height = logical_height
+    (true, buf.clone())
+}
+
+fn vec_zero(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = std.Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(0u8)
+        i = i + 1
+    }
+    out.clone()
+}
+
+/// buffer_create_from_data equivalent (takes ownership).
+pub fn buffer_create_from_data(data: Vec<u8>, width: i64, height: i64, stride: i64) -> DataBuffer {
+    let buf = empty_buffer()
+    buf.data = data.clone()
+    buf.format = DRM_FORMAT_ARGB8888
+    buf.stride = stride
+    buf.width = width
+    buf.height = height
+    buf.logical_width = width
+    buf.logical_height = height
+    buf.surface_owns_data = false
+    buf.clone()
+}
+
+/// buffer_create_from_wlr_buffer equivalent: copy shm data;
+/// only ARGB8888 supported (labwc TODO for other formats).
+pub fn buffer_create_from_wlr_buffer(src_format: u32, src_w: i64, src_h: i64, src_stride: i64, src_data: Vec<u8>) -> (bool, DataBuffer) {
+    if src_format != DRM_FORMAT_ARGB8888 {
+        return (false, empty_buffer())
+    }
+    let need = (src_stride * src_h).to_u64()
+    let copied = vec_zero(need)
+    let n = if src_data.len() < need { src_data.len() } else { need }
+    let i = 0u64
+    while i < n {
+        copied[i] = src_data[i]
+        i = i + 1
+    }
+    let buf = buffer_create_from_data(copied.clone(), src_w, src_h, src_stride)
+    (true, buf.clone())
+}
+
+fn sample_bilinear(src: DataBuffer, fx: f64, fy: f64) -> (u8, u8, u8, u8) {
+    let sw = src.width
+    let sh = src.height
+    let x0 = fx.to_i64()
+    let y0 = fy.to_i64()
+    if x0 < 0 {
+        x0 = 0
+    }
+    if y0 < 0 {
+        y0 = 0
+    }
+    if x0 > sw - 1 {
+        x0 = sw - 1
+    }
+    if y0 > sh - 1 {
+        y0 = sh - 1
+    }
+    let x1 = if x0 + 1 < sw { x0 + 1 } else { x0 }
+    let y1 = if y0 + 1 < sh { y0 + 1 } else { y0 }
+    let tx = fx - x0.to_f64()
+    let ty = fy - y0.to_f64()
+    let sstride = src.stride
+    let out = [0u8, 0u8, 0u8, 0u8]
+    let ci = 0i64
+    while ci < 4 {
+        let idx0 = (y0 * sstride + x0 * 4 + ci).to_u64()
+        let idx1 = (y0 * sstride + x1 * 4 + ci).to_u64()
+        let idx2 = (y1 * sstride + x0 * 4 + ci).to_u64()
+        let idx3 = (y1 * sstride + x1 * 4 + ci).to_u64()
+        let v00 = pixel_at(src.clone(), idx0)
+        let v10 = pixel_at(src.clone(), idx1)
+        let v01 = pixel_at(src.clone(), idx2)
+        let v11 = pixel_at(src.clone(), idx3)
+        let top = v00.to_f64() * (1.0 - tx) + v10.to_f64() * tx
+        let bot = v01.to_f64() * (1.0 - tx) + v11.to_f64() * tx
+        let v = top * (1.0 - ty) + bot * ty
+        out[ci.to_u64()] = lround_pos(v).to_u8()
+        ci = ci + 1
+    }
+    (out[0], out[1], out[2], out[3])
+}
+
+fn pixel_at(src: DataBuffer, idx: u64) -> u8 {
+    if idx < src.data.len() {
+        return src.data[idx]
+    }
+    0u8
+}
+
+/// buffer_resize equivalent: fit-within box + bilinear
+/// resample of the source into it (OPERATOR_SOURCE paint).
+pub fn buffer_resize(src: DataBuffer, width: i64, height: i64, scale: f64) -> (bool, DataBuffer, wlood.compositor.wm.Rect, f64) {
+    let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    if src.width <= 0 || src.height <= 0 {
+        return (false, empty_buffer(), zero.clone(), 0.0)
+    }
+    let (ok, dst) = buffer_create_cairo(width, height, scale)
+    if !ok {
+        return (false, empty_buffer(), zero.clone(), 0.0)
+    }
+    let container = wlood.compositor.wm.Rect { x: 0, y: 0, w: width, h: height }
+    let dst_box = wlood.examples.labwc.src.common.box.box_fit_within(src.width, src.height, container.clone())
+    let scene_scale = dst_box.w.to_f64() / src.width.to_f64()
+    // paint dst_box area (logical coords scaled by `scale`)
+    let dy = 0i64
+    while dy < dst_box.h {
+        let dx = 0i64
+        while dx < dst_box.w {
+            let sx = (dx.to_f64() + 0.5) / scene_scale - 0.5
+            let sy = (dy.to_f64() + 0.5) / scene_scale - 0.5
+            let (b, g, r, a) = sample_bilinear(src.clone(), sx, sy)
+            // cairo ARGB32 in memory on LE: B,G,R,A byte order
+            let px = dst_box.x + dx
+            let py = dst_box.y + dy
+            let scale_i = scale.round().to_i64()
+            let _ = scale_i
+            // dst is at device scale == logical * scale; when
+            // scale is 1 this is identity. For scale != 1 the
+            // painted logical box maps by multiplying coords.
+            let dev_x = (px.to_f64() * scale).round().to_i64()
+            let dev_y = (py.to_f64() * scale).round().to_i64()
+            let base = (dev_y * dst.stride + dev_x * 4).to_u64()
+            if base + 3 < dst.data.len() && dev_x >= 0 && dev_y >= 0 && dev_x < dst.width && dev_y < dst.height {
+                dst.data[base] = b
+                dst.data[base + 1] = g
+                dst.data[base + 2] = r
+                dst.data[base + 3] = a
+            }
+            dx = dx + 1
+        }
+        dy = dy + 1
+    }
+    (true, dst.clone(), dst_box.clone(), scene_scale)
+}
+
+test "labwc buffer: create_cairo dims/scale, from_data stride, resize fit+sample, format gate" {
+    assert DRM_FORMAT_ARGB8888 == 875713492
+    let (ok0, _b0) = buffer_create_cairo(0, 10, 1.0)
+    assert !ok0
+    let (ok1, b1) = buffer_create_cairo(100, 50, 2.0)
+    assert ok1 && b1.width == 200 && b1.height == 100
+    assert b1.logical_width == 100 && b1.logical_height == 50
+    assert b1.stride == 800 && b1.data.len() == 80000
+    assert b1.format == DRM_FORMAT_ARGB8888 && b1.surface_owns_data
+    // 2x2 source, resize to 4x4 container scale 1
+    let src_data: Vec<u8> = std.Vec.new()
+    let px = [10u8, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255]
+    let pi = 0u64
+    while pi < px.len() {
+        src_data.push(px[pi])
+        pi = pi + 1
+    }
+    let src = buffer_create_from_data(src_data.clone(), 2, 2, 8)
+    assert src.logical_width == 2 && !src.surface_owns_data
+    let (ok2, dst, dst_box, ss) = buffer_resize(src.clone(), 4, 4, 1.0)
+    // fit_within does not upscale: 2x2 source centered at (1,1), scale 1
+    assert ok2 && dst_box.w == 2 && dst_box.h == 2 && dst_box.x == 1 && ss == 1.0
+    assert dst.data.len() == 64
+    // dst pixel (1,1) samples source (0,0): B=10, A=255
+    assert dst.data[20] == 10 && dst.data[23] == 255
+    // format gate on wlr_buffer copy
+    let (ok3, _b3) = buffer_create_from_wlr_buffer(0, 2, 2, 8, src_data.clone())
+    assert !ok3
+    let (ok4, b4) = buffer_create_from_wlr_buffer(DRM_FORMAT_ARGB8888, 2, 2, 8, src_data.clone())
+    assert ok4 && b4.data.len() == 16 && b4.data[4] == 40
+    // adopt + destroy
+    let adopted = buffer_adopt_cairo_surface(2, 2, 8, src_data.clone())
+    assert adopted.surface_owns_data && adopted.logical_height == 2
+    let gone = data_buffer_destroy(adopted.clone())
+    assert gone.width == 0 && gone.data.len() == 0
+    let (acc_ok, blen, fmt, stride) = data_buffer_begin_data_ptr_access(src.clone())
+    assert acc_ok && blen == 16 && fmt == DRM_FORMAT_ARGB8888 && stride == 8
+    let _ = data_buffer_from_buffer(src.clone())
+}
