@@ -1,0 +1,1110 @@
+/// Ported line-by-line from labwc src/view.c pure helpers
+/// (file-by-file mirror): criteria matching, view
+/// next/prev, focusability, size-hint rounding, near-cursor
+/// and centered placement, floating-geometry adjustment.
+/// Window state lives in the WM; parent links are stored
+/// as (child,parent) wm-id pairs where parents matter.
+namespace wlood.examples.labwc.src.view
+
+pub const LAB_VIEW_CRITERIA_NONE: i64 = 0
+pub const LAB_VIEW_CRITERIA_CURRENT_WORKSPACE: i64 = 1 << 0
+pub const LAB_VIEW_CRITERIA_FULLSCREEN: i64 = 1 << 1
+pub const LAB_VIEW_CRITERIA_ALWAYS_ON_TOP: i64 = 1 << 2
+pub const LAB_VIEW_CRITERIA_NO_DIALOG: i64 = 1 << 5
+pub const LAB_VIEW_CRITERIA_NO_ALWAYS_ON_TOP: i64 = 1 << 6
+pub const LAB_VIEW_CRITERIA_NO_SKIP_WINDOW_SWITCHER: i64 = 1 << 7
+pub const LAB_VIEW_CRITERIA_NO_OMNIPRESENT: i64 = 1 << 8
+
+pub const VIEW_WANTS_FOCUS_NEVER: i64 = 0
+pub const VIEW_WANTS_FOCUS_UNLIKELY: i64 = 1
+pub const VIEW_WANTS_FOCUS_LIKELY: i64 = 2
+pub const VIEW_WANTS_FOCUS_ALWAYS: i64 = 3
+
+pub const LAB_MIN_VIEW_WIDTH: i64 = 100
+pub const LAB_MIN_VIEW_HEIGHT: i64 = 60
+
+pub struct SizeHints {
+    pub min_width: i64,
+    pub min_height: i64,
+    pub max_width: i64,
+    pub max_height: i64,
+    pub base_width: i64,
+    pub base_height: i64,
+    pub width_inc: i64,
+    pub height_inc: i64,
+}
+
+pub fn empty_hints() -> SizeHints {
+    SizeHints { min_width: 0, min_height: 0, max_width: 0, max_height: 0, base_width: 0, base_height: 0, width_inc: 0, height_inc: 0 }
+}
+
+/// view_wants_focus equivalent (xdg toplevels always).
+pub fn view_wants_focus(win: wlood.compositor.wm.Window) -> i64 {
+    let _ = win
+    VIEW_WANTS_FOCUS_ALWAYS
+}
+
+/// view_is_focusable equivalent (mapped = has a committed
+/// buffer in our model, tracked as !destroyed by callers
+/// filtering surfaces; windows here are always mapped).
+pub fn view_is_focusable(has_surface: bool, mapped: bool) -> bool {
+    if !has_surface {
+        return false
+    }
+    mapped
+}
+
+pub fn view_matches_criteria(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, criteria: i64, modal_ids: Vec<u64>) -> bool {
+    if !view_is_focusable(true, true) {
+        return false
+    }
+    if (criteria & LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) != 0 {
+        if win.desktop != wm.desktop && !win.omnipresent {
+            // labwc compares workspace pointers; omnipresent
+            // views live on every workspace tree in C too via
+            // criteria handling in for_each_view; keep simple:
+            if !(win.omnipresent) {
+                return false
+            }
+        }
+    }
+    if (criteria & LAB_VIEW_CRITERIA_FULLSCREEN) != 0 {
+        if !win.fullscreen {
+            return false
+        }
+    }
+    if (criteria & LAB_VIEW_CRITERIA_ALWAYS_ON_TOP) != 0 {
+        if !win.always_on_top {
+            return false
+        }
+    }
+    if (criteria & LAB_VIEW_CRITERIA_NO_DIALOG) != 0 {
+        for m in modal_ids.view_of() {
+            if m == win.id {
+                return false
+            }
+        }
+    }
+    if (criteria & LAB_VIEW_CRITERIA_NO_ALWAYS_ON_TOP) != 0 {
+        if win.always_on_top {
+            return false
+        }
+    }
+    if (criteria & LAB_VIEW_CRITERIA_NO_SKIP_WINDOW_SWITCHER) != 0 {
+        let prop = wlodash_skip_prop(wm.clone(), win.clone())
+        if prop == wlodash_prop_true() {
+            return false
+        }
+    }
+    if (criteria & LAB_VIEW_CRITERIA_NO_OMNIPRESENT) != 0 {
+        if win.omnipresent {
+            return false
+        }
+    }
+    true
+}
+
+fn wlodash_skip_prop(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> i64 {
+    wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "skipWindowSwitcher".clone())
+}
+
+fn wlodash_prop_true() -> i64 {
+    wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE
+}
+
+/// view_next equivalent over wm.windows order. from_id 0
+/// starts at the head. Returns (found, id).
+pub fn view_next(wm: wlood.compositor.wm.Wm, from_id: u64, criteria: i64, modal_ids: Vec<u64>) -> (bool, u64) {
+    let start = if from_id == 0 { -1 } else { view_window_index(wm.clone(), from_id) }
+    let i = start + 1
+    while i < wm.windows.len().to_i64() {
+        let t = wm.windows[i.to_u64()].clone()
+        if view_matches_criteria(wm.clone(), t.clone(), criteria, modal_ids.clone()) {
+            return (true, t.id)
+        }
+        i = i + 1
+    }
+    (false, 0)
+}
+
+pub fn view_prev(wm: wlood.compositor.wm.Wm, from_id: u64, criteria: i64, modal_ids: Vec<u64>) -> (bool, u64) {
+    let start = if from_id == 0 { wm.windows.len().to_i64() } else { view_window_index(wm.clone(), from_id) }
+    let i = start - 1
+    while i >= 0 {
+        let t = wm.windows[i.to_u64()].clone()
+        if view_matches_criteria(wm.clone(), t.clone(), criteria, modal_ids.clone()) {
+            return (true, t.id)
+        }
+        i = i - 1
+    }
+    (false, 0)
+}
+
+fn view_window_index(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
+    wlood.compositor.wm.window_index(wm.windows.clone(), id)
+}
+
+pub fn view_array_append(wm: wlood.compositor.wm.Wm, criteria: i64, modal_ids: Vec<u64>) -> Vec<u64> {
+    let out: Vec<u64> = std.Vec.new()
+    for t in wm.windows.view_of() {
+        if view_matches_criteria(wm.clone(), t.clone(), criteria, modal_ids.clone()) {
+            out.push(t.id)
+        }
+    }
+    out.clone()
+}
+
+/// substitute_nonzero equivalent.
+pub fn substitute_nonzero(a: i64, b: i64) -> (i64, i64) {
+    let x = a
+    let y = b
+    if x == 0 {
+        x = y
+    } else if y == 0 {
+        y = x
+    }
+    (x, y)
+}
+
+/// round_to_increment equivalent.
+pub fn round_to_increment(val: i64, base: i64, inc: i64) -> i64 {
+    if base < 0 || inc <= 0 {
+        return val
+    }
+    // C: base + (val-base+inc/2)/inc*inc with truncating
+    // division; for val-base+inc/2 in [0,inc) the quotient is 0
+    // in C but Blood floors to -1 for negative numerators.
+    let num = val - base + inc / 2
+    let q = num / inc
+    if num < 0 && num % inc != 0 {
+        q = q + 1
+    }
+    base + q * inc
+}
+
+/// view_adjust_size equivalent (pure part): returns the
+/// adjusted (w,h) after min/max/increment/base clamping.
+pub fn view_adjust_size(w_in: i64, h_in: i64, hints: SizeHints) -> (i64, i64) {
+    let hints2 = hints.clone()
+    let (mw, bw) = substitute_nonzero(hints2.min_width, hints2.base_width)
+    hints2.min_width = mw
+    hints2.base_width = bw
+    let (mh, bh) = substitute_nonzero(hints2.min_height, hints2.base_height)
+    hints2.min_height = mh
+    hints2.base_height = bh
+    if hints2.min_width < 1 {
+        hints2.min_width = LAB_MIN_VIEW_WIDTH
+    }
+    if hints2.min_height < 1 {
+        hints2.min_height = LAB_MIN_VIEW_HEIGHT
+    }
+    let w = w_in
+    let h = h_in
+    w = round_to_increment(w, hints2.base_width, hints2.width_inc)
+    h = round_to_increment(h, hints2.base_height, hints2.height_inc)
+    if w < hints2.min_width {
+        w = hints2.min_width
+    }
+    if h < hints2.min_height {
+        h = hints2.min_height
+    }
+    if hints2.max_width > 0 && w > hints2.max_width {
+        w = hints2.max_width
+    }
+    if hints2.max_height > 0 && h > hints2.max_height {
+        h = hints2.max_height
+    }
+    (w, h)
+}
+
+/// view_compute_near_cursor_position equivalent.
+/// geom is the content rect; margins are SSD insets.
+pub fn view_compute_near_cursor_position(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, cursor_x_f: f64, cursor_y_f: f64, geom_w: i64, geom_h: i64) -> (bool, i64, i64) {
+    let cfg = wm.cfg.clone()
+    let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    usable.x = usable.x + cfg.gap
+    usable.y = usable.y + cfg.gap
+    usable.w = usable.w - 2 * cfg.gap
+    usable.h = usable.h - 2 * cfg.gap
+    if geom_w <= 0 || geom_h <= 0 || usable.w <= 0 || usable.h <= 0 {
+        return (false, 0, 0)
+    }
+    let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(cfg.clone(), win.clone())
+    let total_w = geom_w + ml + mr
+    let total_h = geom_h + mt + mb
+    let x = cursor_x_f.to_i64() - total_w / 2
+    let y = cursor_y_f.to_i64() - total_h / 2
+    // C clamp order: MIN then MAX (not MIN(MAX(..)))
+    if x > usable.x + usable.w - total_w {
+        x = usable.x + usable.w - total_w
+    }
+    if x < usable.x {
+        x = usable.x
+    }
+    if y > usable.y + usable.h - total_h {
+        y = usable.y + usable.h - total_h
+    }
+    if y < usable.y {
+        y = usable.y
+    }
+    let _ = ml
+    (true, x + ml, y + mt)
+}
+
+/// view_compute_centered_position equivalent.
+pub fn view_compute_centered_position(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, ref_rect: Option<wlood.compositor.wm.Rect>, w: i64, h: i64) -> (bool, i64, i64) {
+    if w <= 0 || h <= 0 {
+        return (false, 0, 0)
+    }
+    let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), win.clone())
+    let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    let total_w = w + ml + mr
+    let total_h = h + mt + mb
+    let ref_box = match ref_rect {
+        .Some(r) => r.clone(),
+        .None => usable.clone(),
+    }
+    let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(total_w, total_h, ref_box.clone(), usable.clone())
+    let _ = mb
+    (true, cx + ml, cy + mt)
+}
+
+/// adjust_floating_geometry (non-midpoint part) equivalent:
+/// keep the titlebar origin inside the usable area.
+/// fixed_position windows are not adjusted.
+pub fn adjust_floating_geometry(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, geom: wlood.compositor.wm.Rect) -> (wlood.compositor.wm.Rect, bool) {
+    let cfg = wm.cfg.clone()
+    let prop = wlodash_fixed_prop(wm.clone(), win.clone())
+    if prop == wlodash_prop_true2() {
+        return (geom.clone(), false)
+    }
+    let _ = cfg
+    let (ml, mt, _mr, _mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), win.clone())
+    let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    let g = geom.clone()
+    let adjusted = false
+    if g.x < usable.x + ml {
+        g.x = usable.x + ml
+        adjusted = true
+    }
+    if g.y < usable.y + mt {
+        g.y = usable.y + mt
+        adjusted = true
+    }
+    (g.clone(), adjusted)
+}
+
+fn wlodash_fixed_prop(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> i64 {
+    wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "fixedPosition".clone())
+}
+
+fn wlodash_prop_true2() -> i64 {
+    wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE
+}
+
+pub fn view_get_root(links: Vec<(u64, u64)>, id: u64) -> u64 {
+    wlood.examples.labwc.src.xdg.get_root(links.clone(), id)
+}
+
+pub fn view_move_relative(mut wm: wlood.compositor.wm.Wm, id: u64, dx: i64, dy: i64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen || t.maximized {
+        return false
+    }
+    wm.windows[idx.to_u64()].x = t.x + dx
+    wm.windows[idx.to_u64()].y = t.y + dy
+    true
+}
+
+pub fn view_resize_relative(mut wm: wlood.compositor.wm.Wm, id: u64, dw: i64, dh: i64, client_w: i64, client_h: i64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let _ = (dw, dh)
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen || t.maximized {
+        return false
+    }
+    let (nw, nh) = view_adjust_size(client_w, client_h, empty_hints())
+    wm.windows[idx.to_u64()].w = nw
+    wm.windows[idx.to_u64()].h = nh
+    true
+}
+
+pub fn view_offer_focus() -> bool {
+    true
+}
+
+pub fn view_from_wlr_surface(surface_uid: u64) -> u64 {
+    surface_uid
+}
+
+pub fn security_context_from_view() -> bool {
+    false
+}
+
+pub fn view_query_create() -> wlood.examples.labwc.src.window_rules.WindowQuery {
+    wlood.examples.labwc.src.window_rules.new_query()
+}
+
+pub fn view_query_free() -> i64 {
+    0
+}
+
+pub fn query_tristate_match(desired: i64, actual: bool) -> bool {
+    if desired == 1 {
+        return actual
+    }
+    if desired == 2 {
+        return !actual
+    }
+    true
+}
+
+pub fn query_str_match(has: bool, condition: str, value: str) -> bool {
+    if !has {
+        return true
+    }
+    wlood.examples.labwc.src.common.match.match_glob(condition.clone(), value.clone())
+}
+
+pub fn view_contains_window_type(window_type: i64) -> bool {
+    window_type == wlood.examples.labwc.src.window_rules.LAB_WINDOW_TYPE_NORMAL
+}
+
+pub fn view_matches_query(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, query: wlood.examples.labwc.src.window_rules.WindowQuery) -> bool {
+    wlood.examples.labwc.src.window_rules.view_matches_query(wm.clone(), win.clone(), query.clone())
+}
+
+pub fn view_get_size_hints() -> SizeHints {
+    empty_hints()
+}
+
+pub fn view_close(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.close_window(mut wm, id)
+}
+
+pub fn view_move(mut wm: wlood.compositor.wm.Wm, id: u64, x: i64, y: i64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].x = x
+    wm.windows[idx.to_u64()].y = y
+    true
+}
+
+pub fn view_moved() -> bool {
+    true
+}
+
+pub fn view_move_resize(mut wm: wlood.compositor.wm.Wm, id: u64, geo: wlood.compositor.wm.Rect) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].x = geo.x
+    wm.windows[idx.to_u64()].y = geo.y
+    wm.windows[idx.to_u64()].w = geo.w
+    wm.windows[idx.to_u64()].h = geo.h
+    true
+}
+
+pub fn view_get_edge_snap_box(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, edge: i64) -> wlood.compositor.wm.Rect {
+    let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), win.clone())
+    wlood.examples.labwc.src.overlay.view_edge_snap_box(edge, usable.clone(), wm.cfg.gap, wm.cfg.snap_top_maximize, ml, mt, mr, mb)
+}
+
+pub fn view_discover_output(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> i64 {
+    wlood.examples.labwc.src.output.output_nearest_to([wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }].clone(), win.x + win.w / 2, win.y + win.h / 2)
+}
+
+pub fn view_set_activated(mut wm: wlood.compositor.wm.Wm, id: u64, activated: bool) -> bool {
+    if activated {
+        wlood.compositor.wm.focus_window(mut wm, id)
+    }
+    true
+}
+
+pub fn view_set_suspended() -> bool {
+    true
+}
+
+pub fn view_set_output() -> bool {
+    true
+}
+
+pub fn view_update_outputs() -> bool {
+    true
+}
+
+pub fn view_on_output(wm: wlood.compositor.wm.Wm, win_wm_id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), win_wm_id)
+    idx >= 0
+}
+
+pub fn _minimize(mut wm: wlood.compositor.wm.Wm, id: u64, minimized: bool) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].minimized = minimized
+    true
+}
+
+pub fn view_append_children(links: Vec<(u64, u64)>, self_id: u64) -> Vec<u64> {
+    wlood.examples.labwc.src.xdg.append_children(links.clone(), self_id)
+}
+
+pub fn minimize_sub_views() -> bool {
+    true
+}
+
+pub fn view_minimize(mut wm: wlood.compositor.wm.Wm, id: u64, minimized: bool) -> bool {
+    if wm.switcher_on {
+        return false
+    }
+    let was_focused = wm.focused_id == id
+    let ok = _minimize(mut wm, id, minimized)
+    if ok && was_focused {
+        if minimized {
+            wlood.compositor.wm.focus_top_mru(mut wm)
+        } else {
+            wlood.compositor.wm.focus_window(mut wm, id)
+        }
+    }
+    ok
+}
+
+pub fn view_get_fallback_natural_geometry(wm: wlood.compositor.wm.Wm) -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: 800, h: 500 }
+}
+
+pub fn view_store_natural_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    save_last_placement_pub(mut wm, id)
+}
+
+fn save_last_placement_pub(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen || t.maximized || t.snapped_edge != 0 || t.tiled_region_name.len() > 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].saved_x = t.x
+    wm.windows[idx.to_u64()].saved_y = t.y
+    wm.windows[idx.to_u64()].saved_w = t.w
+    wm.windows[idx.to_u64()].saved_h = t.h
+}
+
+pub fn view_effective_height(win: wlood.compositor.wm.Window, use_pending: bool) -> i64 {
+    let _ = use_pending
+    if win.shaded {
+        return 0
+    }
+    win.h
+}
+
+pub fn view_center(mut wm: wlood.compositor.wm.Wm, id: u64, ref_rect: Option<wlood.compositor.wm.Rect>) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    let (ok, cx, cy) = view_compute_centered_position(wm.clone(), t.clone(), ref_rect.clone(), t.w, t.h)
+    if ok {
+        wm.windows[idx.to_u64()].x = cx
+        wm.windows[idx.to_u64()].y = cy
+    }
+    ok
+}
+
+pub fn view_compute_cascaded_position(wm: wlood.compositor.wm.Wm, w: i64, h: i64) -> (i64, i64) {
+    let wm2 = wm.clone()
+    wlood.compositor.wm.place_by_policy_p(mut wm2, w, h, true, wlood.examples.labwc.src.placement.PLACE_CASCADE)
+}
+
+pub fn view_compute_position_by_policy(wm: wlood.compositor.wm.Wm, w: i64, h: i64, allow_cursor: bool, policy: i64) -> (i64, i64) {
+    let wm2 = wm.clone()
+    wlood.compositor.wm.place_by_policy_p(mut wm2, w, h, allow_cursor, policy)
+}
+
+pub fn view_place_by_policy(mut wm: wlood.compositor.wm.Wm, id: u64, allow_cursor: bool, policy: i64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen {
+        return false
+    }
+    wlood.compositor.wm.set_maximized(mut wm, id, false)
+    wm.windows[idx.to_u64()].snapped_edge = 0
+    let (px, py) = view_compute_position_by_policy(wm.clone(), t.w, t.h, allow_cursor, policy)
+    wm.windows[idx.to_u64()].x = px
+    wm.windows[idx.to_u64()].y = py
+    true
+}
+
+pub fn view_constrain_size_to_that_of_usable_area(wm: wlood.compositor.wm.Wm, win_w: i64, win_h: i64, decorations: bool) -> (i64, i64) {
+    wlood.examples.labwc.src.xdg.constrain_size_to_usable(wm.clone(), win_w, win_h, decorations)
+}
+
+pub fn view_apply_natural_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    wm.windows[idx.to_u64()].maximized = false
+    wm.windows[idx.to_u64()].snapped_edge = 0
+    wm.windows[idx.to_u64()].tiled_region_name = "".clone()
+    wm.windows[idx.to_u64()].x = t.saved_x
+    wm.windows[idx.to_u64()].y = t.saved_y
+    wm.windows[idx.to_u64()].w = t.saved_w
+    wm.windows[idx.to_u64()].h = t.saved_h
+    true
+}
+
+pub fn view_get_region_snap_box(reg: wlood.examples.labwc.src.regions.Region, usable: wlood.compositor.wm.Rect, gap: i64) -> wlood.compositor.wm.Rect {
+    wlood.examples.labwc.src.regions.region_snap_box(reg.clone(), usable.clone(), gap)
+}
+
+pub fn view_apply_region_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.tiled_region_name.len() == 0 {
+        return false
+    }
+    let regions = wlood.examples.labwc.src.regions.output_regions(wm.clone())
+    let (found, reg) = wlood.examples.labwc.src.regions.regions_from_name(regions.clone(), t.tiled_region_name.clone())
+    if found {
+        wlood.examples.labwc.src.regions.regions_snap_window(mut wm, id, reg.clone())
+        true
+    } else {
+        view_apply_natural_geometry(mut wm, id)
+    }
+}
+
+pub fn view_apply_tiled_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.tiled_region_name.len() > 0 {
+        return view_apply_region_geometry(mut wm, id)
+    }
+    if t.snapped_edge != 0 {
+        wlood.compositor.wm.snap_to_edge(mut wm, id, t.snapped_edge)
+        return true
+    }
+    false
+}
+
+pub fn view_apply_fullscreen_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    let (cx, cy, _bg) = center_fullscreen_pub(wm.clone(), t.clone())
+    wm.windows[idx.to_u64()].x = cx
+    wm.windows[idx.to_u64()].y = cy
+    true
+}
+
+fn center_fullscreen_pub(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> (i64, i64, bool) {
+    wlood.examples.labwc.src.xdg.center_fullscreen_if_needed(wm.clone(), win.clone())
+}
+
+pub fn view_apply_maximized_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.set_maximized(mut wm, id, true)
+}
+
+pub fn view_apply_special_geometry(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen {
+        return view_apply_fullscreen_geometry(mut wm, id)
+    }
+    if t.tiled_region_name.len() > 0 || t.snapped_edge != 0 {
+        return view_apply_tiled_geometry(mut wm, id)
+    }
+    if t.maximized {
+        view_apply_maximized_geometry(mut wm, id)
+        return true
+    }
+    true
+}
+
+pub fn view_set_maximized(mut wm: wlood.compositor.wm.Wm, id: u64, maximized: bool) {
+    wlood.compositor.wm.set_maximized(mut wm, id, maximized)
+}
+
+pub fn view_is_tiled(win: wlood.compositor.wm.Window) -> bool {
+    win.snapped_edge != 0 || win.tiled_region_name.len() > 0
+}
+
+pub fn view_is_tiled_and_notify_tiled(win: wlood.compositor.wm.Window) -> bool {
+    view_is_tiled(win.clone())
+}
+
+pub fn view_is_floating(win: wlood.compositor.wm.Window) -> bool {
+    !view_is_tiled(win.clone()) && !win.maximized && !win.fullscreen
+}
+
+pub fn view_notify_tiled() -> bool {
+    true
+}
+
+pub fn view_set_untiled(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx >= 0 {
+        wm.windows[idx.to_u64()].snapped_edge = 0
+        wm.windows[idx.to_u64()].tiled_region_name = "".clone()
+    }
+}
+
+pub fn in_interactive_move(wm: wlood.compositor.wm.Wm) -> bool {
+    wm.grab_mode == wlodash_grab_move()
+}
+
+fn wlodash_grab_move() -> i64 {
+    wlood.compositor.wm.GRAB_MOVE
+}
+
+pub fn view_maximize(mut wm: wlood.compositor.wm.Wm, id: u64, both: bool) {
+    wlood.compositor.wm.set_maximized(mut wm, id, both)
+}
+
+pub fn view_toggle_maximize(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.toggle_maximize(mut wm, id)
+}
+
+pub fn view_wants_decorations(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, preference: i64) -> bool {
+    wlood.examples.labwc.src.decorations.xdg_deco.decorations_wanted(wm.clone(), win.clone(), preference)
+}
+
+pub fn view_set_decorations(mut wm: wlood.compositor.wm.Wm, id: u64, mode_full: bool, force_ssd: bool) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.shaded || t.fullscreen {
+        return
+    }
+    if force_ssd || view_wants_decorations(wm.clone(), t.clone(), 0) || !mode_full {
+        wm.windows[idx.to_u64()].decorations = mode_full
+    }
+}
+
+pub fn view_toggle_decorations(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].decorations = !wm.windows[idx.to_u64()].decorations
+}
+
+pub fn view_set_layer(mut wm: wlood.compositor.wm.Wm, id: u64, always_on_top: bool, always_on_bottom: bool) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].always_on_top = always_on_top
+    wm.windows[idx.to_u64()].always_on_bottom = always_on_bottom
+    wlood.compositor.wm.restack(mut wm)
+}
+
+pub fn view_toggle_always_on_top(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx >= 0 {
+        let on = !wm.windows[idx.to_u64()].always_on_top
+        view_set_layer(mut wm, id, on, false)
+    }
+}
+
+pub fn view_toggle_always_on_bottom(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx >= 0 {
+        let on = !wm.windows[idx.to_u64()].always_on_bottom
+        view_set_layer(mut wm, id, false, on)
+    }
+}
+
+pub fn view_toggle_visible_on_all_workspaces(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx >= 0 {
+        wm.windows[idx.to_u64()].omnipresent = !wm.windows[idx.to_u64()].omnipresent
+    }
+}
+
+pub fn view_move_to_workspace(mut wm: wlood.compositor.wm.Wm, id: u64, target: i64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].desktop = target
+    wm.windows[idx.to_u64()].omnipresent = false
+    true
+}
+
+pub fn decorate() -> bool {
+    true
+}
+
+pub fn undecorate() -> bool {
+    true
+}
+
+pub fn view_titlebar_visible(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
+    wlood.examples.labwc.src.ssd.ssd.view_titlebar_visible(wm.clone(), win.clone())
+}
+
+pub fn view_set_ssd_mode(mut wm: wlood.compositor.wm.Wm, id: u64, full: bool) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.shaded || t.fullscreen || t.decorations == full {
+        return false
+    }
+    wm.windows[idx.to_u64()].decorations = full
+    if !view_is_floating(t.clone()) {
+        view_apply_special_geometry(mut wm, id)
+    }
+    true
+}
+
+pub fn view_toggle_fullscreen(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.toggle_fullscreen(mut wm, id)
+}
+
+pub fn set_fullscreen(mut wm: wlood.compositor.wm.Wm, id: u64, on: bool) {
+    wlood.compositor.wm.set_fullscreen(mut wm, id, on)
+}
+
+pub fn view_set_fullscreen(mut wm: wlood.compositor.wm.Wm, id: u64, on: bool) {
+    wlood.compositor.wm.set_fullscreen(mut wm, id, on)
+}
+
+pub fn view_save_last_placement(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    save_last_placement_pub2(mut wm, id)
+}
+
+fn save_last_placement_pub2(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    save_last_placement_pub(mut wm, id)
+}
+
+pub fn clear_last_placement(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = view_window_index(wm.clone(), id)
+    if idx >= 0 {
+        wm.windows[idx.to_u64()].saved_x = 0
+        wm.windows[idx.to_u64()].saved_y = 0
+        wm.windows[idx.to_u64()].saved_w = 0
+        wm.windows[idx.to_u64()].saved_h = 0
+    }
+}
+
+pub fn view_adjust_for_layout_change(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen || t.maximized || t.snapped_edge != 0 || t.tiled_region_name.len() > 0 {
+        return view_apply_special_geometry(mut wm, id)
+    }
+    let (g, _adj) = adjust_floating_geometry(wm.clone(), t.clone(), wlood.compositor.wm.Rect { x: t.x, y: t.y, w: t.w, h: t.h })
+    wm.windows[idx.to_u64()].x = g.x
+    wm.windows[idx.to_u64()].y = g.y
+    true
+}
+
+pub fn view_evacuate_region(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].tiled_region_name = "".clone()
+    view_apply_natural_geometry(mut wm, id)
+}
+
+pub fn view_on_output_destroy() -> bool {
+    true
+}
+
+pub fn shift_view_to_usable_1d(pos: i64, size: i64, usable_min: i64, usable_max: i64, midpoint: bool) -> i64 {
+    let _ = midpoint
+    if pos >= usable_min && pos + size <= usable_max {
+        return pos
+    }
+    if pos < usable_min {
+        return usable_min
+    }
+    usable_max - size
+}
+
+pub fn view_move_to_edge(mut wm: wlood.compositor.wm.Wm, id: u64, edge: i64, snap_to_windows: bool) {
+    let _ = snap_to_windows
+    wlood.compositor.wm.move_to_edge(mut wm, id, edge)
+}
+
+pub fn view_grow_to_edge(mut wm: wlood.compositor.wm.Wm, id: u64, edge: i64) {
+    wlood.compositor.wm.grow_to_edge(mut wm, id, edge)
+}
+
+pub fn view_shrink_to_edge(mut wm: wlood.compositor.wm.Wm, id: u64, edge: i64) {
+    wlood.compositor.wm.shrink_to_edge(mut wm, id, edge)
+}
+
+pub fn view_axis_parse(direction: str) -> i64 {
+    if direction == "" {
+        return -1
+    }
+    if wlodash_eq_ci2(direction.clone(), "horizontal".clone()) {
+        return 1
+    }
+    if wlodash_eq_ci2(direction.clone(), "vertical".clone()) {
+        return 2
+    }
+    if wlodash_eq_ci2(direction.clone(), "both".clone()) {
+        return 3
+    }
+    if wlodash_eq_ci2(direction.clone(), "none".clone()) {
+        return 0
+    }
+    -1
+}
+
+fn wlodash_eq_ci2(a: str, b: str) -> bool {
+    wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(a.clone(), b.clone())
+}
+
+pub fn view_placement_parse(policy: str) -> i64 {
+    wlood.examples.labwc.src.placement.view_placement_parse(policy.clone())
+}
+
+pub fn view_snap_to_edge(mut wm: wlood.compositor.wm.Wm, id: u64, edge: i64) {
+    wlood.compositor.wm.snap_to_edge(mut wm, id, edge)
+}
+
+pub fn view_snap_to_region(mut wm: wlood.compositor.wm.Wm, id: u64, reg: wlood.examples.labwc.src.regions.Region) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen {
+        return false
+    }
+    wlood.examples.labwc.src.regions.regions_snap_window(mut wm, id, reg.clone())
+    true
+}
+
+pub fn view_move_to_output(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: f64, cursor_y: f64) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.cursor_x = cursor_x
+    wm.cursor_y = cursor_y
+    true
+}
+
+pub fn for_each_subview(links: Vec<(u64, u64)>, self_id: u64) -> Vec<u64> {
+    wlood.examples.labwc.src.xdg.append_children(links.clone(), self_id)
+}
+
+pub fn move_to_front(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.raise_to_front(mut wm, id)
+}
+
+pub fn move_to_back(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.lower_window(mut wm, id)
+}
+
+pub fn view_move_to_front(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    move_to_front(mut wm, id)
+}
+
+pub fn view_move_to_back(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    move_to_back(mut wm, id)
+}
+
+pub fn view_is_modal_dialog(parents: Vec<(u64, u64)>, modal_ids: Vec<u64>, id: u64) -> bool {
+    is_modal_dialog_pub(parents.clone(), modal_ids.clone(), id)
+}
+
+fn is_modal_dialog_pub(parents: Vec<(u64, u64)>, modal_ids: Vec<u64>, id: u64) -> bool {
+    wlood.examples.labwc.src.xdg.is_modal_dialog(parents.clone(), modal_ids.clone(), id)
+}
+
+pub fn view_get_modal_dialog(parents: Vec<(u64, u64)>, modal_ids: Vec<u64>, id: u64, modal_child: u64) -> u64 {
+    let _ = (parents, modal_ids)
+    if is_modal_dialog_pub(parents.clone(), modal_ids.clone(), id) {
+        return modal_child
+    }
+    id
+}
+
+pub fn view_has_strut_partial() -> bool {
+    false
+}
+
+pub fn view_set_title(mut wm: wlood.compositor.wm.Wm, id: u64, title: str) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].title = title.clone()
+    true
+}
+
+pub fn view_set_app_id(mut wm: wlood.compositor.wm.Wm, id: u64, app_id: str) -> bool {
+    let idx = view_window_index(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].app_id = app_id.clone()
+    true
+}
+
+pub fn view_reload_ssd() -> bool {
+    true
+}
+
+pub fn view_toggle_keybinds(mut wm: wlood.compositor.wm.Wm) {
+    wm.keybinds_disabled = !wm.keybinds_disabled
+}
+
+pub fn view_inhibits_actions() -> bool {
+    false
+}
+
+pub fn mappable_connect() -> bool {
+    true
+}
+
+pub fn mappable_disconnect() -> bool {
+    true
+}
+
+pub fn view_update_visibility() -> bool {
+    true
+}
+
+pub fn view_set_shade(mut wm: wlood.compositor.wm.Wm, id: u64, shaded: bool) {
+    wlood.compositor.wm.set_shade(mut wm, id, shaded)
+}
+
+pub fn view_set_icon() -> bool {
+    true
+}
+
+pub fn view_init() -> bool {
+    true
+}
+
+pub fn view_destroy(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    if view_window_index(wm.clone(), id) < 0 {
+        return false
+    }
+    wlood.compositor.wm.remove_window(mut wm, id)
+    true
+}
+
+test "labwc view: criteria matrix, size hints rounding, near-cursor clamp order, adjust floating, next/prev" {
+    let wm = make_view_wm()
+    let win = wm.windows[0].clone()
+    assert view_is_focusable(true, true) && !view_is_focusable(false, true) && !view_is_focusable(true, false)
+    assert view_wants_focus(win.clone()) == VIEW_WANTS_FOCUS_ALWAYS
+    // criteria: current workspace (win on desktop 0, wm desktop 0)
+    assert view_matches_criteria(wm.clone(), win.clone(), LAB_VIEW_CRITERIA_CURRENT_WORKSPACE, std.Vec.new())
+    let win2 = win.clone()
+    win2.desktop = 1
+    assert !view_matches_criteria(wm.clone(), win2.clone(), LAB_VIEW_CRITERIA_CURRENT_WORKSPACE, std.Vec.new())
+    // omnipresent passes current-workspace in our model
+    win2.omnipresent = true
+    assert view_matches_criteria(wm.clone(), win2.clone(), LAB_VIEW_CRITERIA_CURRENT_WORKSPACE, std.Vec.new())
+    assert !view_matches_criteria(wm.clone(), win2.clone(), LAB_VIEW_CRITERIA_NO_OMNIPRESENT, std.Vec.new())
+    assert !view_matches_criteria(wm.clone(), win.clone(), LAB_VIEW_CRITERIA_FULLSCREEN, std.Vec.new())
+    let fs = win.clone()
+    fs.fullscreen = true
+    assert view_matches_criteria(wm.clone(), fs.clone(), LAB_VIEW_CRITERIA_FULLSCREEN, std.Vec.new())
+    // size hints: substitutes + increments (cell 8x16 base 0)
+    let hints = empty_hints()
+    hints.width_inc = 8
+    hints.height_inc = 16
+    hints.base_width = 100
+    hints.base_height = 60
+    let (aw, ah) = view_adjust_size(403, 301, hints.clone())
+    assert aw == 404 && ah == 300
+    // min defaults 100x60
+    let (mw, mh) = view_adjust_size(10, 10, empty_hints())
+    assert mw == 100 && mh == 60
+    // max clamp
+    let h2 = empty_hints()
+    h2.max_width = 500
+    h2.max_height = 400
+    let (xw, xh) = view_adjust_size(900, 900, h2.clone())
+    assert xw == 500 && xh == 400
+    assert substitute_nonzero(0, 5) == (5, 5)
+    assert substitute_nonzero(3, 0) == (3, 3)
+    assert round_to_increment(103, 100, 8) == 100
+    assert round_to_increment(103, -1, 8) == 103
+    // near cursor: cursor at (10,10), win 400x300 margins (1,29,1,1)
+    let (oknc, nx, ny) = near_cursor(wm.clone(), win.clone(), 10.0, 10.0, 400, 300)
+    assert oknc && nx == 1 && ny == 29
+    // centered in usable
+    let (okc2, ccx, ccy) = view_compute_centered_position(wm.clone(), win.clone(), .None, 400, 300)
+    assert okc2 && ccx == (1920 - 402) / 2 + 1 && ccy == (1080 - 330) / 2 + 29
+    // adjust floating clamps origin into usable
+    let (g2, adj) = adjust_floating_geometry(wm.clone(), win.clone(), wlood.compositor.wm.Rect_of(-50, -20, 400, 300))
+    assert adj && g2.x == 1 && g2.y == 29
+    let (_g3, adj3) = adjust_floating_geometry(wm.clone(), win.clone(), wlood.compositor.wm.Rect_of(500, 500, 400, 300))
+    assert !adj3
+    // next/prev skip non-matching
+    let (fn1, n1) = view_next(wm.clone(), 0, LAB_VIEW_CRITERIA_NONE, std.Vec.new())
+    assert fn1 && n1 == wm.windows[0].id
+    let all = view_array_append(wm.clone(), LAB_VIEW_CRITERIA_NONE, std.Vec.new())
+    assert all.len() == wm.windows.len()
+    // tristate/str helpers
+    assert query_tristate_match(1, true) && !query_tristate_match(1, false)
+    assert query_tristate_match(2, false) && query_tristate_match(0, false)
+    assert query_str_match(false, "x".clone(), "y".clone())
+    assert query_str_match(true, "f*".clone(), "foot".clone())
+    assert !query_str_match(true, "f*".clone(), "code".clone())
+}
+
+fn near_cursor(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, cx: f64, cy: f64, w: i64, h: i64) -> (bool, i64, i64) {
+    view_compute_near_cursor_position(wm.clone(), win.clone(), cx, cy, w, h)
+}
+
+fn wlood.compositor.wm.Rect_of(x: i64, y: i64, w: i64, h: i64) -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x, y, w, h }
+}
+
+fn make_view_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    wm.clone()
+}

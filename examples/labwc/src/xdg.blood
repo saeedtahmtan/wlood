@@ -32,7 +32,7 @@ pub fn constrain_size_to_usable(wm: wlood.compositor.wm.Wm, win_w: i64, win_h: i
 /// record current geometry as the natural (saved) geometry
 /// unless fullscreen, maximized, or tiled (snapped/region).
 pub fn save_last_placement(mut wm: wlood.compositor.wm.Wm, id: u64) {
-    let idx = wlood.compositor.wm.Windowdow_index(wm.clone(), id)
+    let idx = window_index_of(wm.clone(), id)
     if idx < 0 {
         return
     }
@@ -46,16 +46,12 @@ pub fn save_last_placement(mut wm: wlood.compositor.wm.Wm, id: u64) {
     wm.windows[idx.to_u64()].saved_h = t.h
 }
 
-fn wlood.compositor.wm.Windowdow_index(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
-    wlood.compositor.wm.window_index(wm.windows.clone(), id)
-}
-
 /// set_initial_position equivalent. parent_id 0 = no parent.
 /// Returns the placed content (x, y). Mutates saved geometry
 /// (view_save_last_placement) but not the window itself:
 /// the caller applies the returned position at map time.
 pub fn set_initial_position(wm: wlood.compositor.wm.Wm, id: u64, win_w: i64, win_h: i64, decorations: bool, parent_id: u64, init_x: i64, init_y: i64) -> (i64, i64) {
-    let idx = wlood.compositor.wm.Windowdow_index2(wm.clone(), id)
+    let idx = window_index_of(wm.clone(), id)
     if idx >= 0 {
         let t = wm.windows[idx.to_u64()].clone()
         if t.maximized || t.fullscreen || t.snapped_edge != 0 || t.tiled_region_name.len() > 0 {
@@ -65,7 +61,7 @@ pub fn set_initial_position(wm: wlood.compositor.wm.Wm, id: u64, win_w: i64, win
     let (w, h) = constrain_size_to_usable(wm.clone(), win_w, win_h, decorations)
     let _ = (w, h)
     if parent_id != 0 {
-        let pi = wlood.compositor.wm.Windowdow_index2(wm.clone(), parent_id)
+        let pi = window_index_of(wm.clone(), parent_id)
         if pi >= 0 {
             let parent = wm.windows[pi.to_u64()].clone()
             let pref = wlood.compositor.wm.Rect { x: parent.x, y: parent.y, w: parent.w, h: parent.h }
@@ -82,10 +78,6 @@ pub fn set_initial_position(wm: wlood.compositor.wm.Wm, id: u64, win_w: i64, win
         // place_by_policy when parentless; keep it)
     }
     (init_x, init_y)
-}
-
-fn wlood.compositor.wm.Windowdow_index2(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
-    wlood.compositor.wm.window_index(wm.windows.clone(), id)
 }
 
 /// center_fullscreen_if_needed equivalent: center the

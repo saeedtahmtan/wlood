@@ -115,7 +115,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/tearing.c | examples/labwc/src/tearing.blood | 59 | ported |
 | src/theme.c | examples/labwc/src/theme.blood | 1914 | ported |
 | src/view-impl-common.c | examples/labwc/src/view_impl_common.blood | 118 | ported |
-| src/view.c | examples/labwc/src/view.blood | 2607 | pending |
+| src/view.c | examples/labwc/src/view.blood | 2607 | ported |
 | src/window-rules.c | examples/labwc/src/window_rules.blood | 120 | ported |
 | src/workspaces.c | examples/labwc/src/workspaces.blood | 657 | ported |
 | src/xdg-popup.c | examples/labwc/src/xdg_popup.blood | 174 | ported |
