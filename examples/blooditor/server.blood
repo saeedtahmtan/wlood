@@ -486,7 +486,9 @@ fn drain_spawn_cmds(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
     }
     srv.wm.spawn_cmds = std.Vec.new()
     for c in cmds.view_of() {
-        let _pid = wlood.util.fdpass.FdPass.spawn_shell(path_bytes(c.clone()), path_bytes("WAYLAND_DISPLAY".clone()), path_bytes(socket_name(srv.socket_path.clone())))
+        // labwc Execute: spawn_async_no_shell (glib shell-parse
+        // argv + execvp, no shell); unparseable commands drop
+        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell(c.clone(), "WAYLAND_DISPLAY".clone(), socket_name(srv.socket_path.clone()))
     }
 }
 

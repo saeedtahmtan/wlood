@@ -14,4 +14,7 @@ shareable extern service FdPass {
     fn listen_unix(path: [u8]) -> i32 = "wlood_listen_unix"
     fn accept_conn(fd: i32) -> i32 = "wlood_accept"
     fn spawn_shell(cmd: [u8], env_name: [u8], env_val: [u8]) -> i32 = "wlood_spawn_shell"
+    fn spawn_argv(joined: [u8], env_name: [u8], env_val: [u8], mode: i32) -> i32 = "wlood_spawn_argv"
+    fn spawn_pipe_fd() -> i32 = "wlood_spawn_pipe_fd"
+    fn spawn_close_fd(fd: i32) -> i32 = "wlood_spawn_close_fd"
 }

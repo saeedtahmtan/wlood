@@ -236,3 +236,138 @@ long wlood_pwrite(int fd, const void *buf, unsigned long len, long offset) {
     } while (n < 0 && errno == EINTR);
     return (long)n;
 }
+
+/* --- spawn helpers (labwc common/spawn.c) ---
+ * argv arrives joined with \x1f separators (Blood-side
+ * g_shell_parse_argv equivalent); mode 4 takes a raw shell
+ * command for /bin/sh -c. Modes: 0 async double-fork+setsid,
+ * 1 sync fork+wait, 2 primary (close stdin, return pid),
+ * 3 piped async (stdin=pipe, stdout/stderr=/dev/null),
+ * 4 piped shell (stdout=pipe). Pipe fd for 3/4 via
+ * wlood_spawn_pipe_fd(). */
+#include <fcntl.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+
+static int g_spawn_pipe_fd = -1;
+
+static void spawn_reset_signals(void) {
+    sigset_t set;
+    sigemptyset(&set);
+    sigprocmask(SIG_SETMASK, &set, NULL);
+    signal(SIGPIPE, SIG_DFL);
+}
+
+static int spawn_set_cloexec(int fd) {
+    int flags = fcntl(fd, F_GETFD);
+    if (flags == -1) return -1;
+    return fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+}
+
+static int spawn_set_nonblock(int fd) {
+    int flags = fcntl(fd, F_GETFL);
+    if (flags == -1) return -1;
+    return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+}
+
+static int split_argv(char *buf, char **argv, int max) {
+    int n = 0;
+    char *p = buf;
+    while (n < max - 1) {
+        argv[n++] = p;
+        char *sep = strchr(p, '\x1f');
+        if (!sep) break;
+        *sep = '\0';
+        p = sep + 1;
+    }
+    argv[n] = NULL;
+    return n;
+}
+
+int wlood_spawn_pipe_fd(void) { return g_spawn_pipe_fd; }
+
+int wlood_spawn_close_fd(int fd) { return close(fd); }
+
+int wlood_spawn_argv(const char *joined, unsigned long len,
+                     const char *env_name, unsigned long nlen,
+                     const char *env_val, unsigned long vlen, int mode) {
+    char buf[4096], nbuf[256], vbuf[4096];
+    if (copy_bounded(buf, joined, len, sizeof(buf)) < 0) return -1;
+    if (nlen > 0) {
+        if (copy_bounded(nbuf, env_name, nlen, sizeof(nbuf)) < 0) return -1;
+        if (copy_bounded(vbuf, env_val, vlen, sizeof(vbuf)) < 0) return -1;
+        setenv(nbuf, vbuf, 1);
+    }
+    char *argv[256];
+    int pipe_rw[2] = { -1, -1 };
+    if (mode == 3 || mode == 4) {
+        if (pipe(pipe_rw) != 0) return -1;
+    }
+    pid_t child = fork();
+    if (child < 0) return -1;
+    if (child == 0) {
+        spawn_reset_signals();
+        if (mode == 0) {
+            setsid();
+            pid_t g = fork();
+            if (g == 0) {
+                split_argv(buf, argv, 256);
+                execvp(argv[0], argv);
+            }
+            _exit(0);
+        }
+        if (mode == 2) close(STDIN_FILENO);
+        if (mode == 3) {
+            close(pipe_rw[1]);
+            dup2(pipe_rw[0], STDIN_FILENO);
+            close(pipe_rw[0]);
+            int dn = open("/dev/null", O_WRONLY);
+            if (dn >= 0) {
+                dup2(dn, STDOUT_FILENO);
+                dup2(dn, STDERR_FILENO);
+                close(dn);
+            } else {
+                close(STDOUT_FILENO);
+                close(STDERR_FILENO);
+            }
+        }
+        if (mode == 4) {
+            dup2(pipe_rw[1], STDOUT_FILENO);
+            close(pipe_rw[0]);
+            close(pipe_rw[1]);
+            int dn = open("/dev/null", O_RDWR);
+            if (dn >= 0) {
+                dup2(dn, STDIN_FILENO);
+                dup2(dn, STDERR_FILENO);
+                close(dn);
+            } else {
+                close(STDIN_FILENO);
+                close(STDERR_FILENO);
+            }
+            execl("/bin/sh", "sh", "-c", buf, (char *)NULL);
+            _exit(1);
+        }
+        split_argv(buf, argv, 256);
+        execvp(argv[0], argv);
+        _exit(1);
+    }
+    if (mode == 0 || mode == 1) {
+        int status;
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+        return (int)child;
+    }
+    if (mode == 2) return (int)child;
+    if (mode == 3) {
+        close(pipe_rw[0]);
+        spawn_set_nonblock(pipe_rw[1]);
+        spawn_set_cloexec(pipe_rw[1]);
+        g_spawn_pipe_fd = pipe_rw[1];
+        return (int)child;
+    }
+    /* mode 4 */
+    close(pipe_rw[1]);
+    spawn_set_cloexec(pipe_rw[0]);
+    g_spawn_pipe_fd = pipe_rw[0];
+    return (int)child;
+}

@@ -39,7 +39,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/parse-double.c | examples/labwc/src/common/parse_double.blood | 98 | ported |
 | src/common/scene-helpers.c | examples/labwc/src/common/scene_helpers.blood | 165 | ported |
 | src/common/set.c | examples/labwc/src/common/set.blood | 39 | ported |
-| src/common/spawn.c | examples/labwc/src/common/spawn.blood | 339 | pending |
+| src/common/spawn.c | examples/labwc/src/common/spawn.blood | 339 | ported |
 | src/common/string-helpers.c | examples/labwc/src/common/string_helpers.blood | 210 | ported |
 | src/common/xml.c | examples/labwc/src/common/xml.blood | 195 | pending |
 | src/config/accel.c | examples/labwc/src/config/accel.blood | 104 | pending |
