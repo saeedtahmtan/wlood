@@ -1783,9 +1783,11 @@ pub fn seat_keyboard_focus(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
             if cur != want {
                 let serial = seat_next_serial(mut srv)
                 if cur != 0 {
+                    // wl_keyboard.leave(serial, surface)
                     let out: Vec<u8> = std.Vec.new()
                     let a = wlood.util.wire.begin_msg(mut out, obj, 2)
                     wlood.util.wire.push_u32(mut out, serial)
+                    wlood.util.wire.push_u32(mut out, cur)
                     wlood.util.wire.finish_msg(mut out, a, obj, 2)
                     send_bytes_srv(mut srv, i, out)
                 }
