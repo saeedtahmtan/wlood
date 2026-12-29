@@ -92,7 +92,12 @@ pub fn lab_img_load(kind: i64, path: str) -> LabImg needs { std.os.Libc, wlood.u
     if kind == IMG_SVG {
         return wlood.examples.labwc.src.img.img_svg.img_svg_load(path.clone())
     }
-    // XBM/XPM loaders land with their own files
+    if kind == IMG_XBM {
+        return wlood.examples.labwc.src.img.img_xbm.img_xbm_load(path.clone(), (0.0, 0.0, 0.0, 1.0))
+    }
+    if kind == IMG_XPM {
+        return wlood.examples.labwc.src.img.img_xpm.img_xpm_load(path.clone())
+    }
     empty_img()
 }
 

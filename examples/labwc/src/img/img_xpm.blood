@@ -1,0 +1,272 @@
+/// Ported from labwc src/img/img-xpm.c (file-by-file mirror).
+/// Adapted from gdk-pixbuf's XPM loader in C; this port keeps
+/// the same parse stages (header -> cmap -> body) and color
+/// spec scaling, over whole-file text instead of FILE* seeks.
+namespace wlood.examples.labwc.src.img.img_xpm
+
+fn make_argb(a: u32, r: u32, g: u32, b: u32) -> u32 {
+    (a << 24) | (r << 16) | (g << 8) | b
+}
+
+fn hex_n(s: str) -> (bool, i64) {
+    if s == "" {
+        return (false, 0)
+    }
+    let b: [u8] = s
+    let v = 0i64
+    for c in b {
+        let d = if c >= 48 && c <= 57 {
+            (c - 48).to_i64()
+        } else if c >= 97 && c <= 102 {
+            (c - 87).to_i64()
+        } else if c >= 65 && c <= 70 {
+            (c - 55).to_i64()
+        } else {
+            return (false, 0)
+        }
+        v = v * 16 + d
+    }
+    (true, v)
+}
+
+/// parse_color equivalent: #rgb / #rrggbb / #rrrgggbbb /
+/// #rrrrggggbbbb scaled as in C, else named-color lookup.
+pub fn parse_color(spec: str) -> (bool, u32) {
+    let b: [u8] = spec
+    if b.len() == 0 || b[0] != 35 {
+        return wlood.examples.labwc.src.common.graphic_helpers.lookup_named_color(spec.clone())
+    }
+    let hexpart = str.from_utf8_lossy(b[1 ..])
+    let hb: [u8] = hexpart
+    let n = hb.len()
+    if n == 3 {
+        let r = hex_n(str.from_utf8_lossy(hb[0 .. 1]))
+        let g = hex_n(str.from_utf8_lossy(hb[1 .. 2]))
+        let bl = hex_n(str.from_utf8_lossy(hb[2 .. 3]))
+        if !r.0 || !g.0 || !bl.0 {
+            return (false, 0)
+        }
+        return (true, make_argb(255, (r.1 * 255 / 15).to_u32(), (g.1 * 255 / 15).to_u32(), (bl.1 * 255 / 15).to_u32()))
+    }
+    if n == 6 {
+        let r = hex_n(str.from_utf8_lossy(hb[0 .. 2]))
+        let g = hex_n(str.from_utf8_lossy(hb[2 .. 4]))
+        let bl = hex_n(str.from_utf8_lossy(hb[4 .. 6]))
+        if !r.0 || !g.0 || !bl.0 {
+            return (false, 0)
+        }
+        return (true, make_argb(255, r.1.to_u32(), g.1.to_u32(), bl.1.to_u32()))
+    }
+    if n == 9 {
+        let r = hex_n(str.from_utf8_lossy(hb[0 .. 3]))
+        let g = hex_n(str.from_utf8_lossy(hb[3 .. 6]))
+        let bl = hex_n(str.from_utf8_lossy(hb[6 .. 9]))
+        if !r.0 || !g.0 || !bl.0 {
+            return (false, 0)
+        }
+        return (true, make_argb(255, (r.1 * 255 / 4095).to_u32(), (g.1 * 255 / 4095).to_u32(), (bl.1 * 255 / 4095).to_u32()))
+    }
+    if n == 12 {
+        let r = hex_n(str.from_utf8_lossy(hb[0 .. 4]))
+        let g = hex_n(str.from_utf8_lossy(hb[4 .. 8]))
+        let bl = hex_n(str.from_utf8_lossy(hb[8 .. 12]))
+        if !r.0 || !g.0 || !bl.0 {
+            return (false, 0)
+        }
+        return (true, make_argb(255, (r.1 * 255 / 65535).to_u32(), (g.1 * 255 / 65535).to_u32(), (bl.1 * 255 / 65535).to_u32()))
+    }
+    (false, 0)
+}
+
+fn quoted_strings(text: str) -> Vec<str> {
+    let b: [u8] = text
+    let out: Vec<str> = std.Vec.new()
+    let i = 0u64
+    while i < b.len() {
+        if b[i] == 34 {
+            let start = i + 1
+            let j = start
+            let got = false
+            while j < b.len() {
+                if b[j] == 92 && j + 1 < b.len() {
+                    j = j + 2
+                    continue
+                }
+                if b[j] == 34 {
+                    got = true
+                    break
+                }
+                j = j + 1
+            }
+            if !got {
+                break
+            }
+            // unescape \" and \\
+            let raw = b[start .. j]
+            let clean: Vec<u8> = std.Vec.new()
+            let k = 0u64
+            while k < raw.len() {
+                if raw[k] == 92 && k + 1 < raw.len() {
+                    clean.push(raw[k + 1])
+                    k = k + 2
+                } else {
+                    clean.push(raw[k])
+                    k = k + 1
+                }
+            }
+            out.push(str.from_utf8_lossy(clean.view_of()))
+            i = j + 1
+            continue
+        }
+        i = i + 1
+    }
+    out
+}
+
+fn atoi(s: str) -> i64 {
+    let b: [u8] = s
+    let i = 0u64
+    let neg = false
+    if i < b.len() && (b[i] == 45 || b[i] == 43) {
+        neg = b[i] == 45
+        i = i + 1
+    }
+    let v = 0i64
+    while i < b.len() && b[i] >= 48 && b[i] <= 57 {
+        v = v * 10 + (b[i] - 48).to_i64()
+        i = i + 1
+    }
+    if neg { -v } else { v }
+}
+
+fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
+    let out: Vec<u8> = std.Vec.new()
+    let off = 0i64
+    while true {
+        let chunk = std.buf.filled(65536, 0u8)
+        let n = wlood.util.fdpass.FdPass.pread(fd, mut std.buf.view_of_mut(mut chunk), off)
+        if n <= 0 {
+            break
+        }
+        std.Vec.push_bytes(mut out, std.buf.view_of(chunk)[0 .. n.to_u64()])
+        off = off + n
+    }
+    std.os.close_quiet(std.os.from_raw(fd))
+    out
+}
+
+pub fn img_xpm_load(path: str) -> wlood.examples.labwc.src.img.img.LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let empty = wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XPM, 0, 0, std.Vec.new())
+    if path == "" {
+        return empty
+    }
+    let data = read_file(path.clone())
+    if data.len() == 0 {
+        return empty
+    }
+    img_xpm_load_from_text(str.from_utf8_lossy(data.view_of()))
+}
+
+pub fn img_xpm_load_from_text(text: str) -> wlood.examples.labwc.src.img.img.LabImg {
+    let empty = wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XPM, 0, 0, std.Vec.new())
+    let strs = quoted_strings(text.clone())
+    if strs.len() < 1 {
+        return empty
+    }
+    // header: "width height ncolors cpp"
+    let header: Vec<str> = std.Vec.new()
+    for part in strs[0].split(" ") {
+        if part.trim() != "" {
+            header.push(part.trim().clone())
+        }
+    }
+    if header.len() < 4 {
+        return empty
+    }
+    let w = atoi(header[0].clone())
+    let h = atoi(header[1].clone())
+    let ncolors = atoi(header[2].clone())
+    let cpp = atoi(header[3].clone())
+    if w <= 0 || h <= 0 || ncolors <= 0 || cpp <= 0 {
+        return empty
+    }
+    if strs.len() < 1 + ncolors.to_u64() + h.to_u64() {
+        return empty
+    }
+    // cmap: keys are the first cpp chars; color follows " c "
+    let keys: Vec<str> = std.Vec.new()
+    let cols: Vec<u32> = std.Vec.new()
+    let ci = 0u64
+    while ci < ncolors.to_u64() {
+        let line = strs[1 + ci].clone()
+        let kb: [u8] = line
+        if kb.len() < cpp.to_u64() {
+            return empty
+        }
+        keys.push(str.from_utf8_lossy(kb[0 .. cpp.to_u64()]))
+        // find " c " (foreground color spec follows; other keys
+        // like m/s may precede - we take the token after " c ")
+        let color = 0u32
+        let lb: [u8] = line
+        let found = false
+        let li = 0u64
+        while li + 2 < lb.len() {
+            if lb[li] == 32 && lb[li + 1] == 99 && lb[li + 2] == 32 {
+                let rest = str.from_utf8_lossy(lb[li + 3 ..]).trim().clone()
+                let spec = rest.split(" ")[0].clone()
+                let (ok2, argb) = parse_color(spec.clone())
+                if ok2 {
+                    color = argb
+                    found = true
+                }
+                break
+            }
+            li = li + 1
+        }
+        let _ = found
+        cols.push(color)
+        ci = ci + 1
+    }
+    let pixels: Vec<u32> = std.Vec.new()
+    let row = 0i64
+    while row < h {
+        let line = strs[(1 + ncolors + row).to_u64()].clone()
+        let lb: [u8] = line
+        let col = 0i64
+        while col < w {
+            let at = (col * cpp).to_u64()
+            let pxv = 0u32
+            if at + cpp.to_u64() <= lb.len() {
+                let key = str.from_utf8_lossy(lb[at .. at + cpp.to_u64()])
+                let ki = 0u64
+                while ki < keys.len() {
+                    if keys[ki] == key {
+                        pxv = cols[ki]
+                    }
+                    ki = ki + 1
+                }
+            }
+            pixels.push(pxv)
+            col = col + 1
+        }
+        row = row + 1
+    }
+    wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XPM, w, h, pixels.clone())
+}
+
+test "labwc img_xpm: header/cmap/body parse + color scales" {
+    let (ok1, c1) = parse_color("#f00".clone())
+    assert ok1 && c1 == 0xffff0000u32
+    let (ok2, c2) = parse_color("#00ff00".clone())
+    assert ok2 && c2 == 0xff00ff00u32
+    let (ok3, c3) = parse_color("red".clone())
+    assert ok3 && c3 == 0xffff0000u32
+    let (ok4, _) = parse_color("#zz".clone())
+    assert !ok4
+    let text = "/* XPM */\nstatic char *x[] = {\n\"2 2 2 1\",\n\"a c #ff0000\",\n\"b c #00ff00\",\n\"ab\",\n\"ba\"\n};\n"
+    let img = img_xpm_load_from_text(text.clone())
+    assert img.valid && img.w == 2 && img.h == 2
+    assert img.pixels[0] == 0xffff0000u32 && img.pixels[1] == 0xff00ff00u32
+    assert img.pixels[2] == 0xff00ff00u32 && img.pixels[3] == 0xffff0000u32
+}

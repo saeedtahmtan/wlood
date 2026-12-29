@@ -1,0 +1,269 @@
+/// Ported from labwc src/img/img-xbm.c (file-by-file mirror).
+/// Tokenizer + process_bytes follow the C exactly (recursive
+/// char walkers become loops with identical token streams).
+namespace wlood.examples.labwc.src.img.img_xbm
+
+pub const TOKEN_NONE: i64 = 0
+pub const TOKEN_IDENT: i64 = 1
+pub const TOKEN_INT: i64 = 2
+pub const TOKEN_SPECIAL: i64 = 3
+pub const TOKEN_OTHER: i64 = 4
+pub const LABWC_BUILTIN_ICON_MAX_SIZE: i64 = 8
+
+pub struct Token {
+    pub name: str,
+    pub value: i64,
+    pub typ: i64,
+}
+
+pub struct Pixmap {
+    pub data: Vec<u32>,
+    pub width: i64,
+    pub height: i64,
+}
+
+fn is_ident_start(c: u8) -> bool {
+    (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 95 || c == 35
+}
+
+fn is_ident_char(c: u8) -> bool {
+    is_ident_start(c) || (c >= 48 && c <= 57)
+}
+
+fn is_number_char(c: u8) -> bool {
+    (c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70) || c == 120
+}
+
+pub fn atoi(s: str) -> i64 {
+    let b: [u8] = s
+    let i = 0u64
+    let neg = false
+    if i < b.len() && (b[i] == 45 || b[i] == 43) {
+        neg = b[i] == 45
+        i = i + 1
+    }
+    let v = 0i64
+    let any = false
+    while i < b.len() && b[i] >= 48 && b[i] <= 57 {
+        v = v * 10 + (b[i] - 48).to_i64()
+        any = true
+        i = i + 1
+    }
+    if !any {
+        return 0
+    }
+    if neg { -v } else { v }
+}
+
+pub fn strtol0(s: str) -> i64 {
+    // strtol(name, NULL, 0): hex with 0x prefix, octal with
+    // leading 0, else decimal (C tokenizer digit strings).
+    let b: [u8] = s
+    if b.len() > 2 && b[0] == 48 && (b[1] == 120 || b[1] == 88) {
+        let v = 0i64
+        let i = 2u64
+        while i < b.len() {
+            let c = b[i]
+            let d = if c >= 48 && c <= 57 {
+                (c - 48).to_i64()
+            } else if c >= 97 && c <= 102 {
+                (c - 87).to_i64()
+            } else if c >= 65 && c <= 70 {
+                (c - 55).to_i64()
+            } else {
+                break
+            }
+            v = v * 16 + d
+            i = i + 1
+        }
+        return v
+    }
+    atoi(s.clone())
+}
+
+/// tokenize_xbm equivalent: IDENT / INT / SPECIAL('{') tokens
+/// in file order, terminated by a TOKEN_NONE marker.
+pub fn tokenize_xbm(buffer: [u8]) -> Vec<Token> {
+    let tokens: Vec<Token> = std.Vec.new()
+    let i = 0u64
+    while i < buffer.len() {
+        let c = buffer[i]
+        if c == 0 {
+            break
+        }
+        if is_ident_start(c) {
+            let start = i
+            while i < buffer.len() && is_ident_char(buffer[i]) {
+                // C caps token name at MAX_TOKEN_SIZE-1 chars
+                if i - start >= 255 {
+                    break
+                }
+                i = i + 1
+            }
+            tokens.push(Token { name: str.from_utf8_lossy(buffer[start .. i]), value: 0, typ: TOKEN_IDENT })
+            continue
+        }
+        if c >= 48 && c <= 57 {
+            let start = i
+            while i < buffer.len() && is_number_char(buffer[i]) {
+                if i - start >= 255 {
+                    break
+                }
+                i = i + 1
+            }
+            let name = str.from_utf8_lossy(buffer[start .. i])
+            tokens.push(Token { name: name.clone(), value: strtol0(name.clone()), typ: TOKEN_INT })
+            continue
+        }
+        if c == 123 {
+            tokens.push(Token { name: "{".clone(), value: 0, typ: TOKEN_SPECIAL })
+            i = i + 1
+            continue
+        }
+        i = i + 1
+    }
+    tokens.push(Token { name: "".clone(), value: 0, typ: TOKEN_NONE })
+    tokens
+}
+
+fn clamp255f(v: f64) -> u32 {
+    let x = (v * 255.0).to_i64()
+    let c = if x < 0 { 0 } else if x > 255 { 255 } else { x }
+    c.to_u32()
+}
+
+pub fn argb32(rgba: (f64, f64, f64, f64)) -> u32 {
+    (clamp255f(rgba.3) << 24) | (clamp255f(rgba.0) << 16) | (clamp255f(rgba.1) << 8) | clamp255f(rgba.2)
+}
+
+fn process_bytes(pixmap: Pixmap, tokens: Vec<Token>, start: u64, color: u32) -> Pixmap {
+    let pm = pixmap.clone()
+    pm.data = std.Vec.filled((pm.width * pm.height).to_u64(), 0u32)
+    let t = start
+    let row = 0i64
+    while row < pm.height {
+        let byte = 1i64
+        let col = 0i64
+        while col < pm.width {
+            if col == byte * 8 {
+                byte = byte + 1
+                t = t + 1
+            }
+            if t >= tokens.len() || tokens[t].typ == TOKEN_NONE {
+                return pm
+            }
+            if tokens[t].typ != TOKEN_INT {
+                return pm
+            }
+            let bit = 1 << (col % 8)
+            if (tokens[t].value & bit) != 0 {
+                pm.data[(row * pm.width + col).to_u64()] = color
+            }
+            col = col + 1
+        }
+        t = t + 1
+        row = row + 1
+    }
+    pm
+}
+
+pub fn parse_xbm_tokens(tokens: Vec<Token>, color: u32) -> Pixmap {
+    let pm = Pixmap { data: std.Vec.new(), width: 0, height: 0 }
+    let t = 0u64
+    while t < tokens.len() {
+        let tok = tokens[t].clone()
+        if tok.typ == TOKEN_NONE {
+            break
+        }
+        if pm.width != 0 && pm.height != 0 {
+            if tok.typ != TOKEN_INT {
+                t = t + 1
+                continue
+            }
+            return process_bytes(pm.clone(), tokens.clone(), t, color)
+        }
+        if tok.name.contains("width") {
+            if t + 1 < tokens.len() {
+                pm.width = atoi(tokens[t + 1].name.clone())
+                t = t + 1
+            }
+        } else if tok.name.contains("height") {
+            if t + 1 < tokens.len() {
+                pm.height = atoi(tokens[t + 1].name.clone())
+                t = t + 1
+            }
+        }
+        t = t + 1
+    }
+    pm
+}
+
+/// parse_xbm_builtin: fixed-size builtin button bitmaps
+/// (Openbox icons are at most 8x8; labwc uses size 6).
+pub fn parse_xbm_builtin(button: Vec<u8>, size: i64, color: u32) -> Pixmap {
+    assert(size <= LABWC_BUILTIN_ICON_MAX_SIZE)
+    let pm = Pixmap { data: std.Vec.new(), width: size, height: size }
+    let tokens: Vec<Token> = std.Vec.new()
+    let i = 0i64
+    while i < size && i.to_u64() < button.len() {
+        tokens.push(Token { name: "".clone(), value: button[i.to_u64()].to_i64(), typ: TOKEN_INT })
+        i = i + 1
+    }
+    tokens.push(Token { name: "".clone(), value: 0, typ: TOKEN_NONE })
+    process_bytes(pm.clone(), tokens.clone(), 0, color)
+}
+
+fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
+    let out: Vec<u8> = std.Vec.new()
+    let off = 0i64
+    while true {
+        let chunk = std.buf.filled(65536, 0u8)
+        let n = wlood.util.fdpass.FdPass.pread(fd, mut std.buf.view_of_mut(mut chunk), off)
+        if n <= 0 {
+            break
+        }
+        std.Vec.push_bytes(mut out, std.buf.view_of(chunk)[0 .. n.to_u64()])
+        off = off + n
+    }
+    std.os.close_quiet(std.os.from_raw(fd))
+    out
+}
+
+pub fn img_xbm_load_from_bitmap(bitmap: Vec<u8>, rgba: (f64, f64, f64, f64)) -> wlood.examples.labwc.src.img.img.LabImg {
+    let color = argb32(rgba)
+    let pm = parse_xbm_builtin(bitmap.clone(), 6, color)
+    if pm.data.len() == 0 {
+        return wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XBM, 0, 0, std.Vec.new())
+    }
+    wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XBM, pm.width, pm.height, pm.data.clone())
+}
+
+pub fn img_xbm_load(path: str, rgba: (f64, f64, f64, f64)) -> wlood.examples.labwc.src.img.img.LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let empty = wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XBM, 0, 0, std.Vec.new())
+    if path == "" {
+        return empty
+    }
+    let data = read_file(path.clone())
+    if data.len() == 0 {
+        return empty
+    }
+    let tokens = tokenize_xbm(data.clone())
+    let pm = parse_xbm_tokens(tokens.clone(), argb32(rgba))
+    if pm.data.len() == 0 {
+        return empty
+    }
+    wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_XBM, pm.width, pm.height, pm.data.clone())
+}
+
+test "labwc img_xbm: tokenize + parse + builtin" {
+    let text = "#define icon_width 8\n#define icon_height 2\nstatic unsigned char icon_bits[] = { 0xff, 0x0f, 0xaa };\n"
+    let toks = tokenize_xbm(text.clone())
+    let pm = parse_xbm_tokens(toks.clone(), 0xffffffffu32)
+    assert pm.width == 8 && pm.height == 2 && pm.data.len() == 16
+    // row0: 0xff = all set; row1 first byte 0x0f = low nibble set
+    assert pm.data[0] == 0xffffffff && pm.data[7] == 0xffffffff
+    assert pm.data[9] == 0xffffffff && pm.data[13] == 0
+    let built = parse_xbm_builtin([0x81u8, 0x42, 0x24, 0x18, 0x24, 0x42].to_vec(), 6, 0xff000000u32)
+    assert built.width == 6 && built.data[0] == 0xff000000 && built.data[7] == 0xff000000
+}

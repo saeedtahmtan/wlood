@@ -69,8 +69,8 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/idle.c | examples/labwc/src/idle.blood | 100 | pending |
 | src/img/img-png.c | examples/labwc/src/img/img_png.blood | 78 | ported |
 | src/img/img-svg.c | examples/labwc/src/img/img_svg.blood | 66 | ported |
-| src/img/img-xbm.c | examples/labwc/src/img/img-xbm.blood | 291 | pending |
-| src/img/img-xpm.c | examples/labwc/src/img/img-xpm.blood | 400 | pending |
+| src/img/img-xbm.c | examples/labwc/src/img/img_xbm.blood | 291 | ported |
+| src/img/img-xpm.c | examples/labwc/src/img/img_xpm.blood | 400 | ported |
 | src/img/img.c | examples/labwc/src/img/img.blood | 191 | ported |
 | src/input/cursor.c | examples/labwc/src/input/cursor.blood | 1740 | pending |
 | src/input/gestures.c | examples/labwc/src/input/gestures.blood | 140 | pending |
