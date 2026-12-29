@@ -30,6 +30,35 @@ fn size_px(font: Font) -> i64 {
 /// terms - here a fresh Face per call; callers that measure in
 /// loops should cache, as blooditor's icon/font caches do).
 /// Returns a Face with handle 0 when unavailable.
+/// font_to_pango_desc equivalent: in the FreeType world the
+/// description is the Font value itself (family/size/slant/
+/// weight carried to load_font_face). Kept for API parity.
+pub fn font_to_pango_desc(font: Font) -> Font {
+    font.clone()
+}
+
+/// Raw text extents (width, height) like font_extents():
+/// height spans ascent+descent of the actual glyphs.
+pub fn font_extents(mut face: wlood.util.font.Face, text: str) -> (i64, i64) needs { wlood.util.font.Freetype } {
+    if face.handle == 0 || text == "" {
+        return (0, 0)
+    }
+    let w = wlood.util.font.text_width(mut face, text.clone())
+    let top_max = 0i64
+    let bot_max = 0i64
+    for cp in wlood.util.font.decode_utf8(text.clone()).view_of() {
+        let g = wlood.util.font.glyph_for(mut face, cp)
+        if g.top > top_max {
+            top_max = g.top
+        }
+        let bot = g.h - g.top
+        if bot > bot_max {
+            bot_max = bot
+        }
+    }
+    (w, top_max + bot_max)
+}
+
 pub fn load_font_face(lib: u64, font: Font) -> wlood.util.font.Face needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     wlood.util.font.load_face(lib, font.name.clone(), font.weight.clone(), font.slant.clone(), size_px(font.clone()))
 }

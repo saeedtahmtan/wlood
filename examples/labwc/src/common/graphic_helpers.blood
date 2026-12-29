@@ -1,0 +1,110 @@
+/// Ported from labwc src/common/graphic-helpers.c (file-by-file
+/// mirror). Cairo is not used in this port (project direction):
+/// cairo color/pattern helpers become plain premultiplied-color
+/// conversions, draw_cairo_border becomes a pixel-buffer border
+/// stroke with the same geometry, and named-color lookup uses
+/// the generated X11 table (xcolor_table.blood).
+namespace wlood.examples.labwc.src.common.graphic_helpers
+
+/// set_cairo_color equivalent: un-premultiply (r,g,b,a) floats.
+/// Returns straight (r, g, b, a) in 0..1 (alpha 0 -> all zero).
+pub fn straight_color(color: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+    let alpha = color.3
+    if alpha == 0.0 {
+        return (0.0, 0.0, 0.0, 0.0)
+    }
+    (color.0 / alpha, color.1 / alpha, color.2 / alpha, alpha)
+}
+
+/// is_pattern_opaque (solid): alpha >= 0.999 threshold as in C
+/// (chosen greater than 254/255 with rounding margin).
+pub fn is_pattern_opaque(alpha: f64) -> bool {
+    alpha >= 0.999
+}
+
+/// Gradient variant: opaque iff every stop alpha >= 0.999.
+pub fn gradient_is_opaque(stops: Vec<f64>) -> bool {
+    for a in stops.view_of() {
+        if a < 0.999 {
+            return false
+        }
+    }
+    true
+}
+
+/// Pack premultiplied float color to ARGB8888 u32 texel.
+fn clamp255(v: f64) -> u32 {
+    let x = (v * 255.0).to_i64()
+    let c = if x < 0 { 0 } else if x > 255 { 255 } else { x }
+    c.to_u32()
+}
+
+pub fn pack_premult(color: (f64, f64, f64, f64)) -> u32 {
+    (clamp255(color.3) << 24) | (clamp255(color.0) << 16) | (clamp255(color.1) << 8) | clamp255(color.2)
+}
+
+/// lookup_named_color: case-insensitive X11 color name lookup.
+/// Returns (found, argb8888).
+pub fn lookup_named_color(name: str) -> (bool, u32) {
+    // Linear scan is fine at config-parse time; the C uses
+    // bsearch over the same table with g_ascii_strcasecmp.
+    for (n, r, g, b) in wlood.examples.labwc.src.common.xcolor_table.xcolors().view_of() {
+        if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(n.clone(), name.clone()) {
+            return (true, 0xff000000u32 | (r.to_u32() << 16) | (g.to_u32() << 8) | b.to_u32())
+        }
+    }
+    (false, 0)
+}
+
+/// draw_cairo_border equivalent: stroke the perimeter of the
+/// box (inset by line_width/2, as Cairo anchors lines to their
+/// center) into an ARGB pixel buffer.
+pub fn draw_cairo_border(mut pixels: Vec<u32>, buf_w: i64, buf_h: i64, x: f64, y: f64, w: f64, h: f64, line_width: f64, argb: u32) {
+    let ix = x + line_width / 2.0
+    let iy = y + line_width / 2.0
+    let iw = w - line_width
+    let ih = h - line_width
+    if iw <= 0.0 || ih <= 0.0 || line_width <= 0.0 {
+        return
+    }
+    let x0 = ix.to_i64()
+    let y0 = iy.to_i64()
+    let x1 = (ix + iw).to_i64()
+    let y1 = (iy + ih).to_i64()
+    let half = (line_width / 2.0).to_i64()
+    let py = 0i64
+    while py < buf_h {
+        let px = 0i64
+        while px < buf_w {
+            let dx = px - x0
+            let dy = py - y0
+            let rw = x1 - x0
+            let rh = y1 - y0
+            let on_edge = (dx >= -half && dx <= rw + half && (dy >= -half && dy <= half || dy >= rh - half && dy <= rh + half)) || (dy >= -half && dy <= rh + half && (dx >= -half && dx <= half || dx >= rw - half && dx <= rw + half))
+            if on_edge {
+                pixels[(py * buf_w + px).to_u64()] = argb
+            }
+            px = px + 1
+        }
+        py = py + 1
+    }
+}
+
+test "labwc graphic_helpers: straight color, opacity, named colors, border" {
+    let (r, g, b, a) = straight_color((0.5, 0.25, 0.0, 0.5))
+    assert r == 1.0 && g == 0.5 && b == 0.0 && a == 0.5
+    let (zr, _, _, za) = straight_color((1.0, 1.0, 1.0, 0.0))
+    assert zr == 0.0 && za == 0.0
+    assert is_pattern_opaque(0.999) && !is_pattern_opaque(0.99)
+    assert gradient_is_opaque([1.0f64, 0.999f64].to_vec()) && !gradient_is_opaque([1.0f64, 0.5f64].to_vec())
+    let (found, argb) = lookup_named_color("AliceBlue".clone())
+    assert found && argb == 0xfff0f8ff
+    let (found2, argb2) = lookup_named_color("alice blue".clone())
+    assert found2 && argb2 == argb
+    let (missing, _) = lookup_named_color("not-a-color-xyz".clone())
+    assert !missing
+    let px = std.Vec.filled(100, 0u32)
+    draw_cairo_border(mut px, 10, 10, 1.0, 1.0, 8.0, 8.0, 2.0, 0xffffffff)
+    let idx11: u64 = 11
+    assert px[idx11] == 0xffffffffu32
+}

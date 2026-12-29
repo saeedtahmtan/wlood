@@ -28,7 +28,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/fd-util.c | examples/labwc/src/common/fd_util.blood | 41 | ported |
 | src/common/file-helpers.c | examples/labwc/src/common/file_helpers.blood | 10 | ported |
 | src/common/font.c | examples/labwc/src/common/font.blood | 168 | ported |
-| src/common/graphic-helpers.c | examples/labwc/src/common/graphic-helpers.blood | 115 | pending |
+| src/common/graphic-helpers.c | examples/labwc/src/common/graphic_helpers.blood | 115 | ported |
 | src/common/lab-scene-rect.c | examples/labwc/src/common/lab-scene-rect.blood | 104 | pending |
 | src/common/match.c | examples/labwc/src/common/match.blood | 10 | ported |
 | src/common/mem.c | examples/labwc/src/common/mem.blood | 47 | ported |
@@ -37,7 +37,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/nodename.c | examples/labwc/src/common/nodename.blood | 39 | ported |
 | src/common/parse-bool.c | examples/labwc/src/common/parse_bool.blood | 61 | ported |
 | src/common/parse-double.c | examples/labwc/src/common/parse_double.blood | 98 | ported |
-| src/common/scene-helpers.c | examples/labwc/src/common/scene-helpers.blood | 165 | pending |
+| src/common/scene-helpers.c | examples/labwc/src/common/scene_helpers.blood | 165 | ported |
 | src/common/set.c | examples/labwc/src/common/set.blood | 39 | ported |
 | src/common/spawn.c | examples/labwc/src/common/spawn.blood | 339 | pending |
 | src/common/string-helpers.c | examples/labwc/src/common/string_helpers.blood | 210 | ported |

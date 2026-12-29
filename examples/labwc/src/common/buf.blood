@@ -13,7 +13,7 @@ pub fn new_buf() -> Buf {
     Buf { data: std.Vec.new() }
 }
 
-pub fn ascii_lower(s: str) -> str {
+pub fn buf_ascii_lower(s: str) -> str {
     let bytes: [u8] = s
     let out: Vec<u8> = std.Vec.new()
     for b in bytes {
@@ -26,8 +26,8 @@ pub fn ascii_lower(s: str) -> str {
     str.from_utf8_lossy(out.view_of())
 }
 
-pub fn eq_ignore_case(a: str, b: str) -> bool {
-    ascii_lower(a.clone()) == ascii_lower(b.clone())
+pub fn buf_eq_ignore_case(a: str, b: str) -> bool {
+    buf_ascii_lower(a.clone()) == buf_ascii_lower(b.clone())
 }
 
 fn is_space_tab_colon(b: u8) -> bool {
@@ -40,7 +40,7 @@ fn is_space_tab_slash_colon(b: u8) -> bool {
 
 /// Expand ~ at line start or after space/tab/':' when followed
 /// by space/tab/'/'/':'/end, using $HOME (labwc buf_expand_tilde).
-pub fn expand_tilde(mut s: Buf, home: str) {
+pub fn buf_expand_tilde(mut s: Buf, home: str) {
     let tmp: Vec<u8> = std.Vec.new()
     let home_bytes: [u8] = home
     let i = 0u64
@@ -70,7 +70,7 @@ fn is_valid_var_char(b: u8) -> bool {
 /// Expand $VAR / ${VAR} from the given lookup table (labwc
 /// buf_expand_shell_variables; lookup injected for testability,
 /// unset variables expand to nothing like the C getenv flow).
-pub fn expand_shell_variables(mut s: Buf, env: Vec<(str, str)>) {
+pub fn buf_expand_shell_variables(mut s: Buf, env: Vec<(str, str)>) {
     let tmp: Vec<u8> = std.Vec.new()
     let i = 0u64
     while i < s.data.len() {
@@ -104,7 +104,7 @@ pub fn expand_shell_variables(mut s: Buf, env: Vec<(str, str)>) {
     s.data = tmp
 }
 
-pub fn add(mut s: Buf, text: str) {
+pub fn buf_add(mut s: Buf, text: str) {
     if text == "" {
         return
     }
@@ -114,11 +114,18 @@ pub fn add(mut s: Buf, text: str) {
     }
 }
 
-pub fn add_char(mut s: Buf, ch: u8) {
+/// buf_add_fmt equivalent: C formats with printf-style args;
+/// Blood callers interpolate at the call site, so this simply
+/// appends the already-formatted text.
+pub fn buf_add_fmt(mut s: Buf, text: str) {
+    buf_add(mut s, text.clone())
+}
+
+pub fn buf_add_char(mut s: Buf, ch: u8) {
     s.data.push(ch)
 }
 
-pub fn add_fmt_hex_color(mut s: Buf, color: (f64, f64, f64, f64)) {
+pub fn buf_add_hex_color(mut s: Buf, color: (f64, f64, f64, f64)) {
     // theme.c colors are pre-multiplied by alpha; reverse that
     // here (labwc buf_add_hex_color, PR #1685). Built as bytes
     // because '#' cannot appear in a Blood str literal.
@@ -149,44 +156,44 @@ pub fn add_fmt_hex_color(mut s: Buf, color: (f64, f64, f64, f64)) {
     }
 }
 
-pub fn clear(mut s: Buf) {
+pub fn buf_clear(mut s: Buf) {
     s.data = std.Vec.new()
 }
 
-pub fn reset(mut s: Buf) {
+pub fn buf_reset(mut s: Buf) {
     s.data = std.Vec.new()
 }
 
-pub fn move_into(mut dst: Buf, src: Buf) {
+pub fn buf_move(mut dst: Buf, src: Buf) {
     dst.data = src.data.clone()
 }
 
-pub fn from_file(path: str) -> Buf needs { std.sys.Fs } {
+pub fn buf_from_file(path: str) -> Buf needs { std.sys.Fs } {
     let data = try { std.sys.Fs.read(path.clone())? } catch { _ => return new_buf() }
     Buf { data }
 }
 
-pub fn as_str(s: Buf) -> str {
+pub fn buf_as_str(s: Buf) -> str {
     str.from_utf8_lossy(s.data.view_of())
 }
 
 test "labwc buf: tilde/hex/add/clear" {
     let b = new_buf()
-    add(mut b, "cd ~/".clone())
-    expand_tilde(mut b, "/home/gus".clone())
-    assert as_str(b.clone()) == "cd /home/gus/"
+    buf_add(mut b, "cd ~/".clone())
+    buf_expand_tilde(mut b, "/home/gus".clone())
+    assert buf_as_str(b.clone()) == "cd /home/gus/"
     let b2 = new_buf()
-    add(mut b2, "a~b".clone())
-    expand_tilde(mut b2, "/home/gus".clone())
-    assert as_str(b2.clone()) == "a~b"
+    buf_add(mut b2, "a~b".clone())
+    buf_expand_tilde(mut b2, "/home/gus".clone())
+    assert buf_as_str(b2.clone()) == "a~b"
     let b4 = new_buf()
-    add_fmt_hex_color(mut b4, (0.5, 0.25, 0.0, 0.5))
+    buf_add_hex_color(mut b4, (0.5, 0.25, 0.0, 0.5))
     assert b4.data.len() == 9 && b4.data[0] == 35 && b4.data[1] == 102 && b4.data[2] == 102 && b4.data[3] == 55
     let b5 = new_buf()
-    add_fmt_hex_color(mut b5, (0.0, 0.0, 0.0, 0.0))
+    buf_add_hex_color(mut b5, (0.0, 0.0, 0.0, 0.0))
     assert b5.data.len() == 9 && b5.data[0] == 35 && b5.data[1] == 48
-    add_char(mut b5, 99)
-    clear(mut b5)
+    buf_add_char(mut b5, 99)
+    buf_clear(mut b5)
     assert b5.data.len() == 0
 }
 
@@ -194,11 +201,11 @@ test "labwc buf: shell variable expansion" {
     let env: Vec<(str, str)> = std.Vec.new()
     env.push(("HOME".clone(), "/home/gus".clone()))
     let b3in = new_buf()
-    add(mut b3in, "x=".clone())
-    add_char(mut b3in, 36)
-    add(mut b3in, "{HOME}/y ".clone())
-    add_char(mut b3in, 36)
-    add(mut b3in, "HOME z".clone())
-    expand_shell_variables(mut b3in, env.clone())
-    assert as_str(b3in.clone()) == "x=/home/gus/y /home/gus z"
+    buf_add(mut b3in, "x=".clone())
+    buf_add_char(mut b3in, 36)
+    buf_add(mut b3in, "{HOME}/y ".clone())
+    buf_add_char(mut b3in, 36)
+    buf_add(mut b3in, "HOME z".clone())
+    buf_expand_shell_variables(mut b3in, env.clone())
+    assert buf_as_str(b3in.clone()) == "x=/home/gus/y /home/gus z"
 }

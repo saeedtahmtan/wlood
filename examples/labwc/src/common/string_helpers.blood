@@ -91,7 +91,7 @@ pub fn str_endswith_ignore_case(s: str, suffix: str) -> bool {
         return true
     }
     let tail = str.from_utf8_lossy(sb[sb.len() - xb.len() ..])
-    wlood.examples.labwc.src.common.buf.eq_ignore_case(tail, suffix.clone())
+    wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(tail, suffix.clone())
 }
 
 /// str_starts_with(s, needle, ignore_chars): skip ignore_chars

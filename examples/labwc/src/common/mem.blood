@@ -19,6 +19,26 @@ pub fn xzalloc(size: u64) -> Vec<u8> {
     std.Vec.filled(size, 0u8)
 }
 
+/// xrealloc equivalent: Blood values are moved/copied, so
+/// this returns the (possibly resized) zero-filled buffer
+/// contents preserved up to the new length.
+pub fn xrealloc(data: Vec<u8>, size: u64) -> Vec<u8> {
+    if size == 0 {
+        return std.Vec.new()
+    }
+    let out: Vec<u8> = std.Vec.new()
+    let n = if data.len() < size { data.len() } else { size }
+    let i = 0u64
+    while i < n {
+        out.push(data[i])
+        i = i + 1
+    }
+    while out.len() < size {
+        out.push(0)
+    }
+    out
+}
+
 /// Owned copy of a string (xstrdup).
 pub fn xstrdup(text: str) -> str {
     text.clone()

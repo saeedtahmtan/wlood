@@ -13,7 +13,7 @@ pub fn new_set() -> LabSet {
     LabSet { values: std.Vec.new() }
 }
 
-pub fn contains(mut set: LabSet, value: u32) -> bool {
+pub fn lab_set_contains(mut set: LabSet, value: u32) -> bool {
     for v in set.values.view_of() {
         if v == value {
             return true
@@ -22,8 +22,8 @@ pub fn contains(mut set: LabSet, value: u32) -> bool {
     false
 }
 
-pub fn add(mut set: LabSet, value: u32) {
-    if contains(mut set, value) {
+pub fn lab_set_add(mut set: LabSet, value: u32) {
+    if lab_set_contains(mut set, value) {
         return
     }
     if set.values.len() >= LAB_SET_MAX_SIZE {
@@ -32,7 +32,7 @@ pub fn add(mut set: LabSet, value: u32) {
     set.values.push(value)
 }
 
-pub fn remove(mut set: LabSet, value: u32) {
+pub fn lab_set_remove(mut set: LabSet, value: u32) {
     let i = 0u64
     while i < set.values.len() {
         if set.values[i] == value {
@@ -47,12 +47,12 @@ pub fn remove(mut set: LabSet, value: u32) {
 
 test "labwc set: add dedup, swap-remove, capacity" {
     let s = new_set()
-    add(mut s, 7)
-    add(mut s, 7)
-    add(mut s, 9)
-    assert contains(mut s, 7) && contains(mut s, 9) && s.values.len() == 2
-    remove(mut s, 7)
-    assert !contains(mut s, 7) && contains(mut s, 9) && s.values.len() == 1
-    remove(mut s, 42)
+    lab_set_add(mut s, 7)
+    lab_set_add(mut s, 7)
+    lab_set_add(mut s, 9)
+    assert lab_set_contains(mut s, 7) && lab_set_contains(mut s, 9) && s.values.len() == 2
+    lab_set_remove(mut s, 7)
+    assert !lab_set_contains(mut s, 7) && lab_set_contains(mut s, 9) && s.values.len() == 1
+    lab_set_remove(mut s, 42)
     assert s.values.len() == 1
 }

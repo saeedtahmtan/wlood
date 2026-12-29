@@ -1,0 +1,106 @@
+/// Ported from labwc src/common/scene-helpers.c (file-by-file
+/// mirror). Wrappers over the wlood scene API (the Blood port
+/// of wlroots types/scene/wlr_scene.c). Adaptations vs C:
+/// node indices (u64) replace pointers, scene_surface lookup
+/// returns 0 (our scene buffer nodes do not carry wl_surface
+/// identity - blooditor tracks surfaces itself), and the
+/// magnifier/tearing commit extras are omitted (no magnifier
+/// in this port yet; needs_frame is passed in by the caller).
+namespace wlood.examples.labwc.src.common.scene_helpers
+
+/// lab_wlr_scene_tree_create: parent may be the root (0).
+pub fn lab_wlr_scene_tree_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64) -> u64 {
+    let id = wlood.types.scene.wlr_scene.add_tree(mut s, parent, 0, 0)
+    assert id != 18446744073709551615u64
+    id
+}
+
+/// lab_wlr_scene_rect_create: color is premultiplied float RGBA.
+pub fn lab_wlr_scene_rect_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, w: i64, h: i64, color: (f64, f64, f64, f64)) -> u64 {
+    let argb = wlood.examples.labwc.src.common.graphic_helpers.pack_premult(color)
+    wlood.types.scene.wlr_scene.add_rect(mut s, parent, 0, 0, w, h, argb)
+}
+
+/// lab_wlr_scene_buffer_create: Blood scene buffers carry
+/// texels directly (C takes a wlr_buffer GPU texture).
+pub fn lab_wlr_scene_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, move pixels: Vec<u32>, w: i64, h: i64) -> u64 {
+    wlood.types.scene.wlr_scene.add_buffer(mut s, parent, 0, 0, move pixels, w, h, 0.0)
+}
+
+/// lab_wlr_scene_get_prev_node: previous sibling in the
+/// parent's child list, or -1 (C NULL) when none/the root.
+pub fn lab_wlr_scene_get_prev_node(s: wlood.types.scene.wlr_scene.Scene, node: u64) -> i64 {
+    if node >= s.nodes.len() {
+        return -1
+    }
+    let parent = s.nodes[node].parent
+    if parent < 0 {
+        return -1
+    }
+    let siblings = s.nodes[parent.to_u64()].children.clone()
+    let i = 0u64
+    while i < siblings.len() {
+        if siblings[i] == node {
+            if i == 0 {
+                return -1
+            }
+            return siblings[i - 1].to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+/// lab_wlr_surface_from_node equivalent: 0 (NULL) - our scene
+/// does not track wl_surface identity per buffer node.
+pub fn lab_wlr_surface_from_node(s: wlood.types.scene.wlr_scene.Scene, node: u64) -> u64 {
+    let _ = s
+    let _ = node
+    0
+}
+
+/// scene_output_damage equivalent: clip damage to the output
+/// rect and union into the accumulated damage region.
+/// Returns the new accumulated region.
+pub fn scene_output_damage(accumulated: wlood.util.region.Region, damage: wlood.util.region.Region, out_w: i64, out_h: i64) -> wlood.util.region.Region {
+    let clip = wlood.util.region.Rect { x0: 0, y0: 0, x1: out_w, y1: out_h }
+    let clipped = wlood.util.region.intersect_rect(damage.clone(), clip)
+    if wlood.util.region.is_empty(clipped.clone()) {
+        return accumulated.clone()
+    }
+    wlood.util.region.union(accumulated, clipped)
+}
+
+/// lab_wlr_scene_output_commit equivalent (no magnifier /
+/// tearing in this port): when no frame is needed, report
+/// success without rendering (C returns true early).
+pub fn lab_wlr_scene_output_commit(mut s: wlood.types.scene.wlr_scene.Scene, mut f: wlood.types.scene.wlr_scene.Frame, needs_frame: bool) -> bool {
+    if !needs_frame {
+        return true
+    }
+    let _ = wlood.types.scene.wlr_scene.render(mut s, mut f)
+    true
+}
+
+test "labwc scene_helpers: tree/rect/buffer create, prev node, damage clip" {
+    let red: (f64, f64, f64, f64) = (1.0, 0.0, 0.0, 1.0)
+    let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
+    let tree = lab_wlr_scene_tree_create(mut s, s.root)
+    assert tree != s.root
+    let r1 = lab_wlr_scene_rect_create(mut s, tree, 10, 10, red)
+    let r2 = lab_wlr_scene_rect_create(mut s, tree, 5, 5, red)
+    assert s.nodes[r1].color == 0xffff0000
+    assert lab_wlr_scene_get_prev_node(s.clone(), r2) == r1.to_i64()
+    assert lab_wlr_scene_get_prev_node(s.clone(), r1) == -1
+    assert lab_wlr_surface_from_node(s.clone(), r1) == 0
+    let buf = lab_wlr_scene_buffer_create(mut s, tree, std.Vec.filled(4, 0xffffffffu32), 2, 2)
+    assert buf != r1 && buf != r2
+    // damage: clip to 100x100 output, union accumulates
+    let dmg: wlood.util.region.Region = wlood.util.region.add_rect(wlood.util.region.new_region(), wlood.util.region.Rect { x0: -5, y0: 10, x1: 50, y1: 40 })
+    let acc = scene_output_damage(wlood.util.region.new_region(), dmg.clone(), 100, 100)
+    assert !wlood.util.region.is_empty(acc.clone())
+    let acc2 = scene_output_damage(wlood.util.region.new_region(), wlood.util.region.add_rect(wlood.util.region.new_region(), wlood.util.region.Rect { x0: 500, y0: 500, x1: 600, y1: 600 }), 100, 100)
+    assert wlood.util.region.is_empty(acc2.clone())
+    let f = wlood.types.scene.wlr_scene.new_frame(100, 100, 0xff000000)
+    assert lab_wlr_scene_output_commit(mut s, mut f, false)
+}
