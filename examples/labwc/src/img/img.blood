@@ -32,29 +32,6 @@ fn empty_img() -> LabImg {
     LabImg { kind: IMG_PNG, w: 0, h: 0, pixels: std.Vec.new(), svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid: false }
 }
 
-pub fn img_png_load(path: str) -> LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
-    // ispng: verify the 4-byte signature first, as in C
-    let data = read_file(path.clone())
-    if data.len() < 4 || data[0] != 137 || data[1] != 80 || data[2] != 78 || data[3] != 71 {
-        return empty_img()
-    }
-    let img = try { image.decode(data.view_of(), image.Caps.default())? } catch { _ => return empty_img() }
-    let px: Vec<u32> = std.Vec.new()
-    let rp = img.pixels.clone()
-    let n = (img.w * img.h).to_u64()
-    let i = 0u64
-    while i < n {
-        let at = i * 4
-        if at + 3 < rp.len() {
-            px.push((rp[at + 3].to_u32() << 24) | (rp[at].to_u32() << 16) | (rp[at + 1].to_u32() << 8) | rp[at + 2].to_u32())
-        } else {
-            px.push(0)
-        }
-        i = i + 1
-    }
-    LabImg { kind: IMG_PNG, w: img.w.to_i64(), h: img.h.to_i64(), pixels: px, svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid: true }
-}
-
 fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
     let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
     let out: Vec<u8> = std.Vec.new()
@@ -98,12 +75,17 @@ fn parse_color_attr(s: str) -> u32 {
     0xff000000u32
 }
 
+pub fn create_img(kind: i64, w: i64, h: i64, pixels: Vec<u32>) -> LabImg {
+    let valid = w > 0 && h > 0
+    LabImg { kind, w: if valid { w } else { 0 }, h: if valid { h } else { 0 }, pixels: if valid { pixels } else { std.Vec.new() }, svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid }
+}
+
 pub fn lab_img_load(kind: i64, path: str) -> LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
     if path == "" {
         return empty_img()
     }
     if kind == IMG_PNG {
-        return img_png_load(path.clone())
+        return wlood.examples.labwc.src.img.img_png.img_png_load(path.clone())
     }
     if kind == IMG_SVG {
         let data = read_file(path.clone())

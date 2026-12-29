@@ -95,10 +95,10 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/regions.c | examples/labwc/src/regions.blood | 276 | pending |
 | src/resistance.c | examples/labwc/src/resistance.blood | 193 | pending |
 | src/resize-outlines.c | examples/labwc/src/resize_outlines.blood | 62 | ported |
-| src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled-buffer/scaled_buffer.blood | 260 | ported |
-| src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled-buffer/scaled-font-buffer.blood | 159 | pending |
-| src/scaled-buffer/scaled-icon-buffer.c | examples/labwc/src/scaled-buffer/scaled-icon-buffer.blood | 348 | pending |
-| src/scaled-buffer/scaled-img-buffer.c | examples/labwc/src/scaled-buffer/scaled_img_buffer.blood | 67 | ported |
+| src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled_buffer/scaled_buffer.blood | 260 | ported |
+| src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled_buffer/scaled-font-buffer.blood | 159 | pending |
+| src/scaled-buffer/scaled-icon-buffer.c | examples/labwc/src/scaled_buffer/scaled-icon-buffer.blood | 348 | pending |
+| src/scaled-buffer/scaled-img-buffer.c | examples/labwc/src/scaled_buffer/scaled_img_buffer.blood | 67 | ported |
 | src/seat.c | examples/labwc/src/seat.blood | 998 | pending |
 | src/server.c | examples/labwc/src/server.blood | 930 | pending |
 | src/session-lock.c | examples/labwc/src/session-lock.blood | 424 | pending |

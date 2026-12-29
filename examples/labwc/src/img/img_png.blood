@@ -1,0 +1,45 @@
+/// Ported from labwc src/img/img-png.c (file-by-file mirror).
+/// Signature pre-check mirrors ispng(); decode via image pkg
+/// (C uses cairo_image_surface_create_from_png).
+namespace wlood.examples.labwc.src.img.img_png
+
+fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
+    let out: Vec<u8> = std.Vec.new()
+    let off = 0i64
+    while true {
+        let chunk = std.buf.filled(65536, 0u8)
+        let n = wlood.util.fdpass.FdPass.pread(fd, mut std.buf.view_of_mut(mut chunk), off)
+        if n <= 0 {
+            break
+        }
+        std.Vec.push_bytes(mut out, std.buf.view_of(chunk)[0 .. n.to_u64()])
+        off = off + n
+    }
+    std.os.close_quiet(std.os.from_raw(fd))
+    out
+}
+
+pub fn img_png_load(path: str) -> wlood.examples.labwc.src.img.img.LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    // ispng: verify the 4-byte signature first, as in C
+    let data = read_file(path.clone())
+    if data.len() < 4 || data[0] != 137 || data[1] != 80 || data[2] != 78 || data[3] != 71 {
+        return wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_PNG, 0, 0, std.Vec.new())
+    }
+    let img = try { image.decode(data.view_of(), image.Caps.default())? } catch { _ => return wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_PNG, 0, 0, std.Vec.new()) }
+    let px: Vec<u32> = std.Vec.new()
+    let rp = img.pixels.clone()
+    let n = (img.w * img.h).to_u64()
+    let i = 0u64
+    while i < n {
+        let at = i * 4
+        if at + 3 < rp.len() {
+            px.push((rp[at + 3].to_u32() << 24) | (rp[at].to_u32() << 16) | (rp[at + 1].to_u32() << 8) | rp[at + 2].to_u32())
+        } else {
+            px.push(0)
+        }
+        i = i + 1
+    }
+    wlood.examples.labwc.src.img.img.create_img(wlood.examples.labwc.src.img.img.IMG_PNG, img.w.to_i64(), img.h.to_i64(), px)
+}
+
