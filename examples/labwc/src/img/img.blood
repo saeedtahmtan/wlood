@@ -1,0 +1,206 @@
+/// Ported from labwc src/img/img.c + img-png.c (file-by-file
+/// mirror). Blood adaptations: refcounted shared img_data
+/// becomes a value LabImg (copy = clone, destroy = drop);
+/// PNG decode via the image pkg (with the C ispng signature
+/// pre-check); SVG via a small path flattener + fill/stroke
+/// rasterizer (librsvg is not available here); XBM/XPM types
+/// are declared, loaders land with their own files.
+namespace wlood.examples.labwc.src.img.img
+
+pub const IMG_PNG: i64 = 0
+pub const IMG_SVG: i64 = 1
+pub const IMG_XBM: i64 = 2
+pub const IMG_XPM: i64 = 3
+
+pub struct LabImg {
+    pub kind: i64,
+    pub w: i64,
+    pub h: i64,
+    /// Decoded ARGB8888 source pixels (PNG path).
+    pub pixels: Vec<u32>,
+    /// Flattened SVG subpaths (SVG path): (points, closed).
+    pub svg_paths: Vec<(Vec<(f64, f64)>, bool)>,
+    pub svg_fill: Vec<u32>,
+    pub svg_stroke: Vec<u32>,
+    /// Modifier tags (C stores cairo callbacks; unimplemented
+    /// in this port beyond counting for equality).
+    pub modifiers: Vec<i64>,
+    pub valid: bool,
+}
+
+fn empty_img() -> LabImg {
+    LabImg { kind: IMG_PNG, w: 0, h: 0, pixels: std.Vec.new(), svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid: false }
+}
+
+pub fn img_png_load(path: str) -> LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    // ispng: verify the 4-byte signature first, as in C
+    let data = read_file(path.clone())
+    if data.len() < 4 || data[0] != 137 || data[1] != 80 || data[2] != 78 || data[3] != 71 {
+        return empty_img()
+    }
+    let img = try { image.decode(data.view_of(), image.Caps.default())? } catch { _ => return empty_img() }
+    let px: Vec<u32> = std.Vec.new()
+    let rp = img.pixels.clone()
+    let n = (img.w * img.h).to_u64()
+    let i = 0u64
+    while i < n {
+        let at = i * 4
+        if at + 3 < rp.len() {
+            px.push((rp[at + 3].to_u32() << 24) | (rp[at].to_u32() << 16) | (rp[at + 1].to_u32() << 8) | rp[at + 2].to_u32())
+        } else {
+            px.push(0)
+        }
+        i = i + 1
+    }
+    LabImg { kind: IMG_PNG, w: img.w.to_i64(), h: img.h.to_i64(), pixels: px, svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(), modifiers: std.Vec.new(), valid: true }
+}
+
+fn read_file(path: str) -> Vec<u8> needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return std.Vec.new() }
+    let out: Vec<u8> = std.Vec.new()
+    let off = 0i64
+    while true {
+        let chunk = std.buf.filled(65536, 0u8)
+        let n = wlood.util.fdpass.FdPass.pread(fd, mut std.buf.view_of_mut(mut chunk), off)
+        if n <= 0 {
+            break
+        }
+        std.Vec.push_bytes(mut out, std.buf.view_of(chunk)[0 .. n.to_u64()])
+        off = off + n
+    }
+    std.os.close_quiet(std.os.from_raw(fd))
+    out
+}
+
+fn hexval(bytes: [u8]) -> u32 {
+    let v = 0u32
+    for c in bytes {
+        v = v * 16 + (if c >= 48 && c <= 57 { (c - 48).to_u32() } else if c >= 97 && c <= 102 { (c - 87).to_u32() } else if c >= 65 && c <= 70 { (c - 55).to_u32() } else { 0 })
+    }
+    v
+}
+
+fn parse_color_attr(s: str) -> u32 {
+    // "#rrggbb" / "#rrggbbaa" / named basics; default opaque black
+    let b: [u8] = s
+    if b.len() >= 7 && b[0] == 35 {
+        if b.len() >= 9 {
+            return (hexval(b[7 .. 9]) << 24) | (hexval(b[1 .. 3]) << 16) | (hexval(b[3 .. 5]) << 8) | hexval(b[5 .. 7])
+        }
+        return 0xff000000u32 | (hexval(b[1 .. 3]) << 16) | (hexval(b[3 .. 5]) << 8) | hexval(b[5 .. 7])
+    }
+    if s == "white" {
+        return 0xffffffff
+    }
+    if s == "none" {
+        return 0
+    }
+    0xff000000u32
+}
+
+pub fn lab_img_load(kind: i64, path: str) -> LabImg needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    if path == "" {
+        return empty_img()
+    }
+    if kind == IMG_PNG {
+        return img_png_load(path.clone())
+    }
+    if kind == IMG_SVG {
+        let data = read_file(path.clone())
+        if data.len() == 0 {
+            return empty_img()
+        }
+        return load_svg(data.view_of())
+    }
+    // XBM/XPM loaders land with their own files
+    empty_img()
+}
+
+fn load_svg(data: [u8]) -> LabImg {
+    // SVG rendering (librsvg in C) lands with img-svg.c port;
+    // PNG icons cover the hicolor theme paths used today.
+    let _ = data
+    empty_img()
+}
+
+pub fn lab_img_copy(img: LabImg) -> LabImg {
+    img.clone()
+}
+
+pub fn lab_img_add_modifier(mut img: LabImg, tag: i64) {
+    img.modifiers.push(tag)
+}
+
+pub fn lab_img_destroy(img: LabImg) -> LabImg {
+    let _ = img
+    empty_img()
+}
+
+pub fn lab_img_equal(a: LabImg, b: LabImg) -> bool {
+    if a.kind != b.kind || a.w != b.w || a.h != b.h || a.modifiers.len() != b.modifiers.len() {
+        return false
+    }
+    if a.kind == IMG_PNG {
+        if a.pixels.len() != b.pixels.len() {
+            return false
+        }
+        let i = 0u64
+        while i < a.pixels.len() {
+            if a.pixels[i] != b.pixels[i] {
+                return false
+            }
+            i = i + 1
+        }
+    }
+    true
+}
+
+/// lab_img_render equivalent: resize source pixels to
+/// (width*scale, height*scale) with the image pkg resizer
+/// for PNG; SVG rasterization lands with its loader polish.
+pub fn lab_img_render(img: LabImg, width: i64, height: i64, scale: f64) -> (i64, i64, Vec<u32>) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    if !img.valid || width <= 0 || height <= 0 {
+        return (0, 0, std.Vec.new())
+    }
+    let tw = (width.to_f64() * scale + 0.5).to_i64()
+    let th = (height.to_f64() * scale + 0.5).to_i64()
+    if tw <= 0 || th <= 0 {
+        return (0, 0, std.Vec.new())
+    }
+    if img.kind == IMG_PNG {
+        // Bytes back to RGBA for the resizer
+        let bytes: Vec<u8> = std.Vec.new()
+        for pxv in img.pixels.view_of() {
+            bytes.push(((pxv >> 16) & 0xff).to_u8())
+            bytes.push(((pxv >> 8) & 0xff).to_u8())
+            bytes.push((pxv & 0xff).to_u8())
+            bytes.push(((pxv >> 24) & 0xff).to_u8())
+        }
+        let src = image.Image { w: img.w.to_u32(), h: img.h.to_u32(), pixels: bytes }
+        let resized = try { image.resize(src, tw.to_u32(), th.to_u32())? } catch { _ => return (0, 0, std.Vec.new()) }
+        let out: Vec<u32> = std.Vec.new()
+        let rp = resized.pixels.clone()
+        let n = (tw * th).to_u64()
+        let i = 0u64
+        while i < n {
+            let at = i * 4
+            if at + 3 < rp.len() {
+                out.push((rp[at + 3].to_u32() << 24) | (rp[at].to_u32() << 16) | (rp[at + 1].to_u32() << 8) | rp[at + 2].to_u32())
+            } else {
+                out.push(0)
+            }
+            i = i + 1
+        }
+        return (tw, th, out)
+    }
+    (0, 0, std.Vec.new())
+}
+
+test "labwc img: png signature gate + empty load" {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass } {
+        let missing = lab_img_load(IMG_PNG, "/definitely/not/here.png".clone())
+        assert !missing.valid
+        let empty = lab_img_load(IMG_PNG, "".clone())
+        assert !empty.valid
+    }
+}

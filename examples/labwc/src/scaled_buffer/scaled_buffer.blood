@@ -1,0 +1,192 @@
+/// Ported from labwc src/scaled-buffer/scaled-buffer.c
+/// (file-by-file mirror). Blood adaptations: the global
+/// all_scaled_buffers list becomes an explicit registry
+/// parameter, impl function pointers become a kind tag plus
+/// the img data carried on the struct, and wlr_buffer
+/// lock/drop refcounting becomes value clones (shared cache
+/// entries clone texels instead of sharing a GPU buffer).
+/// Cache is MRU front-first, capped at LAB_SCALED_BUFFER_MAX_CACHE.
+namespace wlood.examples.labwc.src.scaled_buffer.scaled_buffer
+
+pub const LAB_SCALED_BUFFER_MAX_CACHE: u64 = 4
+
+pub struct CacheEntry {
+    pub scale: f64,
+    pub pixels: Vec<u32>,
+    pub w: i64,
+    pub h: i64,
+}
+
+pub struct ScaledBuffer {
+    pub scene_node: u64,
+    pub cache: Vec<CacheEntry>,
+    pub active_scale: f64,
+    pub width: i64,
+    pub height: i64,
+    pub drop_buffer: bool,
+    pub kind: str,
+    pub img: wlood.examples.labwc.src.img.img.LabImg,
+    pub img_w: i64,
+    pub img_h: i64,
+}
+
+pub fn scaled_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, kind: str, drop_buffer: bool) -> ScaledBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let node = wlood.types.scene.wlr_scene.add_buffer(mut s, parent, 0, 0, std.Vec.filled(1, 0u32), 1, 1, 0.0)
+    ScaledBuffer {
+        scene_node: node, cache: std.Vec.new(), active_scale: 0.0,
+        width: 0, height: 0, drop_buffer, kind: kind.clone(),
+        img: wlood.examples.labwc.src.img.img.lab_img_copy(wlood.examples.labwc.src.img.img.lab_img_load(0, "".clone())),
+        img_w: 0, img_h: 0,
+    }
+}
+
+fn find_cache_for_scale(sb: ScaledBuffer, scale: f64) -> i64 {
+    let i = 0u64
+    while i < sb.cache.len() {
+        if sb.cache[i].scale == scale {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+fn cache_insert_front(cache: Vec<CacheEntry>, entry: CacheEntry) -> Vec<CacheEntry> {
+    let out: Vec<CacheEntry> = std.Vec.new()
+    out.push(entry.clone())
+    for e in cache.view_of() {
+        out.push(e.clone())
+    }
+    out
+}
+
+/// Core of _update_buffer for the img impl: cache hit (LRU
+/// bump), cross-buffer sharing via the registry, else render.
+pub fn scaled_buffer_update(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: ScaledBuffer, others: Vec<ScaledBuffer>, scale: f64) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    sb.active_scale = scale
+    let hit = find_cache_for_scale(sb.clone(), scale)
+    if hit >= 0 {
+        let entry = sb.cache[hit.to_u64()].clone()
+        // LRU: move to front
+        let rest: Vec<CacheEntry> = std.Vec.new()
+        let i = 0u64
+        while i < sb.cache.len() {
+            if i != hit.to_u64() {
+                rest.push(sb.cache[i].clone())
+            }
+            i = i + 1
+        }
+        sb.cache = cache_insert_front(rest, entry.clone())
+        wlood.types.scene.wlr_scene.set_buffer_pixels(mut s, sb.scene_node, entry.pixels.clone(), entry.w, entry.h)
+        wlood.types.scene.wlr_scene.set_dest_size(mut s, sb.scene_node, sb.width, sb.height)
+        return
+    }
+    // Search other scaled buffers for a shared rendering
+    let shared: CacheEntry = CacheEntry { scale: 0.0, pixels: std.Vec.new(), w: 0, h: 0 }
+    let have_shared = false
+    if sb.kind == "img" {
+        for other in others.view_of() {
+            if other.kind != "img" || other.img_w != sb.img_w || other.img_h != sb.img_h {
+                continue
+            }
+            if !wlood.examples.labwc.src.img.img.lab_img_equal(other.img.clone(), sb.img.clone()) {
+                continue
+            }
+            let oi = find_cache_for_scale(other.clone(), scale)
+            if oi >= 0 {
+                shared = other.cache[oi.to_u64()].clone()
+                sb.width = other.width
+                sb.height = other.height
+                have_shared = true
+                break
+            }
+        }
+    }
+    if !have_shared {
+        if sb.kind != "img" {
+            return
+        }
+        let (tw, th, px) = wlood.examples.labwc.src.img.img.lab_img_render(sb.img.clone(), sb.img_w, sb.img_h, scale)
+        if tw <= 0 || th <= 0 {
+            sb.width = 0
+            sb.height = 0
+            shared = CacheEntry { scale, pixels: std.Vec.new(), w: 0, h: 0 }
+        } else {
+            sb.width = sb.img_w
+            sb.height = sb.img_h
+            shared = CacheEntry { scale, pixels: px, w: tw, h: th }
+        }
+        have_shared = true
+    }
+    // Insert at front (MRU), evicting the tail beyond the cap
+    sb.cache = cache_insert_front(sb.cache, shared.clone())
+    while sb.cache.len() > LAB_SCALED_BUFFER_MAX_CACHE {
+        sb.cache = sb.cache[0 .. sb.cache.len() - 1].to_vec()
+    }
+    wlood.types.scene.wlr_scene.set_buffer_pixels(mut s, sb.scene_node, shared.pixels.clone(), shared.w, shared.h)
+    wlood.types.scene.wlr_scene.set_dest_size(mut s, sb.scene_node, sb.width, sb.height)
+}
+
+pub fn scaled_buffer_request_update(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: ScaledBuffer, others: Vec<ScaledBuffer>, width: i64, height: i64) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    sb.cache = std.Vec.new()
+    wlood.types.scene.wlr_scene.set_dest_size(mut s, sb.scene_node, width, height)
+    sb.width = width
+    sb.height = height
+    if sb.active_scale > 0.0 {
+        scaled_buffer_update(mut s, mut sb, others.clone(), sb.active_scale)
+    }
+}
+
+/// _handle_outputs_update equivalent: re-render at the max
+/// scale across active outputs when it changed.
+pub fn scaled_buffer_on_outputs_update(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: ScaledBuffer, others: Vec<ScaledBuffer>, active_scales: Vec<f64>) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let max_scale = 0.0
+    for sc in active_scales.view_of() {
+        if sc > max_scale {
+            max_scale = sc
+        }
+    }
+    if max_scale > 0.0 && sb.active_scale != max_scale {
+        scaled_buffer_update(mut s, mut sb, others.clone(), max_scale)
+    }
+}
+
+/// scaled_buffer_invalidate_sharing equivalent: the registry
+/// is caller-owned in Blood; this clears shared caches by
+/// dropping every entry (next update re-renders unshared).
+pub fn scaled_buffer_invalidate_sharing(mut sb: ScaledBuffer) {
+    sb.cache = std.Vec.new()
+}
+
+pub fn scaled_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: ScaledBuffer) {
+    sb.cache = std.Vec.new()
+    wlood.types.scene.wlr_scene.destroy_node(mut s, sb.scene_node)
+}
+
+test "labwc scaled_buffer: cache hit, LRU, request_update clears" {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
+    let sb = scaled_buffer_create(mut s, s.root, "img".clone(), true)
+    // synthetic 2x2 red image
+    sb.img = wlood.examples.labwc.src.img.img.LabImg {
+        kind: wlood.examples.labwc.src.img.img.IMG_PNG, w: 2, h: 2,
+        pixels: std.Vec.filled(4, 0xffff0000u32),
+        svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(),
+        modifiers: std.Vec.new(), valid: true,
+    }
+    sb.img_w = 2
+    sb.img_h = 2
+    scaled_buffer_request_update(mut s, mut sb, std.Vec.new(), 2, 2)
+    assert sb.cache.len() == 0
+    scaled_buffer_on_outputs_update(mut s, mut sb, std.Vec.new(), [1.0f64].to_vec())
+    assert sb.cache.len() == 1 && sb.cache[0].scale == 1.0 && sb.cache[0].pixels.len() == 4
+    scaled_buffer_on_outputs_update(mut s, mut sb, std.Vec.new(), [1.0f64].to_vec())
+    assert sb.cache.len() == 1
+    scaled_buffer_on_outputs_update(mut s, mut sb, std.Vec.new(), [2.0f64].to_vec())
+    assert sb.cache.len() == 2 && sb.cache[0].scale == 2.0 && sb.cache[0].pixels.len() == 16
+    scaled_buffer_request_update(mut s, mut sb, std.Vec.new(), 2, 2)
+    assert sb.cache.len() == 1 && sb.cache[0].scale == 2.0
+    scaled_buffer_destroy(mut s, mut sb)
+    assert sb.cache.len() == 0
+    }
+}

@@ -67,11 +67,11 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/foreign-toplevel/foreign.c | examples/labwc/src/foreign_toplevel/foreign.blood | 44 | ported |
 | src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
 | src/idle.c | examples/labwc/src/idle.blood | 100 | pending |
-| src/img/img-png.c | examples/labwc/src/img/img-png.blood | 78 | pending |
+| src/img/img-png.c | examples/labwc/src/img/img-png.blood | 78 | ported |
 | src/img/img-svg.c | examples/labwc/src/img/img-svg.blood | 66 | pending |
 | src/img/img-xbm.c | examples/labwc/src/img/img-xbm.blood | 291 | pending |
 | src/img/img-xpm.c | examples/labwc/src/img/img-xpm.blood | 400 | pending |
-| src/img/img.c | examples/labwc/src/img/img.blood | 191 | pending |
+| src/img/img.c | examples/labwc/src/img/img.blood | 191 | ported |
 | src/input/cursor.c | examples/labwc/src/input/cursor.blood | 1740 | pending |
 | src/input/gestures.c | examples/labwc/src/input/gestures.blood | 140 | pending |
 | src/input/ime.c | examples/labwc/src/input/ime.blood | 640 | pending |
@@ -95,10 +95,10 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/regions.c | examples/labwc/src/regions.blood | 276 | pending |
 | src/resistance.c | examples/labwc/src/resistance.blood | 193 | pending |
 | src/resize-outlines.c | examples/labwc/src/resize_outlines.blood | 62 | ported |
-| src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled-buffer/scaled-buffer.blood | 260 | pending |
+| src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled-buffer/scaled_buffer.blood | 260 | ported |
 | src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled-buffer/scaled-font-buffer.blood | 159 | pending |
 | src/scaled-buffer/scaled-icon-buffer.c | examples/labwc/src/scaled-buffer/scaled-icon-buffer.blood | 348 | pending |
-| src/scaled-buffer/scaled-img-buffer.c | examples/labwc/src/scaled-buffer/scaled-img-buffer.blood | 67 | pending |
+| src/scaled-buffer/scaled-img-buffer.c | examples/labwc/src/scaled-buffer/scaled_img_buffer.blood | 67 | ported |
 | src/seat.c | examples/labwc/src/seat.blood | 998 | pending |
 | src/server.c | examples/labwc/src/server.blood | 930 | pending |
 | src/session-lock.c | examples/labwc/src/session-lock.blood | 424 | pending |

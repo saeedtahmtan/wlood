@@ -1,0 +1,47 @@
+/// Ported from labwc src/scaled-buffer/scaled-img-buffer.c
+/// (file-by-file mirror).
+namespace wlood.examples.labwc.src.scaled_buffer.scaled_img_buffer
+
+pub struct ScaledImgBuffer {
+    pub scaled_buffer: wlood.examples.labwc.src.scaled_buffer.scaled_buffer.ScaledBuffer,
+    pub img: wlood.examples.labwc.src.img.img.LabImg,
+    pub width: i64,
+    pub height: i64,
+}
+
+pub fn scaled_img_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, img: wlood.examples.labwc.src.img.img.LabImg, width: i64, height: i64) -> ScaledImgBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "img".clone(), true)
+    sb.img = wlood.examples.labwc.src.img.img.lab_img_copy(img.clone())
+    sb.img_w = width
+    sb.img_h = height
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_request_update(mut s, mut sb, std.Vec.new(), width, height)
+    ScaledImgBuffer { scaled_buffer: sb, img: wlood.examples.labwc.src.img.img.lab_img_copy(img), width, height }
+}
+
+pub fn scaled_img_buffer_equal(a: ScaledImgBuffer, b: ScaledImgBuffer) -> bool {
+    wlood.examples.labwc.src.img.img.lab_img_equal(a.img.clone(), b.img.clone()) && a.width == b.width && a.height == b.height
+}
+
+pub fn scaled_img_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledImgBuffer) {
+    let sb = self_.scaled_buffer.clone()
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_destroy(mut s, mut sb)
+    self_.img = wlood.examples.labwc.src.img.img.lab_img_destroy(self_.img.clone())
+}
+
+test "labwc scaled_img_buffer: create/equal/destroy" {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
+    let img = wlood.examples.labwc.src.img.img.LabImg {
+        kind: wlood.examples.labwc.src.img.img.IMG_PNG, w: 2, h: 2,
+        pixels: std.Vec.filled(4, 0xff00ff00u32),
+        svg_paths: std.Vec.new(), svg_fill: std.Vec.new(), svg_stroke: std.Vec.new(),
+        modifiers: std.Vec.new(), valid: true,
+    }
+    let a = scaled_img_buffer_create(mut s, s.root, img.clone(), 4, 4)
+    let b = scaled_img_buffer_create(mut s, s.root, img.clone(), 4, 4)
+    assert scaled_img_buffer_equal(a.clone(), b.clone())
+    let c = scaled_img_buffer_create(mut s, s.root, img.clone(), 8, 4)
+    assert !scaled_img_buffer_equal(a.clone(), c.clone())
+    scaled_img_buffer_destroy(mut s, mut a.clone())
+    }
+}
