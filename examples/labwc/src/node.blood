@@ -101,7 +101,7 @@ pub fn node_try_ssd_button_from_node(reg: NodeRegistry, node: u64) -> u64 {
 /// destroyed scene node (button descriptors are freed by the
 /// caller via node_try_ssd_button_from_node before removal,
 /// mirroring ssd_button_free in the C destroy handler).
-pub fn node_descriptor_destroy(mut reg: NodeRegistry, node: u64) {
+pub fn handle_node_destroy(mut reg: NodeRegistry, node: u64) {
     let i = find_descriptor(reg.clone(), node)
     if i >= 0 {
         reg.descriptors = reg.descriptors.clone()
@@ -127,7 +127,7 @@ test "labwc node: descriptor create/lookup/destroy" {
     assert node_try_ssd_button_from_node(reg.clone(), 12) == 0
     assert node_layer_surface_from_node(reg.clone(), 11) == 71
     assert node_layer_surface_from_node(reg.clone(), 10) == 0
-    node_descriptor_destroy(mut reg, 10)
+    handle_node_destroy(mut reg, 10)
     assert node_view_from_node(reg.clone(), 10) == 0
     assert node_view_from_node(reg.clone(), 12) == 7
 }
