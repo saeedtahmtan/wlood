@@ -172,16 +172,40 @@ pub fn single_action(kind: ActionKind, arg_num: i64, arg_str: str) -> Vec<Action
 
 fn default_mousebinds() -> Vec<Mousebind> {
     let binds: Vec<Mousebind> = std.Vec.new()
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Move, 0, "".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Left".clone(), action: "DoubleClick".clone(), actions: single_action(ActionKind.ToggleMaximize, 0, "".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.ToggleShade, 0, "".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "window-menu".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Resize, 0, "".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Shade, 0, "".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Unshade, 0, "".clone()) })
+    binds.push(Mousebind { context: "Border".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Border".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Border".clone(), button: "Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Resize, 0, "".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "W-Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "W-Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "W-Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Move, 0, "".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "W-Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "W-Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Frame".clone(), button: "W-Right".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Resize, 0, "".clone()) })
+    binds.push(Mousebind { context: "Titlebar".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Titlebar".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Titlebar".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Unfocus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Titlebar".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Shade, 0, "".clone()) })
+    binds.push(Mousebind { context: "Titlebar".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Unshade, 0, "".clone()) })
+    binds.push(Mousebind { context: "Titlebar".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Title".clone(), button: "Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Move, 0, "".clone()) })
+    binds.push(Mousebind { context: "Title".clone(), button: "Left".clone(), action: "DoubleClick".clone(), actions: single_action(ActionKind.ToggleMaximize, 0, "".clone()) })
+    binds.push(Mousebind { context: "Title".clone(), button: "Right".clone(), action: "Click".clone(), actions: single_action(ActionKind.ShowMenu, 0, "window-menu".clone()) })
+    binds.push(Mousebind { context: "TitleBar".clone(), button: "Right".clone(), action: "Click".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "TitleBar".clone(), button: "Right".clone(), action: "Click".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Close".clone(), button: "Left".clone(), action: "Click".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
+    binds.push(Mousebind { context: "Iconify".clone(), button: "Left".clone(), action: "Click".clone(), actions: single_action(ActionKind.Iconify, 0, "".clone()) })
+    binds.push(Mousebind { context: "Maximize".clone(), button: "Left".clone(), action: "Click".clone(), actions: single_action(ActionKind.ToggleMaximize, 0, "".clone()) })
+    binds.push(Mousebind { context: "Root".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "root-menu".clone()) })
     binds.push(Mousebind { context: "Root".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "root-menu".clone()) })
     binds.push(Mousebind { context: "Root".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "client-list-menu".clone()) })
+    binds.push(Mousebind { context: "Root".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.GoToDesktop, 0, "left".clone()) })
+    binds.push(Mousebind { context: "Root".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.GoToDesktop, 0, "right".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
+    binds.push(Mousebind { context: "Client".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
     binds
 }
 
@@ -641,16 +665,21 @@ fn actions_from_json(v: wlood.compositor.json.Value) -> Vec<ActionCall> {
         let name = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "name"))
         let kind = action_from_name(name)
         let arg_num = 0i64
+        let arg_str = "".clone()
         if wlood.compositor.json.has(item.clone(), "desktop") {
             arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "desktop"))
         }
         if wlood.compositor.json.has(item.clone(), "to") {
-            arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "to"))
+            let tos = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "to"))
+            if tos != "" {
+                arg_str = tos
+            } else {
+                arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "to"))
+            }
         }
         if wlood.compositor.json.has(item.clone(), "arg") {
             arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "arg"))
         }
-        let arg_str = "".clone()
         if wlood.compositor.json.has(item.clone(), "command") {
             arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "command"))
         }

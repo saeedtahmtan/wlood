@@ -25,6 +25,7 @@ pub const DRAW_BUFFER: i64 = 7
 pub const DRAW_ICONBMP: i64 = 8
 
 pub const ZONE_BUTTON: i64 = 4
+pub const ZONE_TITLE: i64 = 5
 pub const BTN_MINIMIZE: i64 = 1
 pub const BTN_MAXIMIZE: i64 = 2
 pub const BTN_CLOSE: i64 = 3
@@ -271,6 +272,15 @@ pub struct App {
     pub cur_applied_uid: u64,
     pub cur_applied_gen: u64,
     pub cur_applied_serial: u32,
+    pub press_ctx: str,
+    pub press_btn: str,
+    pub press_id: u64,
+    pub press_x: f64,
+    pub press_y: f64,
+    pub press_edges: i64,
+    pub pending_click_ctx: str,
+    pub pending_click_win: u64,
+    pub pending_click_btn: str,
     pub last_click_ms: u64,
     pub last_click_win: u64,
     pub last_click_x: f64,
@@ -300,6 +310,8 @@ pub fn create_app(move srv: wlood.examples.blooditor.server.Server) -> App needs
         icon_cache: std.Vec.new(),
         button_down: false,
         cur_applied_uid: 0, cur_applied_gen: 0, cur_applied_serial: 0,
+        press_ctx: "".clone(), press_btn: "".clone(), press_id: 0, press_x: 0.0, press_y: 0.0, press_edges: 0,
+        pending_click_ctx: "".clone(), pending_click_win: 0, pending_click_btn: "".clone(),
         last_click_ms: 0, last_click_win: 0, last_click_x: 0.0, last_click_y: 0.0,
         ui_shell: ui.Window.headless(ui.tokens.Theme.Dark),
         ui_ok: false,
@@ -1362,6 +1374,20 @@ pub fn hit_test(wm: wlood.compositor.wm.Wm, lx: f64, ly: f64) -> (bool, u64, i64
                         }
                     }
                     let _ = th
+                    // Title text area (labwc "Title" context):
+                    // from after the icon to the first button
+                    let bw_s = wm.cfg.border_width
+                    let tx0 = if has_icon(wm.cfg.titlebar_layout.clone()) {
+                        let ir = icon_rect(wm.clone(), t)
+                        ir.x + ir.w + 6
+                    } else {
+                        f.x + bw_s + 6
+                    }
+                    let btns_all = button_rects(wm.clone(), t)
+                    let tx1 = if btns_all.len() > 0 { btns_all[0].1.x } else { f.x + f.w - bw_s }
+                    if lx >= tx0.to_f64() && lx < tx1.to_f64() {
+                        return (true, t.id, ZONE_TITLE, 0)
+                    }
                     return (true, t.id, ZONE_TITLEBAR, 0)
                 }
                 return (true, t.id, ZONE_CONTENT, 0)
@@ -1401,6 +1427,71 @@ pub fn pointer_button(mut app: App, lx: f64, ly: f64, pressed: bool) needs { wlo
     pointer_button_bt(mut app, lx, ly, pressed, "Left".clone(), 0)
 }
 
+fn zone_context(zone: i64, edges: i64) -> str {
+    if zone == ZONE_BORDER {
+        return "Border".clone()
+    }
+    if zone == ZONE_TITLE {
+        return "Title".clone()
+    }
+    if zone == ZONE_TITLEBAR {
+        return "Titlebar".clone()
+    }
+    if zone == ZONE_BUTTON {
+        if edges == BTN_CLOSE {
+            return "Close".clone()
+        }
+        if edges == BTN_MAXIMIZE {
+            return "Maximize".clone()
+        }
+        return "Iconify".clone()
+    }
+    "Client".clone()
+}
+
+fn find_bind_ctx(cfg: wlood.compositor.config.Config, ctx: str, button: str, action: str) -> i64 {
+    let mb = find_mousebind(cfg.clone(), ctx.clone(), button.clone(), action.clone())
+    if mb >= 0 {
+        return mb
+    }
+    // labwc's default table mixes "Titlebar"/"TitleBar" casing
+    if ctx == "Titlebar" {
+        return find_mousebind(cfg, "TitleBar".clone(), button, action)
+    }
+    if ctx == "TitleBar" {
+        return find_mousebind(cfg, "Titlebar".clone(), button, action)
+    }
+    mb
+}
+
+fn exec_bind_actions(mut app: App, mb: i64, grab_id: u64, gx: f64, gy: f64, edges: i64) {
+    if mb < 0 {
+        return
+    }
+    let acts = app.srv.wm.cfg.mousebinds[mb.to_u64()].actions.clone()
+    for a in acts.view_of() {
+        if a.kind is wlood.compositor.config.ActionKind.Move {
+            if grab_id != 0 {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, grab_id)
+                wlood.compositor.wm.begin_move(mut app.srv.wm, grab_id, gx, gy)
+            }
+        } else if a.kind is wlood.compositor.config.ActionKind.Resize {
+            if grab_id != 0 {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, grab_id)
+                wlood.compositor.wm.begin_resize(mut app.srv.wm, grab_id, edges, gx, gy)
+            }
+        } else if a.kind is wlood.compositor.config.ActionKind.Focus {
+            if grab_id != 0 {
+                wlood.compositor.wm.focus_window(mut app.srv.wm, grab_id)
+            } else {
+                wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
+            }
+        } else {
+            wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
+        }
+    }
+}
+
 pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name: str, time_ms: u64) needs { wlood.util.fdpass.FdPass } {
     app.cursor_x = lx
     app.cursor_y = ly
@@ -1408,6 +1499,22 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
     app.srv.wm.cursor_y = ly
     if !pressed {
         app.button_down = false
+        // Click binds fire on release over the same context
+        // (labwc SSD buttons and TitleBar Right Click actions)
+        if app.pending_click_win != 0 {
+            let (f2, id2, zone2, edges2) = hit_test(app.srv.wm.clone(), lx, ly)
+            if f2 && id2 == app.pending_click_win {
+                let ctx2 = zone_context(zone2, edges2)
+                if ctx2 == app.pending_click_ctx {
+                    let mb = find_bind_ctx(app.srv.wm.cfg.clone(), ctx2.clone(), app.pending_click_btn.clone(), "Click")
+                    exec_bind_actions(mut app, mb, id2, lx, ly, edges2)
+                }
+            }
+            app.pending_click_win = 0
+            app.pending_click_ctx = "".clone()
+            app.pending_click_btn = "".clone()
+        }
+        app.press_ctx = "".clone()
         wlood.compositor.wm.end_grab(mut app.srv.wm)
         return
     }
@@ -1433,28 +1540,32 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
     }
     let (found, id, zone, edges) = hit_test(app.srv.wm.clone(), lx, ly)
     if !found {
-        let rmb = find_mousebind(app.srv.wm.cfg.clone(), "Root", btn_name.clone(), "Press")
-        if rmb >= 0 {
-            for a in app.srv.wm.cfg.mousebinds[rmb.to_u64()].actions.view_of() {
-                wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
-            }
-        }
+        // Root context press binds (menus)
+        let rmb = find_bind_ctx(app.srv.wm.cfg.clone(), "Root".clone(), btn_name.clone(), "Press")
+        exec_bind_actions(mut app, rmb, 0, lx, ly, 0)
+        app.press_ctx = "Root".clone()
+        app.press_btn = btn_name.clone()
+        app.press_id = 0
+        app.press_x = lx
+        app.press_y = ly
+        app.press_edges = 0
         return
+    }
+    // Super+button on the frame uses the Frame context (Move/Resize)
+    let ctx = zone_context(zone, edges)
+    if btn_name.starts_with("W-") {
+        ctx = "Frame".clone()
     }
     // Double-click: same window+button within 500ms and a few
     // px re-presses run the zone's DoubleClick bind instead
-    // (labwc default: TitleBar DoubleClick = ToggleMaximize).
+    // (labwc default: Title DoubleClick = ToggleMaximize).
     if btn_name == "Left" && time_ms > 0 && id == app.last_click_win && app.last_click_ms > 0 && time_ms >= app.last_click_ms && time_ms - app.last_click_ms < 500 {
         let ddx = lx - app.last_click_x
         let ddy = ly - app.last_click_y
         if ddx * ddx + ddy * ddy < 100.0 {
-            let dctx = if zone == ZONE_TITLEBAR { "TitleBar" } else if zone == ZONE_BORDER { "Frame" } else { "Client" }
-            let dmb = find_mousebind(app.srv.wm.cfg.clone(), dctx, "Left", "DoubleClick")
+            let dmb = find_bind_ctx(app.srv.wm.cfg.clone(), ctx.clone(), "Left".clone(), "DoubleClick")
             if dmb >= 0 {
-                let dacts = app.srv.wm.cfg.mousebinds[dmb.to_u64()].actions.clone()
-                for a in dacts.view_of() {
-                    wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
-                }
+                exec_bind_actions(mut app, dmb, id, lx, ly, edges)
                 app.last_click_win = 0
                 return
             }
@@ -1466,63 +1577,30 @@ pub fn pointer_button_bt(mut app: App, lx: f64, ly: f64, pressed: bool, btn_name
         app.last_click_x = lx
         app.last_click_y = ly
     }
-    // Mousebind layer (labwc contexts): TitleBar/Frame/Client
-    // Left+Press binds override the built-in zone behavior.
-    let ctx = if zone == ZONE_TITLEBAR { "TitleBar" } else if zone == ZONE_BORDER { "Frame" } else { "Client" }
-    let mb = find_mousebind(app.srv.wm.cfg.clone(), ctx, btn_name.clone(), "Press")
-    if mb < 0 {
-        // labwc Frame binds are Drag actions (begin on motion);
-        // our grabs begin at press, so accept the Drag bind here.
-        mb = find_mousebind(app.srv.wm.cfg.clone(), ctx, btn_name.clone(), "Drag")
-    }
-    if mb >= 0 {
-        let acts = app.srv.wm.cfg.mousebinds[mb.to_u64()].actions.clone()
-        let handled = false
-        for a in acts.view_of() {
-            if a.kind is wlood.compositor.config.ActionKind.Move {
-                wlood.compositor.wm.focus_window(mut app.srv.wm, id)
-                wlood.compositor.wm.begin_move(mut app.srv.wm, id, lx, ly)
-                handled = true
-            }
-            if a.kind is wlood.compositor.config.ActionKind.Resize {
-                wlood.compositor.wm.focus_window(mut app.srv.wm, id)
-                wlood.compositor.wm.begin_resize(mut app.srv.wm, id, edges, lx, ly)
-                handled = true
-            }
-            if a.kind is wlood.compositor.config.ActionKind.Focus {
-                wlood.compositor.wm.focus_window(mut app.srv.wm, id)
-                handled = true
-            }
-            if !handled || (a.kind is wlood.compositor.config.ActionKind.ShowMenu) || (a.kind is wlood.compositor.config.ActionKind.ToggleMaximize) || (a.kind is wlood.compositor.config.ActionKind.ToggleShade) || (a.kind is wlood.compositor.config.ActionKind.CloseWindow) {
-                wlood.compositor.wm.dispatch_action(mut app.srv.wm, a.kind, a.arg_num, a.arg_str.clone())
-                handled = true
-            }
-        }
-        if handled && zone != ZONE_BUTTON {
-            return
-        }
-    }
-    wlood.compositor.wm.focus_window(mut app.srv.wm, id)
-    if btn_name != "Left" && zone != ZONE_BUTTON {
-        return
-    }
+    // Record press context: Drag binds fire on first motion,
+    // Click binds (buttons) on release - labwc model.
+    app.press_ctx = ctx.clone()
+    app.press_btn = btn_name.clone()
+    app.press_id = id
+    app.press_x = lx
+    app.press_y = ly
+    app.press_edges = edges
     if zone == ZONE_BUTTON {
-        if edges == BTN_CLOSE {
-            wlood.compositor.wm.close_window(mut app.srv.wm, id)
-        }
-        if edges == BTN_MAXIMIZE {
-            wlood.compositor.wm.toggle_maximize(mut app.srv.wm, id)
-        }
-        if edges == BTN_MINIMIZE {
-            wlood.compositor.wm.set_minimized(mut app.srv.wm, id, true)
-        }
+        app.pending_click_ctx = ctx.clone()
+        app.pending_click_win = id
+        app.pending_click_btn = btn_name.clone()
+        wlood.compositor.wm.focus_window(mut app.srv.wm, id)
         return
     }
-    if zone == ZONE_TITLEBAR {
-        wlood.compositor.wm.begin_move(mut app.srv.wm, id, lx, ly)
-    }
-    if zone == ZONE_BORDER {
-        wlood.compositor.wm.begin_resize(mut app.srv.wm, id, edges, lx, ly)
+    let mb = find_bind_ctx(app.srv.wm.cfg.clone(), ctx.clone(), btn_name.clone(), "Press")
+    if mb >= 0 {
+        exec_bind_actions(mut app, mb, id, lx, ly, edges)
+        if app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
+            app.press_ctx = "".clone()
+        }
+    } else {
+        // No Press bind: labwc still focuses the pressed view
+        wlood.compositor.wm.focus_window(mut app.srv.wm, id)
     }
 }
 
@@ -1531,6 +1609,24 @@ pub fn pointer_motion(mut app: App, lx: f64, ly: f64) {
     app.cursor_y = ly
     app.srv.wm.cursor_x = lx
     app.srv.wm.cursor_y = ly
+    // Drag binds fire on first motion after a press in their
+    // context (labwc pressed_in_context), grabbing with the
+    // press position as the anchor.
+    if app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE && app.button_down && app.press_ctx != "" {
+        let dmb = find_bind_ctx(app.srv.wm.cfg.clone(), app.press_ctx.clone(), app.press_btn.clone(), "Drag")
+        let pid = app.press_id
+        let px0 = app.press_x
+        let py0 = app.press_y
+        let pe = app.press_edges
+        app.press_ctx = "".clone()
+        if dmb >= 0 {
+            exec_bind_actions(mut app, dmb, pid, px0, py0, pe)
+        }
+        if app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
+            wlood.compositor.wm.grab_motion(mut app.srv.wm, lx, ly)
+            return
+        }
+    }
     if app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
         if !app.button_down {
             // Stale grab (release was lost): end it instead of
@@ -2133,7 +2229,13 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
         }
         if ev.kind == 4 {
             let was_grabbing = app.srv.wm.grab_mode != wlood.compositor.wm.GRAB_NONE
-            pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, button_name(ev.button), ev.time)
+            let bname0 = button_name(ev.button)
+            let bname = if (wm_mods(app.kb_mods) & wlood.compositor.config.MOD_SUPER) != 0 && (bname0 == "Left" || bname0 == "Right") {
+                "W-${bname0}"
+            } else {
+                bname0
+            }
+            pointer_button_bt(mut app, app.cursor_x, app.cursor_y, ev.state == 1, bname, ev.time)
             if app.perf_on {
                 let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor dbg button code=${ev.button} state=${ev.state} at ${app.cursor_x},${app.cursor_y} grab=${app.srv.wm.grab_mode} focused=${app.srv.wm.focused_id} nwin=${app.srv.wm.windows.len()}\n"))? } catch { _ => {} }
             }
@@ -2175,7 +2277,7 @@ pub fn drain_host_input(mut app: App) needs { wlood.util.fdpass.FdPass, wlood.ut
                 "Up"
             }
             let (sfound, _sid, szone, _se) = hit_test(app.srv.wm.clone(), app.cursor_x, app.cursor_y)
-            let sctx = if !sfound { "Root" } else if szone == ZONE_TITLEBAR { "TitleBar" } else if szone == ZONE_BORDER { "Frame" } else { "Client" }
+            let sctx = if !sfound { "Root" } else if szone == ZONE_TITLE { "Title" } else if szone == ZONE_TITLEBAR { "Titlebar" } else if szone == ZONE_BORDER { "Border" } else { "Client" }
             let smb = find_mousebind(app.srv.wm.cfg.clone(), sctx, dir.clone(), "Scroll")
             if smb >= 0 {
                 let sacts = app.srv.wm.cfg.mousebinds[smb.to_u64()].actions.clone()
@@ -2294,10 +2396,13 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     pointer_button(mut app, 700.0, 200.0, false)
     // titlebar of win1 (y=45 is in titlebar band 28..60, x=200 content-x range)
     let (found, hid, zone, _e) = hit_test(app.srv.wm.clone(), 200.0, 45.0)
-    assert found && hid == 1 && zone == ZONE_TITLEBAR
+    assert found && hid == 1 && zone == ZONE_TITLE
     pointer_button(mut app, 200.0, 45.0, true)
-    assert app.srv.wm.focused_id == 1 && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_MOVE
+    // labwc: press on Title only focuses; the Move grab starts
+    // on the first drag motion (Title Left Drag = Move)
+    assert app.srv.wm.focused_id == 1 && app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE
     pointer_motion(mut app, 250.0, 95.0)
+    assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_MOVE
     pointer_button(mut app, 250.0, 95.0, false)
     let w1 = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
     assert app.srv.wm.windows[w1.to_u64()].x == 150 && app.srv.wm.windows[w1.to_u64()].y == 110
@@ -2305,8 +2410,9 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     let (f2, _id2, z2, edges2) = hit_test(app.srv.wm.clone(), 550.5, 200.0)
     assert f2 && z2 == ZONE_BORDER && (edges2 & wlood.compositor.wm.EDGE_RIGHT) != 0
     pointer_button(mut app, 550.5, 200.0, true)
-    assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE
+    assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE
     pointer_motion(mut app, 602.0, 200.0)
+    assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE
     pointer_button(mut app, 602.0, 200.0, false)
     assert app.srv.wm.windows[w1.to_u64()].w == 451
     // miss
@@ -2466,6 +2572,8 @@ test "blooditor ssd: icon/text/buttons in draw list, button hit actions, title t
         let (found, hid, zone, bk) = hit_test(app.srv.wm.clone(), (close_r.x + close_r.w / 2).to_f64(), (close_r.y + close_r.h / 2).to_f64())
         assert found && hid == 1 && zone == ZONE_BUTTON && bk == BTN_CLOSE
         pointer_button(mut app, (close_r.x + close_r.w / 2).to_f64(), (close_r.y + close_r.h / 2).to_f64(), true)
+        // labwc SSD buttons act on Click (release), not press
+        pointer_button(mut app, (close_r.x + close_r.w / 2).to_f64(), (close_r.y + close_r.h / 2).to_f64(), false)
         assert app.srv.wm.close_requests.len() == 1 && app.srv.wm.windows.len() == 0
         // layout parsing mirror
         assert layout_buttons("icon:iconify,max,close".clone()).len() == 3
@@ -2544,6 +2652,35 @@ test "blooditor focus models + doubleclick maximize" {
         let wi = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
         assert app.srv.wm.windows[wi.to_u64()].maximized
         pointer_button_bt(mut app, 202.0, 46.0, false, "Left".clone(), 1250)
+        destroy_app(move app)
+    }
+}
+
+test "blooditor client drag does not move window; button release-off does not close" {
+    provide { ui.WindowHost, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.mem.Arena, wlood.util.egl.EglShim } {
+        let cfg = wlood.compositor.config.default_config()
+        let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+        let srv = wlood.examples.blooditor.server.create_server(move wm)
+        let app = create_app(move srv)
+        wlood.compositor.wm.add_window(mut app.srv.wm, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+        // Press in client content and drag: labwc Client has no
+        // Drag bind, so the window must not move (text selection
+        // belongs to the client)
+        pointer_button_bt(mut app, 300.0, 200.0, true, "Left".clone(), 100)
+        pointer_motion(mut app, 400.0, 300.0)
+        assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_NONE
+        pointer_button_bt(mut app, 400.0, 300.0, false, "Left".clone(), 150)
+        let wi = wlood.compositor.wm.window_index(app.srv.wm.windows.clone(), 1)
+        assert app.srv.wm.windows[wi.to_u64()].x == 100 && app.srv.wm.windows[wi.to_u64()].y == 60
+        // Press close button but release off it: no close
+        let win = app.srv.wm.windows[wi.to_u64()].clone()
+        let btns = button_rects(app.srv.wm.clone(), win)
+        let close_r = btns[2].1
+        let cx = (close_r.x + close_r.w / 2).to_f64()
+        let cy = (close_r.y + close_r.h / 2).to_f64()
+        pointer_button_bt(mut app, cx, cy, true, "Left".clone(), 1000)
+        pointer_button_bt(mut app, cx - 60.0, cy, false, "Left".clone(), 1050)
+        assert app.srv.wm.windows.len() == 1 && app.srv.wm.close_requests.len() == 0
         destroy_app(move app)
     }
 }

@@ -296,6 +296,15 @@ pub fn close_window(mut wm: Wm, id: u64) {
 // -- SSD geometry --
 
 /// Outer frame rect: border on sides/bottom, titlebar on top.
+pub fn frame_rect_cfg(cfg: wlood.compositor.config.Config, win: Window) -> Rect {
+    if !win.decorations {
+        return Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+    }
+    let bw = cfg.border_width
+    let th = cfg.titlebar_height
+    Rect { x: win.x - bw, y: win.y - bw - th, w: win.w + 2 * bw, h: win.h + th + 2 * bw }
+}
+
 pub fn frame_rect(wm: Wm, win: Window) -> Rect {
     if !win.decorations {
         return Rect { x: win.x, y: win.y, w: win.w, h: win.h }
@@ -1260,7 +1269,22 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
             cycle_release(mut wm)
         }
         wlood.compositor.config.ActionKind.GoToDesktop => {
-            go_to_desktop(mut wm, arg_num - 1)
+            // labwc: arg may be a relative direction with wrap
+            if arg_str == "left" || arg_str == "prev" || arg_str == "up" {
+                let n = wm.cfg.desktops.len().to_i64()
+                if n > 0 {
+                    let cur = wm.desktop
+                    let dest = if cur - 1 < 0 { n - 1 } else { cur - 1 }
+                    go_to_desktop(mut wm, dest)
+                }
+            } else if arg_str == "right" || arg_str == "next" || arg_str == "down" {
+                let n = wm.cfg.desktops.len().to_i64()
+                if n > 0 {
+                    go_to_desktop(mut wm, (wm.desktop + 1) % n)
+                }
+            } else {
+                go_to_desktop(mut wm, arg_num - 1)
+            }
         }
         wlood.compositor.config.ActionKind.SendToDesktop => {
             if fid != 0 {
