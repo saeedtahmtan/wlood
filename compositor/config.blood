@@ -139,6 +139,7 @@ pub struct Config {
     pub border_width: i64,
     pub titlebar_height: i64,
     pub corner_radius: i64,
+    pub resize_minimum_area: i64,
     pub gap: i64,
     pub placement_policy: str,
     /// Cascade placement offsets (labwc default policy).
@@ -233,7 +234,7 @@ pub fn default_config() -> Config {
     fonts.push(font_default("MenuItem".clone()))
     fonts.push(font_default("OnScreenDisplay".clone()))
     Config {
-        border_width: 1, titlebar_height: 28, corner_radius: 8, gap: 0,
+        border_width: 1, titlebar_height: 28, corner_radius: 8, resize_minimum_area: 8, gap: 0,
         placement_policy: "cascade".clone(),
         cascade_x: 32, cascade_y: 32,
         desktops, keybinds: binds, rules: std.Vec.new(),
@@ -763,6 +764,10 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(th.clone(), "borderWidth") {
             cfg.border_width = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "borderWidth"))
+        }
+        if wlood.compositor.json.has(th.clone(), "resizeMinimumArea") {
+            let rma = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "resizeMinimumArea"))
+            cfg.resize_minimum_area = if rma < 0 { 0 } else { rma }
         }
         if wlood.compositor.json.has(th.clone(), "borderColor") {
             let (okc, c) = hex_color(wlood.compositor.json.as_str(wlood.compositor.json.get(th.clone(), "borderColor")))

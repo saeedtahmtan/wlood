@@ -1,0 +1,93 @@
+/// Ported line-by-line from labwc src/ssd/ssd-border.c
+/// (file-by-file mirror). Scene rects become absolute
+/// layout Rects; active/inactive subtrees collapse to one
+/// rect set (color chosen by caller from focus state).
+/// ssd_get_corner_width lives in ssd.c; corner_width here
+/// mirrors it: MAX(rc.corner_radius, 5).
+namespace wlood.examples.labwc.src.ssd.ssd_border
+
+pub struct BorderRects {
+    pub left: wlood.compositor.wm.Rect,
+    pub right: wlood.compositor.wm.Rect,
+    pub bottom: wlood.compositor.wm.Rect,
+    pub top: wlood.compositor.wm.Rect,
+    pub enabled: bool,
+}
+
+fn corner_width(cfg: wlood.compositor.config.Config) -> i64 {
+    if cfg.corner_radius > 5 { cfg.corner_radius } else { 5 }
+}
+
+fn titlebar_h(cfg: wlood.compositor.config.Config, win: wlood.compositor.wm.Window) -> i64 {
+    if win.decorations { cfg.titlebar_height } else { 0 }
+}
+
+pub fn ssd_border_create(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, squared: bool) -> BorderRects {
+    ssd_border_update(wm.clone(), win.clone(), squared)
+}
+
+/// Border geometry in layout coords. Non-tiled (rounded):
+/// sides span content height only, top border is shortened
+/// by the corner width on both ends. Tiled/squared or zero
+/// titlebar height: full border rectangle.
+pub fn ssd_border_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, squared: bool) -> BorderRects {
+    let cfg = wm.cfg.clone()
+    let bw = cfg.border_width
+    let th = titlebar_h(cfg.clone(), win.clone())
+    let eff_h = if win.shaded { 0 } else { win.h }
+    let width = win.w
+    let height = eff_h
+    let full_width = width + 2 * bw
+    let cw = corner_width(cfg.clone())
+    let side_height = if squared { height + th } else { height }
+    let side_y = if squared { -th } else { 0 }
+    let full_top = th <= 0 || squared
+    let top_width = if full_top {
+        full_width
+    } else if width - 2 * cw > 0 {
+        width - 2 * cw
+    } else {
+        0
+    }
+    let top_x = if full_top { 0 } else { bw + cw }
+    let enabled = !win.maximized
+    BorderRects {
+        left: wlood.compositor.wm.Rect { x: win.x - bw, y: win.y + side_y, w: bw, h: side_height },
+        right: wlood.compositor.wm.Rect { x: win.x + width, y: win.y + side_y, w: bw, h: side_height },
+        bottom: wlood.compositor.wm.Rect { x: win.x - bw, y: win.y + height, w: full_width, h: bw },
+        top: wlood.compositor.wm.Rect { x: win.x - bw + top_x, y: win.y - th - bw, w: top_width, h: bw },
+        enabled,
+    }
+}
+
+pub fn ssd_border_destroy(mut b: BorderRects) {
+    let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    b.left = zero.clone()
+    b.right = zero.clone()
+    b.bottom = zero.clone()
+    b.top = zero.clone()
+    b.enabled = false
+}
+
+test "labwc ssd_border: rounded top shortened, squared full, maximized disabled" {
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let wm2 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    let win = wm2.windows[0].clone()
+    // corner width = max(8,5)=8; top width = 400-16=384 at x=99+1+8=108? win.x-bw+top_x=100-1+9=108
+    let b = ssd_border_create(wm2.clone(), win.clone(), false)
+    assert b.enabled
+    assert b.left.x == 99 && b.left.y == 60 && b.left.w == 1 && b.left.h == 300
+    assert b.right.x == 500 && b.right.w == 1
+    assert b.bottom.x == 99 && b.bottom.y == 360 && b.bottom.w == 402 && b.bottom.h == 1
+    assert b.top.x == 108 && b.top.y == 31 && b.top.w == 384 && b.top.h == 1
+    // squared (tiled): sides extend over titlebar, top is full width
+    let b2 = ssd_border_update(wm2.clone(), win.clone(), true)
+    assert b2.left.y == 32 && b2.left.h == 328
+    assert b2.top.x == 99 && b2.top.w == 402
+    // maximized: border tree disabled
+    let win3 = win.clone()
+    win3.maximized = true
+    let b3 = ssd_border_update(wm2.clone(), win3.clone(), false)
+    assert !b3.enabled
+}

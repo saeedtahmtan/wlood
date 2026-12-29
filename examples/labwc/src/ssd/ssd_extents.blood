@@ -1,0 +1,135 @@
+/// Ported line-by-line from labwc src/ssd/ssd-extents.c
+/// (file-by-file mirror). Scene rects become absolute
+/// layout Rects; the single output usable area is the WM
+/// work area. ExtentRects are the invisible resize grab
+/// areas widened to rc.resize_minimum_area (default 8).
+namespace wlood.examples.labwc.src.ssd.ssd_extents
+
+pub struct ExtentRect {
+    pub rect: wlood.compositor.wm.Rect,
+    pub enabled: bool,
+}
+
+pub struct Extents {
+    pub top: ExtentRect,
+    pub left: ExtentRect,
+    pub right: ExtentRect,
+    pub bottom: ExtentRect,
+    pub enabled: bool,
+}
+
+fn disabled_rect() -> ExtentRect {
+    ExtentRect { rect: wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }, enabled: false }
+}
+
+fn border_extent_width(cfg: wlood.compositor.config.Config) -> i64 {
+    let a = cfg.resize_minimum_area
+    let b = cfg.border_width
+    let m = if a > b { a } else { b }
+    if m < 0 { 0 } else { m }
+}
+
+fn titlebar_h(cfg: wlood.compositor.config.Config, win: wlood.compositor.wm.Window) -> i64 {
+    if win.decorations { cfg.titlebar_height } else { 0 }
+}
+
+/// Tree origin in layout coords: content origin shifted by
+/// (-border_width, -(titlebar.height + border_width)).
+fn extents_base(cfg: wlood.compositor.config.Config, win: wlood.compositor.wm.Window) -> (i64, i64) {
+    let bw = border_extent_width(cfg.clone())
+    (win.x - bw, win.y - (titlebar_h(cfg.clone(), win.clone()) + bw))
+}
+
+pub fn resize_extent_within_usable(usable: wlood.compositor.wm.Rect, x: i64, y: i64, w: i64, h: i64) -> ExtentRect {
+    let ix1 = if x > usable.x { x } else { usable.x }
+    let iy1 = if y > usable.y { y } else { usable.y }
+    let ix2a = x + w
+    let iy2a = y + h
+    let ix2b = usable.x + usable.w
+    let iy2b = usable.y + usable.h
+    let ix2 = if ix2a < ix2b { ix2a } else { ix2b }
+    let iy2 = if iy2a < iy2b { iy2a } else { iy2b }
+    if ix2 <= ix1 || iy2 <= iy1 {
+        return disabled_rect()
+    }
+    ExtentRect { rect: wlood.compositor.wm.Rect { x: ix1, y: iy1, w: ix2 - ix1, h: iy2 - iy1 }, enabled: true }
+}
+
+pub fn ssd_extents_create(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> Extents {
+    let ext = Extents {
+        top: disabled_rect(), left: disabled_rect(),
+        right: disabled_rect(), bottom: disabled_rect(),
+        enabled: !(win.fullscreen || win.maximized),
+    }
+    ssd_extents_update(wm.clone(), win.clone(), ext.clone())
+}
+
+pub fn ssd_extents_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, ext_in: Extents) -> Extents {
+    let ext = ext_in.clone()
+    if win.fullscreen || win.maximized {
+        ext.enabled = false
+        ext.top = disabled_rect()
+        ext.left = disabled_rect()
+        ext.right = disabled_rect()
+        ext.bottom = disabled_rect()
+        return ext.clone()
+    }
+    ext.enabled = true
+    let cfg = wm.cfg.clone()
+    let bw = cfg.border_width
+    let th = titlebar_h(cfg.clone(), win.clone())
+    let eff_h = if win.shaded { 0 } else { win.h }
+    let full_h = eff_h + bw * 2 + th
+    let full_w = win.w + 2 * bw
+    let extended = if cfg.resize_minimum_area - bw > 0 { cfg.resize_minimum_area - bw } else { 0 }
+    let (base_x, base_y) = extents_base(cfg.clone(), win.clone())
+    // Usable area translated into extents coordinates, then
+    // each rect computed there and translated back (net effect
+    // is intersecting the absolute rect with the usable area).
+    let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    let usable_local = wlood.compositor.wm.Rect { x: usable.x - base_x, y: usable.y - base_y, w: usable.w, h: usable.h }
+    let top_l = resize_extent_within_usable(usable_local.clone(), 0, 0, full_w + extended * 2, extended)
+    let left_l = resize_extent_within_usable(usable_local.clone(), 0, extended, extended, full_h)
+    let right_l = resize_extent_within_usable(usable_local.clone(), extended + full_w, extended, extended, full_h)
+    let bottom_l = resize_extent_within_usable(usable_local.clone(), 0, extended + full_h, full_w + extended * 2, extended)
+    ext.top = shift(top_l.clone(), base_x, base_y)
+    ext.left = shift(left_l.clone(), base_x, base_y)
+    ext.right = shift(right_l.clone(), base_x, base_y)
+    ext.bottom = shift(bottom_l.clone(), base_x, base_y)
+    ext.clone()
+}
+
+fn shift(e: ExtentRect, dx: i64, dy: i64) -> ExtentRect {
+    if !e.enabled {
+        return e.clone()
+    }
+    ExtentRect { rect: wlood.compositor.wm.Rect { x: e.rect.x + dx, y: e.rect.y + dy, w: e.rect.w, h: e.rect.h }, enabled: true }
+}
+
+pub fn ssd_extents_destroy(mut ext: Extents) {
+    ext.top = disabled_rect()
+    ext.left = disabled_rect()
+    ext.right = disabled_rect()
+    ext.bottom = disabled_rect()
+    ext.enabled = false
+}
+
+test "labwc ssd_extents: invisible grab areas extend past 1px border to 8px minimum" {
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let wm2 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    let win = wm2.windows[0].clone()
+    let ext = ssd_extents_create(wm2.clone(), win.clone())
+    assert ext.enabled
+    // border 1, resize_min 8 -> extended 7; frame x=99,y=31 (titlebar 28+border)
+    // extents tree base (92, 60-(28+8)=24); left rect abs x=92 w=7 (99-7..99)
+    assert ext.left.enabled && ext.left.rect.x == 92 && ext.left.rect.w == 7 && ext.left.rect.y == 31
+    assert ext.right.enabled && ext.right.rect.x == 501 && ext.right.rect.w == 7
+    assert ext.top.enabled && ext.top.rect.y == 24 && ext.top.rect.h == 7
+    assert ext.bottom.enabled && ext.bottom.rect.y == 361 && ext.bottom.rect.h == 7
+    // maximized disables all
+    let win2 = win.clone()
+    win2.maximized = true
+    let ext2 = ssd_extents_create(wm2.clone(), win2.clone())
+    assert !ext2.enabled && !ext2.left.enabled
+}
