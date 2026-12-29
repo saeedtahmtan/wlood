@@ -43,9 +43,9 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/string-helpers.c | examples/labwc/src/common/string_helpers.blood | 210 | ported |
 | src/common/xml.c | examples/labwc/src/common/xml.blood | 195 | pending |
 | src/config/accel.c | examples/labwc/src/config/accel.blood | 104 | pending |
-| src/config/keybind.c | examples/labwc/src/config/keybind.blood | 222 | pending |
+| src/config/keybind.c | examples/labwc/src/config/keybind.blood | 222 | ported |
 | src/config/libinput.c | examples/labwc/src/config/libinput.blood | 100 | pending |
-| src/config/mousebind.c | examples/labwc/src/config/mousebind.blood | 131 | pending |
+| src/config/mousebind.c | examples/labwc/src/config/mousebind.blood | 131 | ported |
 | src/config/rcxml.c | examples/labwc/src/config/rcxml.blood | 2204 | pending |
 | src/config/session.c | examples/labwc/src/config/session.blood | 348 | pending |
 | src/config/tablet-tool.c | examples/labwc/src/config/tablet_tool.blood | 17 | ported |

@@ -56,5 +56,7 @@ shareable extern service Xkb {
     fn map_mod_get_index(keymap: u64, name: std.ffi.CStr) -> u32 = "wlood_xkb_map_mod_get_index"
     fn keymap_get_as_string(keymap: u64, mut out: [u8]) -> i64 = "wlood_xkb_keymap_get_as_string"
     fn keysym_from_name(name: std.ffi.CStr) -> u32 = "wlood_xkb_keysym_from_name"
+    fn keysym_to_lower(sym: u32) -> u32 = "wlood_xkb_keysym_to_lower"
+    fn utf32_to_keysym(cp: u32) -> u32 = "wlood_xkb_utf32_to_keysym"
     fn keymap_new_from_names(ctx: u64, rules: std.ffi.CStr, model: std.ffi.CStr, layout: std.ffi.CStr, variant: std.ffi.CStr, options: std.ffi.CStr) -> u64 = "wlood_xkb_keymap_new_from_names"
 }

@@ -20,7 +20,7 @@ typedef int (*led_active_fn)(void *, uint32_t);
 typedef uint32_t (*map_led_get_index_fn)(void *, const char *);
 typedef uint32_t (*map_mod_get_index_fn)(void *, const char *);
 typedef char *(*keymap_get_as_string_fn)(void *, int);
-typedef uint32_t (*keysym_from_name_fn)(const char *);
+typedef uint32_t (*keysym_from_name_fn)(const char *, int);
 typedef void (*free_fn)(void *);
 
 static void *g_lib;
@@ -169,5 +169,25 @@ unsigned long wlood_xkb_keymap_new_from_names(unsigned long ctx, const char *rul
 
 unsigned int wlood_xkb_keysym_from_name(const char *name) {
     if (!load_lib() || !p_keysym_from_name) return 0;
-    return p_keysym_from_name(name);
+    /* XKB_KEYSYM_CASE_INSENSITIVE, as labwc keybind_create uses */
+    return p_keysym_from_name(name, 1);
+}
+
+typedef unsigned int (*keysym_to_lower_fn)(unsigned int);
+typedef unsigned int (*utf32_to_keysym_fn)(unsigned int);
+
+unsigned int wlood_xkb_keysym_to_lower(unsigned int sym) {
+    if (!load_lib()) return sym;
+    static keysym_to_lower_fn p_to_lower;
+    if (!p_to_lower) p_to_lower = (keysym_to_lower_fn)dlsym(g_lib, "xkb_keysym_to_lower");
+    if (!p_to_lower) return sym;
+    return p_to_lower(sym);
+}
+
+unsigned int wlood_xkb_utf32_to_keysym(unsigned int cp) {
+    if (!load_lib()) return 0;
+    static utf32_to_keysym_fn p_utf32;
+    if (!p_utf32) p_utf32 = (utf32_to_keysym_fn)dlsym(g_lib, "xkb_utf32_to_keysym");
+    if (!p_utf32) return 0;
+    return p_utf32(cp);
 }

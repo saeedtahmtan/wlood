@@ -1,0 +1,292 @@
+/// Ported line-by-line from labwc src/config/keybind.c
+/// (file-by-file mirror). Modifiers use wlood.compositor
+/// .config bits (ALT/CTRL/SHIFT/SUPER/MOD3/MOD5). Keycodes
+/// update is data-driven (per-layout keycode->syms lists)
+/// instead of walking an xkb_keymap via iterator callback.
+namespace wlood.examples.labwc.src.config.keybind
+
+pub const MAX_KEYSYMS: i64 = 32
+pub const MAX_KEYCODES: i64 = 16
+pub const XKB_KEY_NOSYMBOL: u32 = 0
+
+pub fn parse_modifier(symname: str) -> u32 {
+    // Mod2 == NumLock (not a bindable modifier here)
+    if symname == "S" {
+        wlood.compositor.config.MOD_SHIFT
+    } else if symname == "C" {
+        wlood.compositor.config.MOD_CTRL
+    } else if symname == "A" || symname == "Mod1" {
+        wlood.compositor.config.MOD_ALT
+    } else if symname == "W" || symname == "Mod4" {
+        wlood.compositor.config.MOD_SUPER
+    } else if symname == "M" || symname == "Mod5" {
+        wlood.compositor.config.MOD_MOD5
+    } else if symname == "H" || symname == "Mod3" {
+        wlood.compositor.config.MOD_MOD3
+    } else {
+        0
+    }
+}
+
+pub struct Keybind {
+    pub modifiers: u32,
+    pub keysyms: Vec<u32>,
+    pub use_syms_only: bool,
+    pub keycodes: Vec<u32>,
+    pub keycodes_layout: i64,
+    pub allow_when_locked: bool,
+    pub on_release: bool,
+    pub override_inhibition: bool,
+}
+
+pub fn new_keybind() -> Keybind {
+    Keybind {
+        modifiers: 0,
+        keysyms: std.Vec.new(),
+        use_syms_only: false,
+        keycodes: std.Vec.new(),
+        keycodes_layout: -1,
+        allow_when_locked: false,
+        on_release: false,
+        override_inhibition: false,
+    }
+}
+
+/// Split on '-' keeping empty tokens, then apply labwc's
+/// empty-token rule: an empty token followed by another
+/// empty token is skipped; a lone empty becomes "-".
+/// ("W--" -> ["W", "-"], "-" -> ["-"])
+pub fn keybind_split(spec: str) -> Vec<str> {
+    let bytes: [u8] = spec
+    let raw: Vec<str> = std.Vec.new()
+    let start = 0u64
+    let i = 0u64
+    while i <= bytes.len() {
+        if i == bytes.len() || bytes[i] == 45 {
+            raw.push(str.from_utf8_lossy(bytes[start .. i]))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    let out: Vec<str> = std.Vec.new()
+    let j = 0u64
+    while j < raw.len() {
+        let tok = raw[j].clone()
+        if tok.len() == 0 {
+            let next_empty = j + 1 < raw.len() && raw[j + 1].len() == 0
+            if !next_empty {
+                out.push("-".clone())
+            }
+        } else {
+            out.push(tok)
+        }
+        j = j + 1
+    }
+    out
+}
+
+pub fn keybind_the_same(a: Keybind, b: Keybind) -> bool {
+    if a.modifiers != b.modifiers || a.keysyms.len() != b.keysyms.len() {
+        return false
+    }
+    let i = 0u64
+    while i < a.keysyms.len() {
+        if a.keysyms[i] != b.keysyms[i] {
+            return false
+        }
+        i = i + 1
+    }
+    true
+}
+
+pub fn keybind_contains_keycode(kb: Keybind, keycode: u32) -> bool {
+    for c in kb.keycodes.view_of() {
+        if c == keycode {
+            return true
+        }
+    }
+    false
+}
+
+pub fn keybind_contains_keysym(kb: Keybind, keysym: u32) -> bool {
+    for s in kb.keysyms.view_of() {
+        if s == keysym {
+            return true
+        }
+    }
+    false
+}
+
+fn keybind_contains_any_keysym(kb: Keybind, syms: Vec<u32>) -> bool {
+    for s in syms.view_of() {
+        if keybind_contains_keysym(kb.clone(), s) {
+            return true
+        }
+    }
+    false
+}
+
+/// One keymap key's syms for one layout applied to all binds
+/// (C update_keycodes_iter rules).
+pub fn update_keycodes_iter(binds_in: Vec<Keybind>, layout: i64, key: u32, syms: Vec<u32>) -> Vec<Keybind> {
+    let binds = binds_in.clone()
+    if syms.len() == 0 {
+        return binds.clone()
+    }
+    let i = 0u64
+    while i < binds.len() {
+        let kb = binds[i].clone()
+        if kb.keycodes_layout >= 0 && kb.keycodes_layout != layout {
+            i = i + 1
+            continue
+        }
+        if kb.use_syms_only {
+            i = i + 1
+            continue
+        }
+        if keybind_contains_any_keysym(kb.clone(), syms.clone()) {
+            if keybind_contains_keycode(kb.clone(), key) {
+                i = i + 1
+                continue
+            }
+            if kb.keycodes.len().to_i64() >= MAX_KEYCODES {
+                i = i + 1
+                continue
+            }
+            let entry = binds[i].clone()
+            entry.keycodes.push(key)
+            entry.keycodes_layout = layout
+            binds[i] = entry
+        }
+        i = i + 1
+    }
+    binds.clone()
+}
+
+/// Reset keycodes and re-derive them per layout. layouts[k]
+/// is a list of (keycode, syms-at-level-0) pairs.
+pub fn keybind_update_keycodes(binds_in: Vec<Keybind>, layouts: Vec<Vec<(u32, Vec<u32>)>>) -> Vec<Keybind> {
+    let binds = binds_in.clone()
+    let i = 0u64
+    while i < binds.len() {
+        let entry = binds[i].clone()
+        entry.keycodes = std.Vec.new()
+        entry.keycodes_layout = -1
+        binds[i] = entry
+        i = i + 1
+    }
+    let out = binds.clone()
+    let li = 0u64
+    while li < layouts.len() {
+        for (key, syms) in layouts[li].view_of() {
+            let next = update_keycodes_iter(out.clone(), li.to_i64(), key, syms.clone())
+            out = next
+        }
+        li = li + 1
+    }
+    out.clone()
+}
+
+fn utf8_first_codepoint(s: str) -> (bool, u32) {
+    let bytes: [u8] = s
+    if bytes.len() == 0 {
+        return (false, 0)
+    }
+    let b0 = bytes[0]
+    if b0 < 128 {
+        if bytes.len() == 1 {
+            return (true, b0.to_u32())
+        }
+        return (false, 0)
+    }
+    // count codepoints: leading bytes only
+    let cp: u32 = 0
+    let cont: u64 = 0
+    if b0 >= 240 {
+        cp = (b0 & 7).to_u32()
+        cont = 3
+    } else if b0 >= 224 {
+        cp = (b0 & 15).to_u32()
+        cont = 2
+    } else if b0 >= 192 {
+        cp = (b0 & 31).to_u32()
+        cont = 1
+    } else {
+        return (false, 0)
+    }
+    let i = 1u64
+    while i <= cont {
+        if i >= bytes.len() {
+            return (false, 0)
+        }
+        let b = bytes[i]
+        if b < 128 || b >= 192 {
+            return (false, 0)
+        }
+        cp = (cp << 6) | (b & 63).to_u32()
+        i = i + 1
+    }
+    if bytes.len() != cont + 1 {
+        return (false, 0)
+    }
+    (true, cp)
+}
+
+/// keybind_create equivalent. Returns (ok, bind); ok=false
+/// on unknown keysym (labwc logs and drops the bind).
+pub fn keybind_create(spec: str) -> (bool, Keybind) needs { wlood.util.xkb.Xkb, std.mem.Arena } fails { std.Malformed } {
+    let kb = new_keybind()
+    for symname in keybind_split(spec.clone()).view_of() {
+        let modifier = parse_modifier(symname.clone())
+        if modifier != 0 {
+            kb.modifiers = kb.modifiers | modifier
+        } else {
+            let sym = wlood.util.xkb.Xkb.keysym_from_name(std.ffi.CStr.from_str(symname.clone())?)
+            if sym == XKB_KEY_NOSYMBOL {
+                let (single, cp) = utf8_first_codepoint(symname.clone())
+                if single {
+                    sym = wlood.util.xkb.Xkb.utf32_to_keysym(cp)
+                }
+            }
+            sym = wlood.util.xkb.Xkb.keysym_to_lower(sym)
+            if sym == XKB_KEY_NOSYMBOL {
+                return (false, kb.clone())
+            }
+            kb.keysyms.push(sym)
+            if kb.keysyms.len().to_i64() >= MAX_KEYSYMS {
+                break
+            }
+        }
+    }
+    (true, kb.clone())
+}
+
+pub fn keybind_destroy(kb: Keybind) -> Keybind {
+    let out = kb.clone()
+    out.keysyms = std.Vec.new()
+    out.keycodes = std.Vec.new()
+    out
+}
+
+test "labwc keybind: parse_modifier, split W--, create A-Tab/W-1, unknown dropped" {
+    provide { wlood.util.xkb.Xkb, std.mem.Arena } {
+        assert parse_modifier("S".clone()) == wlood.compositor.config.MOD_SHIFT
+        assert parse_modifier("Mod4".clone()) == wlood.compositor.config.MOD_SUPER
+        assert parse_modifier("H".clone()) == wlood.compositor.config.MOD_MOD3
+        assert parse_modifier("x".clone()) == 0
+        let toks = keybind_split("W--".clone())
+        assert toks.len() == 2 && toks[0] == "W" && toks[1] == "-"
+        let (ok, kb) = keybind_create("A-Tab".clone())?
+        assert ok && kb.modifiers == wlood.compositor.config.MOD_ALT && kb.keysyms.len() == 1
+        assert kb.keysyms[0] != 0
+        let (ok2, kb2) = keybind_create("W-1".clone())?
+        assert ok2 && kb2.modifiers == wlood.compositor.config.MOD_SUPER
+        // case-insensitive name + keysym_to_lower: A-Q binds q
+        let (ok3, kb3) = keybind_create("A-Q".clone())?
+        assert ok3 && kb3.keysyms.len() == 1
+        let (ok4, _kb4) = keybind_create("A-NoSuchKeyXYZ".clone())?
+        assert !ok4
+        assert keybind_the_same(kb.clone(), kb.clone())
+        assert !keybind_the_same(kb.clone(), kb2.clone())
+    }
+}

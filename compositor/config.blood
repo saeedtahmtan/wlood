@@ -14,6 +14,8 @@ pub const MOD_ALT: u32 = 1
 pub const MOD_CTRL: u32 = 2
 pub const MOD_SHIFT: u32 = 4
 pub const MOD_SUPER: u32 = 8
+pub const MOD_MOD3: u32 = 16
+pub const MOD_MOD5: u32 = 32
 
 @derive(Copy)
 pub enum ActionKind {
@@ -302,37 +304,32 @@ fn parse_i64_tok(tok: [u8]) -> (bool, i64) {
 }
 
 /// Parse "A-Tab" / "C-A-Delete" / "F4" (as bytes) into (mods, key).
+/// Tokenization and modifiers follow labwc keybind.c
+/// (keybind_split/parse_modifier): "-" separates tokens,
+/// empty tokens become the "-" key ("W--" binds Super+minus),
+/// each token is tested as a modifier first, and the last
+/// non-modifier token is the key (single uppercase letters
+/// lowercased, matching xkb_keysym_to_lower + the host
+/// key_name table).
 pub fn parse_keybind_spec(spec: [u8]) -> (u32, str) {
     let mods = 0u32
-    let last_dash: i64 = -1
-    let i = 0u64
-    while i < spec.len() {
-        if spec[i] == 45 {
-            last_dash = i.to_i64()
+    let key = tok_str(spec)
+    let spec_str = str.from_utf8_lossy(spec)
+    for tok in wlood.examples.labwc.src.config.keybind.keybind_split(spec_str.clone()).view_of() {
+        let m = wlood.examples.labwc.src.config.keybind.parse_modifier(tok.clone())
+        if m != 0 {
+            mods = mods | m
+        } else {
+            key = tok.clone()
         }
-        i = i + 1
     }
-    if last_dash < 0 {
-        return (0, tok_str(spec))
+    if key.len() == 1 {
+        let b: [u8] = key
+        if b[0] >= 65 && b[0] <= 90 {
+            key = str.from_utf8_lossy([b[0] + 32])
+        }
     }
-    let j = 0u64
-    while j < last_dash.to_u64() {
-        let c = spec[j]
-        if c == 65 {
-            mods = mods | MOD_ALT
-        }
-        if c == 67 {
-            mods = mods | MOD_CTRL
-        }
-        if c == 83 {
-            mods = mods | MOD_SHIFT
-        }
-        if c == 87 {
-            mods = mods | MOD_SUPER
-        }
-        j = j + 1
-    }
-    (mods, tok_str(spec[last_dash.to_u64() + 1 ..]))
+    (mods, key.clone())
 }
 
 fn action_from_name(name: str) -> ActionKind {
@@ -891,10 +888,31 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         let ms = wlood.compositor.json.get(get.clone(), "mouse")
         cfg.mousebinds = std.Vec.new()
         for item in ms.arr.view_of() {
+            let ctx = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "context"))
+            let btn = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "button"))
+            let act = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "action"))
+            // labwc mousebind_create/rcxml: drop binds with an
+            // unknown context or button (scroll binds parse the
+            // button field as a direction)
+            let (ctx_ok, _mb) = wlood.examples.labwc.src.config.mousebind.mousebind_create(ctx.clone())
+            if !ctx_ok {
+                continue
+            }
+            if act == "Scroll" {
+                let (dir, _dm) = wlood.examples.labwc.src.config.mousebind.mousebind_direction_from_str(btn.clone(), true)
+                if dir == wlood.examples.labwc.src.config.mousebind.LAB_DIRECTION_INVALID {
+                    continue
+                }
+            } else {
+                let (bcode, _bm) = wlood.examples.labwc.src.config.mousebind.mousebind_button_from_str(btn.clone(), true)
+                if bcode == wlood.examples.labwc.src.config.mousebind.BTN_INVALID {
+                    continue
+                }
+            }
             cfg.mousebinds.push(Mousebind {
-                context: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "context")),
-                button: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "button")),
-                action: wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "action")),
+                context: ctx.clone(),
+                button: btn.clone(),
+                action: act.clone(),
                 actions: actions_from_json(wlood.compositor.json.get(item.clone(), "actions")),
             })
         }
