@@ -1,0 +1,287 @@
+/// Ported from labwc src/placement.c (file-by-file mirror):
+/// the "automatic" (smart) placement grid search. Works over
+/// wm windows: usable area is the WM work area, views are
+/// those on the current desktop (incl. minimized, as in C),
+/// margins are SSD insets. Geometry in/out is content rect.
+namespace wlood.examples.labwc.src.placement
+
+pub const PLACE_INVALID: i64 = 0
+pub const PLACE_CENTER: i64 = 1
+pub const PLACE_CURSOR: i64 = 2
+pub const PLACE_AUTOMATIC: i64 = 3
+pub const PLACE_CASCADE: i64 = 4
+
+pub fn view_placement_parse(policy: str) -> i64 {
+    if policy == "" {
+        return PLACE_CENTER
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "automatic".clone()) {
+        return PLACE_AUTOMATIC
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "cursor".clone()) {
+        return PLACE_CURSOR
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "center".clone()) {
+        return PLACE_CENTER
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "cascade".clone()) {
+        return PLACE_CASCADE
+    }
+    PLACE_INVALID
+}
+
+pub struct OverlapBitmap {
+    pub rows: Vec<i64>,
+    pub cols: Vec<i64>,
+    pub grid: Vec<i64>,
+    pub nr_rows: i64,
+    pub nr_cols: i64,
+}
+
+fn bmp_index(bmp: OverlapBitmap, i: i64, j: i64) -> u64 {
+    (i * (bmp.nr_cols - 1) + j).to_u64()
+}
+
+fn order_grid(mut edges: Vec<i64>, nedges: i64) -> (Vec<i64>, i64) {
+    // sort (insertion sort; grids are tiny) + dedup, as C qsort
+    let n = nedges.to_u64()
+    let a = 0u64
+    while a < n {
+        let b = a + 1
+        while b < n {
+            if edges[b] < edges[a] {
+                let tmp = edges[a]
+                edges[a] = edges[b]
+                edges[b] = tmp
+            }
+            b = b + 1
+        }
+        a = a + 1
+    }
+    let out: Vec<i64> = std.Vec.new()
+    let i = 0u64
+    while i < n {
+        if out.len() == 0 || out[out.len() - 1] != edges[i] {
+            out.push(edges[i])
+        }
+        i = i + 1
+    }
+    let count = out.len().to_i64()
+    (out, count)
+}
+
+fn find_interval(edges: Vec<i64>, nedges: i64, val: f64) -> i64 {
+    // rightmost j with edges[j] <= val (C binary search)
+    let l = 0i64
+    let r = nedges
+    while l < r {
+        let m = (l + r) / 2
+        if edges[m.to_u64()].to_f64() > val {
+            r = m
+        } else {
+            l = m + 1
+        }
+    }
+    r - 1
+}
+
+struct ViewFrame {
+    pub lx: i64,
+    pub ly: i64,
+    pub hx: i64,
+    pub hy: i64,
+}
+
+fn eligible_views(wm: wlood.compositor.wm.Wm, exclude_id: u64) -> Vec<ViewFrame> {
+    let out: Vec<ViewFrame> = std.Vec.new()
+    for t in wm.windows.view_of() {
+        if t.id == exclude_id {
+            continue
+        }
+        if !(t.omnipresent || t.desktop == wm.desktop) {
+            continue
+        }
+        let (il, it, ir, ib) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), t.clone())
+        let eff_h = if t.shaded { 0 } else { t.h }
+        out.push(ViewFrame {
+            lx: t.x - il, ly: t.y - it,
+            hx: t.x + ir + t.w, hy: t.y + ib + eff_h,
+        })
+    }
+    out
+}
+
+fn build_grid(wm: wlood.compositor.wm.Wm, exclude_id: u64) -> OverlapBitmap {
+    let usable_x = wm.area_x
+    let usable_y = wm.area_y
+    let usable_r = wm.area_x + wm.area_w
+    let usable_b = wm.area_y + wm.area_h
+    let rows: Vec<i64> = std.Vec.new()
+    let cols: Vec<i64> = std.Vec.new()
+    rows.push(usable_y)
+    rows.push(usable_b)
+    cols.push(usable_x)
+    cols.push(usable_r)
+    for v in eligible_views(wm.clone(), exclude_id).view_of() {
+        if v.lx > usable_x && v.lx < usable_r {
+            cols.push(v.lx)
+        }
+        if v.ly > usable_y && v.ly < usable_b {
+            rows.push(v.ly)
+        }
+        if v.hx > usable_x && v.hx < usable_r {
+            cols.push(v.hx)
+        }
+        if v.hy > usable_y && v.hy < usable_b {
+            rows.push(v.hy)
+        }
+    }
+    let (srows, nr_rows) = order_grid(mut rows, rows.len().to_i64())
+    let (scols, nr_cols) = order_grid(mut cols, cols.len().to_i64())
+    let grid_size = if nr_rows > 1 && nr_cols > 1 {
+        ((nr_rows - 1) * (nr_cols - 1)).to_u64()
+    } else {
+        0u64
+    }
+    OverlapBitmap { rows: srows, cols: scols, grid: std.Vec.filled(grid_size, 0i64), nr_rows, nr_cols }
+}
+
+fn build_overlap(mut bmp: OverlapBitmap, wm: wlood.compositor.wm.Wm, exclude_id: u64) {
+    if bmp.nr_rows < 1 || bmp.nr_cols < 1 {
+        return
+    }
+    for v in eligible_views(wm.clone(), exclude_id).view_of() {
+        let fc = find_interval(bmp.cols.clone(), bmp.nr_cols, v.lx.to_f64() + 0.5)
+        let fr = find_interval(bmp.rows.clone(), bmp.nr_rows, v.ly.to_f64() + 0.5)
+        if fc < 0 {
+            fc = 0
+        }
+        if fr < 0 {
+            fr = 0
+        }
+        let lc = find_interval(bmp.cols.clone(), bmp.nr_cols, v.hx.to_f64() - 0.5) + 1
+        let lr = find_interval(bmp.rows.clone(), bmp.nr_rows, v.hy.to_f64() - 0.5) + 1
+        if lc > bmp.nr_cols - 1 {
+            lc = bmp.nr_cols - 1
+        }
+        if lr > bmp.nr_rows - 1 {
+            lr = bmp.nr_rows - 1
+        }
+        let i = fr
+        while i < lr {
+            let j = fc
+            while j < lc {
+                let at = bmp_index(bmp.clone(), i, j)
+                bmp.grid[at] = bmp.grid[at] + 1
+                j = j + 1
+            }
+            i = i + 1
+        }
+    }
+
+}
+
+fn compute_overlap(bmp: OverlapBitmap, i0: i64, j0: i64, width0: i64, height0: i64, right: bool, down: bool) -> (i64, bool) {
+    let nri = bmp.nr_rows - 1
+    let nci = bmp.nr_cols - 1
+    let i_incr = if down { 1 } else { -1 }
+    let j_incr = if right { 1 } else { -1 }
+    let overlap = 0i64
+    let count = 0i64
+    let height = height0
+    let ii = i0
+    while ii >= 0 && ii < nri && height > 0 {
+        let rh = bmp.rows[(ii + 1).to_u64()] - bmp.rows[ii.to_u64()]
+        let mh = if height < rh { height } else { rh }
+        let mh2 = if mh < 0 { 0 } else { mh }
+        height = height - rh
+        let ww = width0
+        let jj = j0
+        while jj >= 0 && jj < nci && ww > 0 {
+            let cw = bmp.cols[(jj + 1).to_u64()] - bmp.cols[jj.to_u64()]
+            let mw = if ww < cw { ww } else { cw }
+            let mw2 = if mw < 0 { 0 } else { mw }
+            overlap = overlap + bmp.grid[bmp_index(bmp.clone(), ii, jj)] * mh2 * mw2
+            count = count + 1
+            ww = ww - cw
+            jj = jj + j_incr
+        }
+        if ww > 0 {
+            return (2147483647, count == 1)
+        }
+        ii = ii + i_incr
+    }
+    if height > 0 {
+        return (2147483647, count == 1)
+    }
+    (overlap, count == 1)
+}
+
+/// placement_find_best equivalent: content rect (x,y) minimizing
+/// overlap; margins are SSD insets, gap is cfg gap.
+pub fn placement_find_best(wm: wlood.compositor.wm.Wm, exclude_id: u64, geom_w: i64, geom_h: i64, ml: i64, mt: i64, mr: i64, mb: i64) -> (i64, i64) {
+    let gap = wm.cfg.gap
+    let usable_x = wm.area_x
+    let usable_y = wm.area_y
+    let gx = usable_x + ml + gap
+    let gy = usable_y + mt + gap
+    let bmp0 = build_grid(wm.clone(), exclude_id)
+    let bmp = bmp0.clone()
+    build_overlap(mut bmp, wm.clone(), exclude_id)
+    let height = geom_h + mt + mb + 2 * gap
+    let width = geom_w + ml + mr + 2 * gap
+    let offset_x = ml + gap
+    let offset_y = mt + gap
+    let min_overlap = 2147483647
+    let done = false
+    let i = 0i64
+    while i < bmp.nr_rows - 1 && !done {
+        let j = 0i64
+        while j < bmp.nr_cols - 1 && !done {
+            let ii = 0i64
+            while ii < 4 && !done {
+                let rt = (ii & 1) == 0
+                let dn = (ii & 2) == 0
+                let (overlap, single) = compute_overlap(bmp.clone(), i, j, width, height, rt, dn)
+                if overlap < min_overlap {
+                    min_overlap = overlap
+                    if rt {
+                        gx = bmp.cols[j.to_u64()] + offset_x
+                    } else {
+                        gx = bmp.cols[(j + 1).to_u64()] - width + offset_x
+                    }
+                    if dn {
+                        gy = bmp.rows[i.to_u64()] + offset_y
+                    } else {
+                        gy = bmp.rows[(i + 1).to_u64()] - height + offset_y
+                    }
+                    if min_overlap <= 0 {
+                        done = true
+                    }
+                }
+                if single {
+                    break
+                }
+                ii = ii + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    (gx, gy)
+}
+
+test "labwc placement: automatic finds free right half" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    // left-half window (content 1,29 958x1050 frame 0,0,960x1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "L".clone(), "l".clone(), 1, 29, 958, 1050)
+    let (x, y) = placement_find_best(wm.clone(), 0, 400, 300, 1, 29, 1, 1)
+    assert x >= 960 && y >= 0
+    // empty desktop: upper-left + gap/margin
+    let wm2 = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let (x2, y2) = placement_find_best(wm2.clone(), 0, 400, 300, 1, 29, 1, 1)
+    assert x2 == 1 && y2 == 29
+    assert view_placement_parse("automatic".clone()) == PLACE_AUTOMATIC
+    assert view_placement_parse("bogus".clone()) == PLACE_INVALID
+}

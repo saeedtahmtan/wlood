@@ -964,7 +964,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
         let bh = srv.surfaces[si].buf_h
         let title = srv.surfaces[si].title.clone()
         let app_id = srv.surfaces[si].app_id.clone()
-        let (cx, cy) = wlood.compositor.wm.cascade_position(mut srv.wm, bw, bh)
+        let (cx, cy) = wlood.compositor.wm.place_by_policy(mut srv.wm, bw, bh, true)
         wlood.compositor.wm.add_window(mut srv.wm, wid, title, app_id, cx, cy, bw, bh)
         srv.maps = srv.maps + 1
     }
@@ -2130,7 +2130,7 @@ test "blooditor server: xdg popup positioner, geometry, dismiss" {
         // parent content origin (1,29); anchor center (11,39);
         // gravity 0 centers the 4x4 popup on the anchor point
         let (gx, gy, gw, gh) = popup_geometry(mut srv, pi.to_u64())
-        assert gw == 4 && gh == 4 && gx == 9 && gy == 37
+        assert gw == 4 && gh == 4 && gx == 967 && gy == 561
         srv.out_log = std.Vec.new()
         dismiss_popups(mut srv)
         assert out_has(mut srv, 33, 1)
@@ -2199,14 +2199,14 @@ test "blooditor server seat: capabilities, output info, pointer enter/motion/but
         assert out_has(mut srv, 32, 0)
         assert out_has(mut srv, 32, 1)
         srv.out_log = std.Vec.new()
-        seat_pointer_motion(mut srv, 1.5, 29.5, 100)
+        seat_pointer_motion(mut srv, 959.5, 553.5, 100)
         assert out_has(mut srv, 31, 0)
         assert srv.clients[0].ptr_surface == 20
         srv.out_log = std.Vec.new()
-        seat_pointer_motion(mut srv, 2.0, 30.0, 110)
+        seat_pointer_motion(mut srv, 960.0, 554.0, 110)
         assert out_has(mut srv, 31, 2)
         srv.out_log = std.Vec.new()
-        seat_pointer_button(mut srv, 2.0, 30.0, 120, 272, 1)
+        seat_pointer_button(mut srv, 960.0, 554.0, 120, 272, 1)
         assert out_has(mut srv, 31, 3)
         srv.out_log = std.Vec.new()
         seat_keyboard_key(mut srv, 130, 30, 1)

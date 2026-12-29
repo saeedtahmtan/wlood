@@ -309,6 +309,13 @@ pub fn frame_rect_cfg(cfg: wlood.compositor.config.Config, win: Window) -> Rect 
     Rect { x: win.x - bw, y: win.y - bw - th, w: win.w + 2 * bw, h: win.h + th + 2 * bw }
 }
 
+pub fn frame_insets_public(cfg: wlood.compositor.config.Config, win: Window) -> (i64, i64, i64, i64) {
+    if !win.decorations {
+        return (0, 0, 0, 0)
+    }
+    (cfg.border_width, cfg.border_width + cfg.titlebar_height, cfg.border_width, cfg.border_width)
+}
+
 pub fn frame_rect(wm: Wm, win: Window) -> Rect {
     if !win.decorations {
         return Rect { x: win.x, y: win.y, w: win.w, h: win.h }
@@ -686,6 +693,115 @@ pub fn cascade_position(mut wm: Wm, w: i64, h: i64) -> (i64, i64) {
     wm.cascade_next_x = x + wm.cfg.cascade_x
     wm.cascade_next_y = y + wm.cfg.cascade_y
     (x, y)
+}
+
+/// view_compute_position_by_policy equivalent: returns the
+/// content position for a new window of w x h under the
+/// configured placement policy (decorations assumed on for
+/// margin purposes, as at map time before rules apply).
+pub fn place_by_policy(mut wm: Wm, w: i64, h: i64, allow_cursor: bool) -> (i64, i64) {
+    let cfg = wm.cfg.clone()
+    let (ml, mt, mr, mb) = (cfg.border_width, cfg.border_width + cfg.titlebar_height, cfg.border_width, cfg.border_width)
+    let usable = Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    let policy = wlood.examples.labwc.src.placement.view_placement_parse(cfg.placement_policy.clone())
+    return place_by_policy_p(mut wm, w, h, allow_cursor, policy)
+}
+
+pub fn place_by_policy_p(mut wm: Wm, w: i64, h: i64, allow_cursor: bool, policy: i64) -> (i64, i64) {
+    let cfg = wm.cfg.clone()
+    let (ml, mt, mr, mb) = (cfg.border_width, cfg.border_width + cfg.titlebar_height, cfg.border_width, cfg.border_width)
+    let usable = Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    if allow_cursor && policy == wlood.examples.labwc.src.placement.PLACE_CURSOR {
+        // near-cursor: center on cursor, clamped so the
+        // top-left corner stays visible (C MIN/MAX order)
+        let total_w = w + ml + mr
+        let total_h = h + mt + mb
+        let ux = usable.x + cfg.gap
+        let uy = usable.y + cfg.gap
+        let uw = usable.w - 2 * cfg.gap
+        let uh = usable.h - 2 * cfg.gap
+        let x = wm.cursor_x.to_i64() - total_w / 2
+        let y = wm.cursor_y.to_i64() - total_h / 2
+        if x > ux + uw - total_w {
+            x = ux + uw - total_w
+        }
+        if x < ux {
+            x = ux
+        }
+        if y > uy + uh - total_h {
+            y = uy + uh - total_h
+        }
+        if y < uy {
+            y = uy
+        }
+        return (x + ml, y + mt)
+    }
+    if policy == wlood.examples.labwc.src.placement.PLACE_AUTOMATIC {
+        return wlood.examples.labwc.src.placement.placement_find_best(wm.clone(), 0, w, h, ml, mt, mr, mb)
+    }
+    if policy == wlood.examples.labwc.src.placement.PLACE_CASCADE {
+        // KWin-style cascade: start centered, shift down-right
+        // past covered views until free or out of usable area
+        let (ccx, ccy) = wlood.examples.labwc.src.common.box.box_center(w + ml + mr, h + mt + mb, usable.clone(), usable.clone())
+        let cand = Rect { x: ccx, y: ccy, w: w + ml + mr, h: h + mt + mb }
+        let center = cand.clone()
+        let off_x = cfg.cascade_x
+        let off_y = cfg.cascade_y
+        let default_off = cfg.titlebar_height + cfg.border_width + 5
+        if off_x <= 0 {
+            off_x = default_off
+        }
+        if off_y <= 0 {
+            off_y = default_off
+        }
+        let updated = true
+        while updated {
+            updated = false
+            let covered = Rect { x: 0, y: 0, w: 0, h: 0 }
+            let wi = 0u64
+            while wi < wm.windows.len() {
+                let t = wm.windows[wi].clone()
+                if !(t.omnipresent || t.desktop == wm.desktop) {
+                    wi = wi + 1
+                    continue
+                }
+                let other = frame_rect(wm.clone(), t.clone())
+                if box_intersects_pub(cand.clone(), other.clone()) && box_contains_rect(cand.clone(), other.clone()) && !box_contains_point_pub(covered.clone(), other.x, other.y) {
+                    cand.x = other.x + off_x
+                    cand.y = other.y + off_y
+                    if !box_contains_rect(usable.clone(), cand.clone()) {
+                        cand = center.clone()
+                        wi = wm.windows.len()
+                        break
+                    }
+                    updated = true
+                    break
+                }
+                covered = box_union_pub(covered.clone(), other.clone())
+                wi = wi + 1
+            }
+        }
+        return (cand.x + ml, cand.y + mt)
+    }
+    // CENTER (and invalid falls back to center, as in C else-branch)
+    let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(w + ml + mr, h + mt + mb, usable.clone(), usable.clone())
+    (cx + ml, cy + mt)
+}
+
+fn box_intersects_pub(a: Rect, b: Rect) -> bool {
+    wlood.examples.labwc.src.common.box.box_intersects(a.clone(), b.clone())
+}
+
+fn box_contains_rect(outer: Rect, inner: Rect) -> bool {
+    wlood.examples.labwc.src.common.box.box_contains_box(outer.clone(), inner.clone())
+}
+
+fn box_contains_point_pub(b: Rect, px: i64, py: i64) -> bool {
+    wlood.examples.labwc.src.common.box.box_contains_point(b.clone(), px, py)
+}
+
+fn box_union_pub(a: Rect, b: Rect) -> Rect {
+    wlood.examples.labwc.src.common.box.box_union(a.clone(), b.clone())
 }
 
 /// Apply the first matching window rule (by app_id).
@@ -1425,7 +1541,17 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
                 let idx = window_index(wm.windows.clone(), fid)
                 if idx >= 0 {
                     let t = clone_window(wm.windows[idx.to_u64()])
-                    let (cx, cy) = cascade_position(mut wm, t.w, t.h)
+                    let pol0 = if arg_str != "" {
+                        wlood.examples.labwc.src.placement.view_placement_parse(arg_str.clone())
+                    } else {
+                        wlood.examples.labwc.src.placement.view_placement_parse(wm.cfg.placement_policy.clone())
+                    }
+                    let pol = if pol0 == wlood.examples.labwc.src.placement.PLACE_INVALID {
+                        wlood.examples.labwc.src.placement.view_placement_parse(wm.cfg.placement_policy.clone())
+                    } else {
+                        pol0
+                    }
+                    let (cx, cy) = place_by_policy_p(mut wm, t.w, t.h, true, pol)
                     wm.windows[idx.to_u64()].x = cx
                     wm.windows[idx.to_u64()].y = cy
                 }

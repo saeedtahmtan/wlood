@@ -1,0 +1,89 @@
+/// Ported line-by-line from labwc src/common/box.c
+/// (file-by-file mirror). Rects are wm.Rect (x,y,w,h).
+namespace wlood.examples.labwc.src.common.box
+
+pub fn box_empty(b: wlood.compositor.wm.Rect) -> bool {
+    b.w <= 0 || b.h <= 0
+}
+
+pub fn box_intersects(a: wlood.compositor.wm.Rect, b: wlood.compositor.wm.Rect) -> bool {
+    if box_empty(a.clone()) || box_empty(b.clone()) {
+        return false
+    }
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+pub fn box_union(a: wlood.compositor.wm.Rect, b: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
+    if box_empty(a.clone()) {
+        return b.clone()
+    }
+    if box_empty(b.clone()) {
+        return a.clone()
+    }
+    let x1 = if a.x < b.x { a.x } else { b.x }
+    let y1 = if a.y < b.y { a.y } else { b.y }
+    let x2 = if a.x + a.w > b.x + b.w { a.x + a.w } else { b.x + b.w }
+    let y2 = if a.y + a.h > b.y + b.h { a.y + a.h } else { b.y + b.h }
+    wlood.compositor.wm.Rect { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }
+}
+
+pub fn box_contains_point(b: wlood.compositor.wm.Rect, px: i64, py: i64) -> bool {
+    px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h
+}
+
+pub fn box_contains_box(outer: wlood.compositor.wm.Rect, inner: wlood.compositor.wm.Rect) -> bool {
+    inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
+}
+
+/// box_center: center a (width,height) box inside ref, clamped
+/// into bound. Returns (x, y).
+pub fn box_center(width: i64, height: i64, refq: wlood.compositor.wm.Rect, bound: wlood.compositor.wm.Rect) -> (i64, i64) {
+    let x = refq.x + (refq.w - width) / 2
+    let y = refq.y + (refq.h - height) / 2
+    if x < bound.x {
+        x = bound.x
+    } else if x + width > bound.x + bound.w {
+        x = bound.x + bound.w - width
+    }
+    if y < bound.y {
+        y = bound.y
+    } else if y + height > bound.y + bound.h {
+        y = bound.y + bound.h - height
+    }
+    (x, y)
+}
+
+/// box_fit_within: fit (width,height) inside bound preserving
+/// aspect (round-to-nearest on the scaled dimension), centered.
+pub fn box_fit_within(width: i64, height: i64, bound: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
+    let w = width
+    let h = height
+    if width <= bound.w && height <= bound.h {
+        // no downscaling needed
+    } else if width * bound.h > height * bound.w {
+        w = bound.w
+        h = (height * bound.w + width / 2) / width
+    } else {
+        w = (width * bound.h + height / 2) / height
+        h = bound.h
+    }
+    wlood.compositor.wm.Rect { x: bound.x + (bound.w - w) / 2, y: bound.y + (bound.h - h) / 2, w, h }
+}
+
+pub fn box_to_fbox(b: wlood.compositor.wm.Rect) -> wlood.util.box.FBox {
+    wlood.util.box.FBox { x: b.x.to_f64(), y: b.y.to_f64(), width: b.w.to_f64(), height: b.h.to_f64() }
+}
+
+test "labwc box: intersects/union/center/fit" {
+    let a = wlood.compositor.wm.Rect { x: 0, y: 0, w: 10, h: 10 }
+    let b = wlood.compositor.wm.Rect { x: 5, y: 5, w: 10, h: 10 }
+    let c = wlood.compositor.wm.Rect { x: 20, y: 20, w: 5, h: 5 }
+    assert box_intersects(a.clone(), b.clone())
+    assert !box_intersects(a.clone(), c.clone())
+    let u = box_union(a.clone(), b.clone())
+    assert u.x == 0 && u.y == 0 && u.w == 15 && u.h == 15
+    let (cx, cy) = box_center(20, 10, wlood.compositor.wm.Rect { x: 0, y: 0, w: 100, h: 50 }, wlood.compositor.wm.Rect { x: 0, y: 0, w: 100, h: 50 })
+    assert cx == 40 && cy == 20
+    let fit = box_fit_within(200, 100, wlood.compositor.wm.Rect { x: 0, y: 0, w: 50, h: 50 })
+    assert fit.w == 50 && fit.h == 25
+}

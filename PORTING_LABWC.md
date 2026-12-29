@@ -21,7 +21,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 |---|---|---|---|
 | src/action.c | examples/labwc/src/action.blood | 1698 | pending |
 | src/buffer.c | examples/labwc/src/buffer.blood | 223 | pending |
-| src/common/box.c | examples/labwc/src/common/box.blood | 92 | pending |
+| src/common/box.c | examples/labwc/src/common/box.blood | 92 | ported |
 | src/common/buf.c | examples/labwc/src/common/buf.blood | 246 | ported |
 | src/common/dir.c | examples/labwc/src/common/dir.blood | 208 | ported |
 | src/common/edge.c | examples/labwc/src/common/edge.blood | 88 | ported |
@@ -91,7 +91,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/output-virtual.c | examples/labwc/src/output-virtual.blood | 138 | pending |
 | src/output.c | examples/labwc/src/output.blood | 1397 | pending |
 | src/overlay.c | examples/labwc/src/overlay.blood | 180 | pending |
-| src/placement.c | examples/labwc/src/placement.blood | 522 | pending |
+| src/placement.c | examples/labwc/src/placement.blood | 522 | ported |
 | src/regions.c | examples/labwc/src/regions.blood | 276 | pending |
 | src/resistance.c | examples/labwc/src/resistance.blood | 193 | pending |
 | src/resize-outlines.c | examples/labwc/src/resize_outlines.blood | 62 | ported |

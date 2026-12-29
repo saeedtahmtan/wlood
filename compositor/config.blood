@@ -140,6 +140,7 @@ pub struct Config {
     pub titlebar_height: i64,
     pub corner_radius: i64,
     pub gap: i64,
+    pub placement_policy: str,
     /// Cascade placement offsets (labwc default policy).
     pub cascade_x: i64,
     pub cascade_y: i64,
@@ -229,6 +230,7 @@ pub fn default_config() -> Config {
     fonts.push(font_default("OnScreenDisplay".clone()))
     Config {
         border_width: 1, titlebar_height: 28, corner_radius: 8, gap: 0,
+        placement_policy: "cascade".clone(),
         cascade_x: 32, cascade_y: 32,
         desktops, keybinds: binds, rules: std.Vec.new(),
         mousebinds: default_mousebinds(), fonts,
@@ -833,6 +835,9 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
     }
     if wlood.compositor.json.has(get.clone(), "placement") {
         let pl = wlood.compositor.json.get(get.clone(), "placement")
+        if wlood.compositor.json.has(pl.clone(), "policy") {
+            cfg.placement_policy = wlood.compositor.json.as_str(wlood.compositor.json.get(pl.clone(), "policy"))
+        }
         if wlood.compositor.json.has(pl.clone(), "cascadeOffset") {
             let co = wlood.compositor.json.get(pl.clone(), "cascadeOffset")
             if wlood.compositor.json.has(co.clone(), "x") {
