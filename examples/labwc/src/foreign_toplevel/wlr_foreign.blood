@@ -138,6 +138,60 @@ pub fn foreign_toplevel_set_parent(st_in: WlrForeign, parent_view_id: u64) -> (W
     (st.clone(), true)
 }
 
+pub fn handle_new_outputs(st: WlrForeign, view_on_output: bool) -> i64 {
+    let _ = st
+    if view_on_output { 6 } else { 7 }
+}
+
+pub fn handle_maximized(st_in: WlrForeign, win: wlood.compositor.wm.Window) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    if st.maximized == win.maximized {
+        return (st.clone(), false)
+    }
+    st.maximized = win.maximized
+    (st.clone(), true)
+}
+
+pub fn handle_minimized(st_in: WlrForeign, win: wlood.compositor.wm.Window) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    if st.minimized == win.minimized {
+        return (st.clone(), false)
+    }
+    st.minimized = win.minimized
+    (st.clone(), true)
+}
+
+pub fn handle_fullscreened(st_in: WlrForeign, win: wlood.compositor.wm.Window) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    if st.fullscreen == win.fullscreen {
+        return (st.clone(), false)
+    }
+    st.fullscreen = win.fullscreen
+    (st.clone(), true)
+}
+
+pub fn handle_activated(st_in: WlrForeign, focused_id: u64) -> (WlrForeign, bool) {
+    let st = st_in.clone()
+    let act = focused_id == st.view_id
+    if st.activated == act {
+        return (st.clone(), false)
+    }
+    st.activated = act
+    (st.clone(), true)
+}
+
+pub fn wlr_foreign_toplevel_init(view_id: u64, title: str, app_id: str, maximized: bool, minimized: bool, activated: bool, fullscreen: bool, parent_view_id: u64) -> WlrForeign {
+    new_wlr_foreign(view_id, title.clone(), app_id.clone(), maximized, minimized, activated, fullscreen, parent_view_id)
+}
+
+pub fn wlr_foreign_toplevel_set_parent(st_in: WlrForeign, parent_view_id: u64) -> (WlrForeign, bool) {
+    foreign_toplevel_set_parent(st_in.clone(), parent_view_id)
+}
+
+pub fn wlr_foreign_toplevel_finish(st_in: WlrForeign) -> WlrForeign {
+    foreign_toplevel_destroy(st_in.clone())
+}
+
 test "labwc wlr_foreign: sync flags, requests, parent, destroy" {
     let wm = make_wm()
     let win = wm.windows[0].clone()
