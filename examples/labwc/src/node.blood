@@ -1,0 +1,133 @@
+/// Ported from labwc src/node.c (file-by-file mirror).
+/// Blood adaptation: scene-node descriptors live in a registry
+/// Vec keyed by scene node id (C attaches them via scene_node
+/// ->data + a destroy listener; the registry drop replaces the
+/// listener, freeing button descriptors via the remove path in
+/// node_descriptor_destroy, mirroring handle_node_destroy).
+namespace wlood.examples.labwc.src.node
+
+pub struct NodeDescriptor {
+    pub node: u64,
+    pub node_type: i64,
+    pub view_id: u64,
+    pub data_id: u64,
+}
+
+pub struct NodeRegistry {
+    pub descriptors: Vec<NodeDescriptor>,
+}
+
+pub fn new_registry() -> NodeRegistry {
+    NodeRegistry { descriptors: std.Vec.new() }
+}
+
+pub fn node_descriptor_create(mut reg: NodeRegistry, node: u64, node_type: i64, view_id: u64, data_id: u64) {
+    reg.descriptors.push(NodeDescriptor { node, node_type, view_id, data_id })
+}
+
+fn find_descriptor(reg: NodeRegistry, node: u64) -> i64 {
+    let i = 0u64
+    while i < reg.descriptors.len() {
+        if reg.descriptors[i].node == node {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+/// node_view_from_node: owning view id, or 0 (C asserts data).
+pub fn node_view_from_node(reg: NodeRegistry, node: u64) -> u64 {
+    let i = find_descriptor(reg.clone(), node)
+    if i < 0 {
+        return 0
+    }
+    reg.descriptors[i.to_u64()].view_id
+}
+
+/// node_layer_surface_from_node: data id when the descriptor
+/// type is LAB_NODE_LAYER_SURFACE, else 0 (C asserts).
+pub fn node_layer_surface_from_node(reg: NodeRegistry, node: u64) -> u64 {
+    let i = find_descriptor(reg.clone(), node)
+    if i < 0 {
+        return 0
+    }
+    let d = reg.descriptors[i.to_u64()].clone()
+    if d.node_type != wlood.examples.labwc.src.common.node_type.NODE_LAYER_SURFACE {
+        return 0
+    }
+    d.data_id
+}
+
+pub fn node_menuitem_from_node(reg: NodeRegistry, node: u64) -> u64 {
+    let i = find_descriptor(reg.clone(), node)
+    if i < 0 {
+        return 0
+    }
+    let d = reg.descriptors[i.to_u64()].clone()
+    if d.node_type != wlood.examples.labwc.src.common.node_type.NODE_MENUITEM {
+        return 0
+    }
+    d.data_id
+}
+
+pub fn node_cycle_osd_item_from_node(reg: NodeRegistry, node: u64) -> u64 {
+    let i = find_descriptor(reg.clone(), node)
+    if i < 0 {
+        return 0
+    }
+    let d = reg.descriptors[i.to_u64()].clone()
+    if d.node_type != wlood.examples.labwc.src.common.node_type.NODE_CYCLE_OSD_ITEM {
+        return 0
+    }
+    d.data_id
+}
+
+/// node_try_ssd_button_from_node: data id when the descriptor
+/// type is in the BUTTON range, else 0 (C NULL).
+pub fn node_try_ssd_button_from_node(reg: NodeRegistry, node: u64) -> u64 {
+    let i = find_descriptor(reg.clone(), node)
+    if i < 0 {
+        return 0
+    }
+    let d = reg.descriptors[i.to_u64()].clone()
+    if wlood.examples.labwc.src.common.node_type.node_type_contains(wlood.examples.labwc.src.common.node_type.NODE_BUTTON, d.node_type) {
+        return d.data_id
+    }
+    0
+}
+
+/// handle_node_destroy equivalent: drop the descriptor for a
+/// destroyed scene node (button descriptors are freed by the
+/// caller via node_try_ssd_button_from_node before removal,
+/// mirroring ssd_button_free in the C destroy handler).
+pub fn node_descriptor_destroy(mut reg: NodeRegistry, node: u64) {
+    let i = find_descriptor(reg.clone(), node)
+    if i >= 0 {
+        reg.descriptors = reg.descriptors.clone()
+        let out: Vec<NodeDescriptor> = std.Vec.new()
+        let j = 0u64
+        while j < reg.descriptors.len() {
+            if j != i.to_u64() {
+                out.push(reg.descriptors[j].clone())
+            }
+            j = j + 1
+        }
+        reg.descriptors = out
+    }
+}
+
+test "labwc node: descriptor create/lookup/destroy" {
+    let reg = new_registry()
+    node_descriptor_create(mut reg, 10, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE, 7, 70)
+    node_descriptor_create(mut reg, 11, wlood.examples.labwc.src.common.node_type.NODE_LAYER_SURFACE, 0, 71)
+    node_descriptor_create(mut reg, 12, wlood.examples.labwc.src.common.node_type.NODE_CLIENT, 7, 72)
+    assert node_view_from_node(reg.clone(), 10) == 7
+    assert node_try_ssd_button_from_node(reg.clone(), 10) == 70
+    assert node_try_ssd_button_from_node(reg.clone(), 12) == 0
+    assert node_layer_surface_from_node(reg.clone(), 11) == 71
+    assert node_layer_surface_from_node(reg.clone(), 10) == 0
+    node_descriptor_destroy(mut reg, 10)
+    assert node_view_from_node(reg.clone(), 10) == 0
+    assert node_view_from_node(reg.clone(), 12) == 7
+}

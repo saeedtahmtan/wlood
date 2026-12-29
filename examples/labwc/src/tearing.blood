@@ -1,0 +1,86 @@
+/// Ported from labwc src/tearing.c (file-by-file mirror).
+/// Blood adaptation: listeners become explicit handler calls
+/// owned by TearingState; the view lookup goes surface -> view
+/// through the WM window's client surface id (Blood WM windows
+/// carry no surface pointer; callers pass the resolved view id
+/// via view_for_surface in blooditor integration).
+namespace wlood.examples.labwc.src.tearing
+
+pub struct TearingController {
+    pub surface_id: u64,
+    pub hint: i64,
+}
+
+pub struct TearingState {
+    pub controllers: Vec<TearingController>,
+}
+
+pub fn new_state() -> TearingState {
+    TearingState { controllers: std.Vec.new() }
+}
+
+fn controller_index(state: TearingState, surface_id: u64) -> i64 {
+    let i = 0u64
+    while i < state.controllers.len() {
+        if state.controllers[i].surface_id == surface_id {
+            return i.to_i64()
+        }
+        i = i + 1
+    }
+    -1
+}
+
+/// handle_tearing_new_object: register a controller for a new
+/// tearing-control object on a surface.
+pub fn handle_tearing_new_object(mut state: TearingState, surface_id: u64, initial_hint: i64) {
+    if controller_index(state.clone(), surface_id) >= 0 {
+        return
+    }
+    state.controllers.push(TearingController { surface_id, hint: initial_hint })
+}
+
+/// handle_controller_set_hint: store the hint on the
+/// controller and apply it to the view (tearing_hint field).
+pub fn handle_controller_set_hint(mut state: TearingState, mut wm: wlood.compositor.wm.Wm, surface_id: u64, hint: i64, view_id: u64) {
+    let ci = controller_index(state.clone(), surface_id)
+    if ci >= 0 {
+        state.controllers[ci.to_u64()].hint = hint
+    }
+    if view_id != 0 {
+        let wi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+        if wi >= 0 {
+            wm.windows[wi.to_u64()].tearing_hint = hint
+        }
+    }
+}
+
+/// handle_controller_destroy: drop the controller.
+pub fn handle_controller_destroy(mut state: TearingState, surface_id: u64) {
+    let ci = controller_index(state.clone(), surface_id)
+    if ci < 0 {
+        return
+    }
+    let out: Vec<TearingController> = std.Vec.new()
+    let j = 0u64
+    while j < state.controllers.len() {
+        if j != ci.to_u64() {
+            out.push(state.controllers[j].clone())
+        }
+        j = j + 1
+    }
+    state.controllers = out
+}
+
+test "labwc tearing: new object, set hint applies to view, destroy" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 100, 100)
+    let state = new_state()
+    handle_tearing_new_object(mut state, 55, 0)
+    assert state.controllers.len() == 1 && state.controllers[0].hint == 0
+    handle_controller_set_hint(mut state, mut wm, 55, 1, 1)
+    assert state.controllers[0].hint == 1
+    assert wm.windows[0].tearing_hint == 1
+    handle_controller_destroy(mut state, 55)
+    assert state.controllers.len() == 0
+}

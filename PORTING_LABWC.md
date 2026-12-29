@@ -33,7 +33,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/match.c | examples/labwc/src/common/match.blood | 10 | ported |
 | src/common/mem.c | examples/labwc/src/common/mem.blood | 47 | ported |
 | src/common/nag.c | examples/labwc/src/common/nag.blood | 132 | pending |
-| src/common/node-type.c | examples/labwc/src/common/node-type.blood | 129 | pending |
+| src/common/node-type.c | examples/labwc/src/common/node_type.blood | 129 | ported |
 | src/common/nodename.c | examples/labwc/src/common/nodename.blood | 39 | ported |
 | src/common/parse-bool.c | examples/labwc/src/common/parse_bool.blood | 61 | ported |
 | src/common/parse-double.c | examples/labwc/src/common/parse_double.blood | 98 | ported |
@@ -86,7 +86,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/magnifier.c | examples/labwc/src/magnifier.blood | 303 | pending |
 | src/main.c | examples/labwc/src/main.blood | 315 | pending |
 | src/menu/menu.c | examples/labwc/src/menu/menu.blood | 1718 | pending |
-| src/node.c | examples/labwc/src/node.blood | 82 | pending |
+| src/node.c | examples/labwc/src/node.blood | 82 | ported |
 | src/output-state.c | examples/labwc/src/output_state.blood | 43 | ported |
 | src/output-virtual.c | examples/labwc/src/output-virtual.blood | 138 | pending |
 | src/output.c | examples/labwc/src/output.blood | 1397 | pending |
@@ -94,7 +94,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/placement.c | examples/labwc/src/placement.blood | 522 | pending |
 | src/regions.c | examples/labwc/src/regions.blood | 276 | pending |
 | src/resistance.c | examples/labwc/src/resistance.blood | 193 | pending |
-| src/resize-outlines.c | examples/labwc/src/resize-outlines.blood | 62 | pending |
+| src/resize-outlines.c | examples/labwc/src/resize_outlines.blood | 62 | ported |
 | src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled-buffer/scaled-buffer.blood | 260 | pending |
 | src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled-buffer/scaled-font-buffer.blood | 159 | pending |
 | src/scaled-buffer/scaled-icon-buffer.c | examples/labwc/src/scaled-buffer/scaled-icon-buffer.blood | 348 | pending |
@@ -112,7 +112,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/ssd/ssd-shadow.c | examples/labwc/src/ssd/ssd-shadow.blood | 286 | pending |
 | src/ssd/ssd-titlebar.c | examples/labwc/src/ssd/ssd-titlebar.blood | 521 | pending |
 | src/ssd/ssd.c | examples/labwc/src/ssd/ssd.blood | 389 | pending |
-| src/tearing.c | examples/labwc/src/tearing.blood | 59 | pending |
+| src/tearing.c | examples/labwc/src/tearing.blood | 59 | ported |
 | src/theme.c | examples/labwc/src/theme.blood | 1914 | pending |
 | src/view-impl-common.c | examples/labwc/src/view-impl-common.blood | 118 | pending |
 | src/view.c | examples/labwc/src/view.blood | 2607 | pending |

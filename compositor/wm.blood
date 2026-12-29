@@ -46,6 +46,8 @@ pub struct Window {
     pub omnipresent: bool,
     /// Snap state: 0 = unsnapped, else EDGE_* bitmask.
     pub snapped_edge: i64,
+    /// Presentation hint from wp_tearing_control (0 vsync, 1 async).
+    pub tearing_hint: i64,
 }
 
 @derive(Copy)
@@ -125,7 +127,7 @@ fn clone_window(t: Window) -> Window {
         x: t.x, y: t.y, w: t.w, h: t.h,
         saved_x: t.saved_x, saved_y: t.saved_y, saved_w: t.saved_w, saved_h: t.saved_h,
         maximized: t.maximized, fullscreen: t.fullscreen, minimized: t.minimized, shaded: t.shaded,
-        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge,
+        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge, tearing_hint: t.tearing_hint,
     }
 }
 
@@ -235,7 +237,7 @@ pub fn focus_window(mut wm: Wm, id: u64) {
         x: cur.x, y: cur.y, w: cur.w, h: cur.h,
         saved_x: cur.saved_x, saved_y: cur.saved_y, saved_w: cur.saved_w, saved_h: cur.saved_h,
         maximized: cur.maximized, fullscreen: cur.fullscreen, minimized: false, shaded: cur.shaded,
-        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge,
+        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge, tearing_hint: cur.tearing_hint,
     }
     wm.windows[idx.to_u64()] = unmin
     wm.desktop = cur.desktop
@@ -257,7 +259,7 @@ pub fn add_window(mut wm: Wm, id: u64, title: str, app_id: str, x: i64, y: i64, 
         id, title: title.clone(), app_id: app_id.clone(), desktop: wm.desktop,
         x, y, w, h, saved_x: x, saved_y: y, saved_w: w, saved_h: h,
         maximized: false, fullscreen: false, minimized: false, shaded: false,
-        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0,
+        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0, tearing_hint: 0,
     }
     let win = apply_rules(wm.clone(), win)
     let out: Vec<Window> = std.Vec.new()

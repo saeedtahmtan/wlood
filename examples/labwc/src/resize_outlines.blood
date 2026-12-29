@@ -1,0 +1,74 @@
+/// Ported from labwc src/resize-outlines.c (file-by-file mirror).
+/// Blood adaptation over the wlood scene API: the outline is a
+/// 1px rect node (lab_scene_rect_create with 3 borders in C;
+/// ours is a single rect node with the OSD bg color) positioned
+/// at the frame box for the pending geometry. finish returns
+/// the pending geometry for the caller to apply to the view,
+/// mirroring resize_outlines_finish's view_move_resize call.
+namespace wlood.examples.labwc.src.resize_outlines
+
+pub struct ResizeOutlines {
+    /// Scene rect node id, or -1 when not created.
+    pub rect: i64,
+    pub view_geo: wlood.compositor.wm.Rect,
+}
+
+pub fn new_outlines() -> ResizeOutlines {
+    ResizeOutlines { rect: -1, view_geo: wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 } }
+}
+
+pub fn resize_outlines_enabled(s: wlood.types.scene.wlr_scene.Scene, o: ResizeOutlines) -> bool {
+    if o.rect < 0 {
+        return false
+    }
+    let idx = o.rect.to_u64()
+    if idx >= s.nodes.len() {
+        return false
+    }
+    s.nodes[idx].enabled && !s.nodes[idx].destroyed
+}
+
+/// new_geo is a content rect; the outline box expands it by
+/// the SSD margins (left, top, right, bottom), as in C.
+pub fn resize_outlines_update(mut s: wlood.types.scene.wlr_scene.Scene, mut o: ResizeOutlines, parent: u64, new_geo: wlood.compositor.wm.Rect, margin_l: i64, margin_t: i64, margin_r: i64, margin_b: i64, cur_x: i64, cur_y: i64, bg_color: u32) {
+    let box_x = new_geo.x - margin_l
+    let box_y = new_geo.y - margin_t
+    let box_w = new_geo.w + margin_l + margin_r
+    let box_h = new_geo.h + margin_t + margin_b
+    if o.rect < 0 {
+        let id = wlood.types.scene.wlr_scene.add_rect(mut s, parent, box_x - cur_x, box_y - cur_y, box_w, box_h, bg_color)
+        o.rect = id.to_i64()
+    } else {
+        let idx = o.rect.to_u64()
+        s.nodes[idx].w = box_w
+        s.nodes[idx].h = box_h
+        wlood.types.scene.wlr_scene.set_position(mut s, idx, box_x - cur_x, box_y - cur_y)
+    }
+    wlood.types.scene.wlr_scene.set_enabled(mut s, o.rect.to_u64(), true)
+    o.view_geo = new_geo.clone()
+}
+
+/// resize_outlines_finish: returns the pending geometry for
+/// the caller to apply (view_move_resize in C), hiding the
+/// outline.
+pub fn resize_outlines_finish(mut s: wlood.types.scene.wlr_scene.Scene, mut o: ResizeOutlines) -> wlood.compositor.wm.Rect {
+    let geo = o.view_geo.clone()
+    if o.rect >= 0 {
+        wlood.types.scene.wlr_scene.set_enabled(mut s, o.rect.to_u64(), false)
+    }
+    geo
+}
+
+test "labwc resize_outlines: create/update/finish over scene rect" {
+    let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
+    let o = new_outlines()
+    assert !resize_outlines_enabled(s.clone(), o.clone())
+    let geo = wlood.compositor.wm.Rect { x: 100, y: 100, w: 400, h: 300 }
+    resize_outlines_update(mut s, mut o, s.root, geo.clone(), 1, 29, 1, 1, 100, 100, 0xff202020)
+    assert resize_outlines_enabled(s.clone(), o.clone())
+    let node = s.nodes[o.rect.to_u64()].clone()
+    assert node.w == 402 && node.h == 330 && node.x == -1 && node.y == -29
+    let applied = resize_outlines_finish(mut s, mut o)
+    assert applied.x == 100 && applied.w == 400
+    assert !resize_outlines_enabled(s.clone(), o.clone())
+}
