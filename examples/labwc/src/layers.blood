@@ -136,6 +136,108 @@ pub fn layers_finish(destroyed: bool) -> bool {
     destroyed
 }
 
+/// apply_override equivalent (single named override).
+pub fn apply_override(usable: wlood.compositor.wm.Rect, ml: i64, mt: i64, mr: i64, mb: i64, matches: bool) -> wlood.compositor.wm.Rect {
+    let u = usable.clone()
+    if !matches {
+        return u.clone()
+    }
+    u.x = u.x + ml
+    u.y = u.y + mt
+    u.w = u.w - ml - mr
+    u.h = u.h - mb - mt
+    u.clone()
+}
+
+/// arrange_one_layer equivalent: (box, applied).
+pub fn arrange_one_layer(st: wlood.types.wlr_layer_shell_v1.State, full: wlood.util.box.Box, usable: wlood.util.box.Box, exclusive_pass: bool) -> (wlood.util.box.Box, bool) {
+    if (st.exclusive_zone > 0) != exclusive_pass {
+        return (wlood.util.box.Box { x: 0, y: 0, width: 0, height: 0 }, false)
+    }
+    let bounds = if st.exclusive_zone == -1 { full.clone() } else { usable.clone() }
+    (wlood.types.wlr_layer_shell_v1.arrange_one(st.clone(), bounds.clone()), true)
+}
+
+/// handle_surface_commit equivalent: (reparent, focus_action,
+/// update_usable). focus_action: 0 none, 1 layer_try_set_focus,
+/// 2 try_to_focus_next_layer_or_toplevel.
+pub fn handle_surface_commit(committed_any: bool, committed_layer: bool, committed_kbd: bool, mapped_changed: bool, interactive: i64, is_focused_layer: bool) -> (bool, i64, bool) {
+    let focus_action = 0i64
+    if committed_kbd {
+        if interactive == KEYBOARD_ON_DEMAND {
+            if is_focused_layer {
+                focus_action = 2
+            }
+        } else {
+            focus_action = 1
+        }
+    }
+    (committed_layer, focus_action, committed_any || mapped_changed)
+}
+
+pub fn handle_node_destroy() -> bool {
+    true
+}
+
+pub fn handle_unmap() -> bool {
+    false
+}
+
+/// handle_map equivalent: whether to attempt focus.
+pub fn handle_map(layer: i64, interactive: i64) -> bool {
+    if !is_above_toplevels(layer) && interactive == KEYBOARD_ON_DEMAND {
+        return false
+    }
+    true
+}
+
+pub fn surface_is_focused(focused_idx: i64, idx: i64) -> bool {
+    focused_idx == idx && focused_idx >= 0
+}
+
+pub fn handle_popup_destroy() -> bool {
+    false
+}
+
+pub fn handle_popup_commit() -> bool {
+    true
+}
+
+pub fn handle_popup_reposition() -> bool {
+    true
+}
+
+/// create_popup equivalent: effective layer for a popup of a
+/// layer surface at or below BOTTOM moves to the popup tree
+/// (rendered with the overlay popups).
+pub fn create_popup(parent_layer: i64) -> i64 {
+    if parent_layer <= LAYER_BOTTOM {
+        return LAYER_OVERLAY
+    }
+    parent_layer
+}
+
+pub fn handle_popup_new_popup(parent_layer: i64) -> i64 {
+    create_popup(parent_layer)
+}
+
+pub fn move_popup_to_top_layer(parent_layer: i64) -> i64 {
+    let _ = parent_layer
+    LAYER_OVERLAY
+}
+
+pub fn handle_new_popup(parent_layer: i64) -> i64 {
+    create_popup(parent_layer)
+}
+
+pub fn handle_new_layer_surface(has_output: bool) -> bool {
+    has_output
+}
+
+pub fn handle_output_destroy() -> bool {
+    true
+}
+
 test "labwc layers: arrange exclusive shrinks usable, focus precedence decisions" {
     let mgr = layers_init()
     // top panel anchored top, exclusive 30, desired height 30 width 0 (stretch)
