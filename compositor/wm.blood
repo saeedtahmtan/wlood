@@ -1132,98 +1132,59 @@ pub fn send_to_desktop(mut wm: Wm, id: u64, index0: i64) {
 /// Window-switcher candidates in MRU order (current desktop,
 /// including minimized windows - selecting one restores it).
 pub fn switcher_candidates(wm: Wm) -> Vec<u64> {
-    let out: Vec<u64> = std.Vec.new()
-    let i = 0u64
-    while i < wm.mru.len() {
-        let id = wm.mru[i]
-        let wi = window_index(wm.windows.clone(), id)
-        if wi >= 0 {
-            let t = wm.windows[wi.to_u64()]
-            if t.omnipresent || t.desktop == wm.desktop {
-                out.push(id)
-            }
-        }
-        i = i + 1
+    // labwc cycle init_cycle: criteria (no-skip-switcher,
+    // current workspace per filter), FOCUS=MRU order or
+    // AGE=creation order per windowSwitcher.order
+    let filter = wlood.examples.labwc.src.cycle.cycle.new_filter(wm.cfg.window_switcher_workspace_filter)
+    let (ok, state) = wlood.examples.labwc.src.cycle.cycle.init_cycle(wm.clone(), filter.clone())
+    if !ok {
+        return std.Vec.new()
     }
-    out
-}
-
-fn switcher_pos(cands: Vec<u64>, id: u64) -> i64 {
-    let pos: i64 = -1
-    let i = 0u64
-    while i < cands.len() {
-        if cands[i] == id && pos < 0 {
-            pos = i.to_i64()
-        }
-        i = i + 1
-    }
-    pos
+    state.views.clone()
 }
 
 /// Alt-Tab switcher step (labwc NextWindow/PreviousWindow
-/// non-immediate): opens the switcher or advances the
-/// highlight; focus changes only on Alt release.
+/// non-immediate): cycle_begin on first step, cycle_step
+/// after; focus changes only on Alt release (switcher_commit
+/// = cycle_finish with unshade).
 pub fn switcher_step(mut wm: Wm, dir: i64) {
     let cands = switcher_candidates(wm.clone())
     if cands.len() < 2 {
         return
     }
-    let n = cands.len().to_i64()
-    let cur = if wm.switcher_on { switcher_pos(cands.clone(), wm.switcher_id) } else { switcher_pos(cands.clone(), wm.focused_id) }
-    let base = if cur >= 0 { cur } else { 0 }
-    let np = if base + dir < 0 { base + dir + n } else if base + dir >= n { base + dir - n } else { base + dir }
+    let cdir = if dir < 0 { wlood.examples.labwc.src.cycle.cycle.LAB_CYCLE_DIR_BACKWARD } else { wlood.examples.labwc.src.cycle.cycle.LAB_CYCLE_DIR_FORWARD }
+    if wm.switcher_on {
+        wm.switcher_id = wlood.examples.labwc.src.cycle.cycle.get_next_selected_view(cands.clone(), wm.switcher_id, cdir)
+    } else {
+        wm.switcher_id = wlood.examples.labwc.src.cycle.cycle.cycle_begin_select(wm.clone(), cands.clone(), cdir)
+    }
     wm.switcher_on = true
-    wm.switcher_id = cands[np.to_u64()]
 }
 
 pub fn switcher_commit(mut wm: Wm) {
     let id = wm.switcher_id
     wm.switcher_on = false
     wm.switcher_id = 0
-    if id != 0 && window_index(wm.windows.clone(), id) >= 0 {
+    let idx = window_index(wm.windows.clone(), id)
+    if id != 0 && idx >= 0 {
+        if wm.cfg.window_switcher_unshade && wm.windows[idx.to_u64()].shaded {
+            wm.windows[idx.to_u64()].shaded = false
+        }
         focus_window(mut wm, id)
     }
 }
 
 pub fn cycle_window(mut wm: Wm, dir: i64) {
-    // collect visible ids in MRU order
-    let vis: Vec<u64> = std.Vec.new()
-    let i = 0u64
-    while i < wm.mru.len() {
-        let id = wm.mru[i]
-        if visible_on_desktop(wm, id) {
-            vis.push(id)
-        }
-        i = i + 1
-    }
-    if vis.len() < 2 {
+    // labwc cycle_immediate: next criteria-matching view in
+    // stacking order from the active view, focused at once.
+    // During the cycle our MRU is preserved until
+    // cycle_release (Alt release commits it), as before.
+    let cdir = if dir < 0 { wlood.examples.labwc.src.cycle.cycle.LAB_CYCLE_DIR_BACKWARD } else { wlood.examples.labwc.src.cycle.cycle.LAB_CYCLE_DIR_FORWARD }
+    let filter = wlood.examples.labwc.src.cycle.cycle.new_filter(wm.cfg.window_switcher_workspace_filter)
+    let (found, target) = wlood.examples.labwc.src.cycle.cycle.cycle_immediate_target(wm.clone(), cdir, filter.clone())
+    if !found {
         return
     }
-    let cur_pos = {
-        let cp: i64 = -1
-        let k = 0u64
-        while k < vis.len() {
-            if vis[k] == wm.focused_id && cp < 0 {
-                cp = k.to_i64()
-            }
-            k = k + 1
-        }
-        cp
-    }
-    let pos: i64 = 0
-    if cur_pos >= 0 {
-        pos = cur_pos + dir
-        if pos < 0 {
-            pos = vis.len().to_i64() - 1
-        }
-        if pos >= vis.len().to_i64() {
-            pos = 0
-        }
-    }
-    // During the cycle MRU order is preserved (labwc commits
-    // it when the modifier is released, see cycle_release);
-    // only focus + stacking follow the cycle position.
-    let target = vis[pos.to_u64()]
     wm.focused_id = target
     raise_to_front(mut wm, target)
 }

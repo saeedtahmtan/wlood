@@ -51,7 +51,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/config/tablet-tool.c | examples/labwc/src/config/tablet_tool.blood | 17 | ported |
 | src/config/tablet.c | examples/labwc/src/config/tablet.blood | 152 | pending |
 | src/config/touch.c | examples/labwc/src/config/touch.blood | 33 | ported |
-| src/cycle/cycle.c | examples/labwc/src/cycle/cycle.blood | 509 | pending |
+| src/cycle/cycle.c | examples/labwc/src/cycle/cycle.blood | 509 | ported |
 | src/cycle/osd-classic.c | examples/labwc/src/cycle/osd-classic.blood | 257 | pending |
 | src/cycle/osd-field.c | examples/labwc/src/cycle/osd-field.blood | 370 | pending |
 | src/cycle/osd-scroll.c | examples/labwc/src/cycle/osd-scroll.blood | 94 | pending |
