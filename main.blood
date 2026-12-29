@@ -156,7 +156,167 @@ fn init_host_output(mut app: wlood.examples.blooditor.blooditor.App, title: str)
     false
 }
 
-fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+fn env_snapshot() -> Vec<(str, str)> needs { std.sys.Env } {
+    let keys: Vec<str> = std.Vec.new()
+    keys.push("HOME".clone())
+    keys.push("PATH".clone())
+    keys.push("USER".clone())
+    keys.push("SHELL".clone())
+    keys.push("LANG".clone())
+    keys.push("XDG_CONFIG_HOME".clone())
+    keys.push("XDG_CONFIG_DIRS".clone())
+    keys.push("XDG_DATA_HOME".clone())
+    keys.push("XDG_DATA_DIRS".clone())
+    keys.push("XDG_RUNTIME_DIR".clone())
+    keys.push("XDG_CURRENT_DESKTOP".clone())
+    keys.push("XDG_SESSION_TYPE".clone())
+    keys.push("XCURSOR_SIZE".clone())
+    keys.push("XCURSOR_THEME".clone())
+    keys.push("DISPLAY".clone())
+    keys.push("DBUS_SESSION_BUS_ADDRESS".clone())
+    keys.push("LABWC_UPDATE_ACTIVATION_ENV".clone())
+    let out: Vec<(str, str)> = std.Vec.new()
+    for k in keys.view_of() {
+        match std.sys.Env.var(k.clone()) {
+            .Some(v) => { out.push((k.clone(), v.clone())) },
+            .None => {},
+        }
+    }
+    out.clone()
+}
+
+fn session_apply_pairs(env_in: Vec<(str, str)>, result: Vec<(str, str)>) -> Vec<(str, str)> needs { wlood.util.fdpass.FdPass } {
+    let _ = env_in
+    for (k, v) in result.view_of() {
+        let _rc = wlood.util.fdpass.FdPass.setenv(k.clone(), v.clone())
+    }
+    result.clone()
+}
+
+fn session_read_env_file(path: str, env_in: Vec<(str, str)>) -> (Vec<(str, str)>, bool) needs { wlood.util.fdpass.FdPass, std.sys.Fs } {
+    let env = env_in.clone()
+    let data = try { std.sys.Fs.read(path.clone())? } catch { _ => return (env.clone(), false) }
+    if data.len() == 0 {
+        // empty file still counts as read in C (fopen succeeds)
+        return (env.clone(), true)
+    }
+    let text = str.from_utf8_lossy(data.view_of())
+    let (next, any) = wlood.examples.labwc.src.config.session.read_environment_file(env.clone(), text.clone())
+    let applied = session_apply_pairs(env.clone(), next.clone())
+    (applied.clone(), true)
+}
+
+fn session_dir_names(path: str) -> Vec<str> needs { wlood.examples.labwc.src.desktop_entry.DirList } {
+    let out_buf = std.buf.filled(1048576, 0u8)
+    let pb: [u8] = path
+    let n = wlood.examples.labwc.src.desktop_entry.DirList.read_dir_names(pb, mut std.buf.view_of_mut(mut out_buf))
+    let names: Vec<str> = std.Vec.new()
+    if n <= 0 {
+        return names.clone()
+    }
+    let view = std.buf.view_of(out_buf)
+    let text = str.from_utf8_lossy(view[0 .. n.to_u64()])
+    for part in text.split("\n") {
+        if part != "" {
+            names.push(part.clone())
+        }
+    }
+    names.clone()
+}
+
+fn session_env_has_dbus(env: Vec<(str, str)>) -> bool {
+    for (k, _v) in env.view_of() {
+        if k == "DBUS_SESSION_BUS_ADDRESS" {
+            return true
+        }
+    }
+    false
+}
+
+fn session_environment(config_dir: str, merge_config: bool) -> Vec<(str, str)> needs { std.sys.Env, std.sys.Fs, wlood.util.fdpass.FdPass, wlood.examples.labwc.src.desktop_entry.DirList } {
+    let snap = env_snapshot()
+    let env = wlood.examples.labwc.src.config.session.session_env_defaults(snap.clone())
+    // apply defaults that were not already set
+    for (k, v) in env.view_of() {
+        let was_present = false
+        for (k0, _v0) in snap.view_of() {
+            if k0 == k {
+                was_present = true
+            }
+        }
+        if !was_present {
+            let _rc = wlood.util.fdpass.FdPass.setenv(k.clone(), v.clone())
+        }
+    }
+    let paths = wlood.examples.labwc.src.common.dir.paths_config_create(snap.clone(), config_dir.clone(), "environment".clone())
+    let count = paths.len()
+    let idxs: Vec<u64> = std.Vec.new()
+    if merge_config {
+        let r = count
+        while r > 0 {
+            r = r - 1
+            idxs.push(r)
+        }
+    } else {
+        let f = 0u64
+        while f < count {
+            idxs.push(f)
+            f = f + 1
+        }
+    }
+    for pi in idxs.view_of() {
+        let path = paths[pi].clone()
+        let success = false
+        let (e1, ok1) = session_read_env_file(path.clone(), env.clone())
+        env = e1
+        if ok1 {
+            success = true
+        }
+        let dir_path = "${path}.d".clone()
+        for name in wlood.examples.labwc.src.config.session.env_dir_files(session_dir_names(dir_path.clone()).clone()).view_of() {
+            let full = "${dir_path}/${name}".clone()
+            let (e2, ok2) = session_read_env_file(full.clone(), env.clone())
+            env = e2
+            if ok2 {
+                success = true
+            }
+        }
+        if success && !merge_config {
+            break
+        }
+    }
+    env.clone()
+}
+
+fn session_file_exists(path: str) -> bool needs { std.os.Libc } {
+    let fd = try { std.os.Libc.open(path.clone(), 0, 0u32)? } catch { _ => return false }
+    std.os.close_quiet(std.os.from_raw(fd))
+    true
+}
+
+fn session_run_scripts(config_dir: str, env: Vec<(str, str)>, script: str, merge: bool) -> Vec<str> needs { std.os.Libc } {
+    let paths = wlood.examples.labwc.src.common.dir.paths_config_create(env.clone(), config_dir.clone(), script.clone())
+    let ordered: Vec<str> = std.Vec.new()
+    if merge {
+        let r = paths.len()
+        while r > 0 {
+            r = r - 1
+            ordered.push(paths[r].clone())
+        }
+    } else {
+        for p0 in paths.view_of() {
+            ordered.push(p0.clone())
+        }
+    }
+    let exists: Vec<bool> = std.Vec.new()
+    for p0 in ordered.view_of() {
+        exists.push(session_file_exists(p0.clone()))
+    }
+    wlood.examples.labwc.src.config.session.session_run_script_select(ordered.clone(), exists.clone(), merge)
+}
+
+
+fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.fdpass.FdPass, wlood.examples.labwc.src.desktop_entry.DirList, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
     let cfg = wlood.compositor.config.default_config()
     let cpath = if args.config != "" {
         args.config.clone()
@@ -189,6 +349,7 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
             nag = wlood.examples.labwc.src.common.nag.nag_reset(nag.clone())
         }
     }
+    let session_env = session_environment(args.config_dir.clone(), args.merge_config)
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = wlood.examples.blooditor.server.create_server(move wm)
     let dir = runtime_dir()
@@ -220,6 +381,14 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     }
     let sock_name = wlood.examples.blooditor.server.socket_name(srv.socket_path.clone())
     let _pid_rc = wlood.util.fdpass.FdPass.setenv("BLOODITOR_PID".clone(), "${wlood.util.fdpass.FdPass.getpid()}")
+    // labwc session_autostart_init: dbus/systemd activation env
+    // (nested: DRM only via env override) + autostart script
+    for cmd in wlood.examples.labwc.src.config.session.session_autostart_commands(session_env.clone(), false, session_env_has_dbus(session_env.clone())).view_of() {
+        wlood.examples.labwc.src.common.spawn.spawn_sync_no_shell(cmd.clone(), "".clone(), "".clone())
+    }
+    for script_path in session_run_scripts(args.config_dir.clone(), session_env.clone(), "autostart".clone(), args.merge_config).view_of() {
+        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell("sh ${script_path}".clone(), "WAYLAND_DISPLAY".clone(), sock_name.clone())
+    }
     let app = wlood.examples.blooditor.blooditor.create_app(move srv)
     app.config_path = cpath.clone()
     // XDG dirs for desktop icon lookup (populated here where
@@ -280,12 +449,19 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     let renderer_name = if gpu_started { "gles2" } else { "pixman" }
     let _ready = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("Running Wayland compositor on WAYLAND_DISPLAY=${sock_name} (renderer: ${renderer_name})\n"))? } catch { _ => {} }
     wlood.examples.blooditor.blooditor.run(mut app)
+    // labwc session_shutdown: shutdown script + unset activation env
+    for script_path in session_run_scripts(args.config_dir.clone(), session_env.clone(), "shutdown".clone(), args.merge_config).view_of() {
+        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell("sh ${script_path}".clone(), "WAYLAND_DISPLAY".clone(), sock_name.clone())
+    }
+    for cmd in wlood.examples.labwc.src.config.session.session_shutdown_commands(session_env.clone(), false, session_env_has_dbus(session_env.clone())).view_of() {
+        wlood.examples.labwc.src.common.spawn.spawn_sync_no_shell(cmd.clone(), "".clone(), "".clone())
+    }
     wlood.examples.blooditor.blooditor.destroy_app(move app)
     0
 }
 
 pub fn main() -> u8 needs { std.sys.Host, std.sys.Env, std.sys.Stdio, std.sys.Dns } {
-    provide { wlood.util.fdpass.FdPass, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    provide { wlood.util.fdpass.FdPass, wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.egl.EglShim, std.mem.Arena, wlood.util.drm.DrmShim, ui.WindowHost, std.Unsafe, wlood.util.xkb.Xkb, wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
         let argv = std.os.args()
         let (handled, code) = prescan(argv.clone())
         if handled {

@@ -1,0 +1,339 @@
+/// Ported line-by-line from labwc src/config/session.c
+/// (file-by-file mirror). File/dir reading is injected:
+/// apply_pairs holds the resulting environment; the caller
+/// performs the actual setenv calls. HOME comes from the
+/// injected env pairs for tilde expansion.
+namespace wlood.examples.labwc.src.config.session
+
+pub const LAB_ENV_VAR_MAX_SIZE: i64 = 1024
+
+pub fn env_vars() -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    out.push("WAYLAND_DISPLAY".clone())
+    out.push("XDG_CURRENT_DESKTOP".clone())
+    out.push("XCURSOR_SIZE".clone())
+    out.push("XCURSOR_THEME".clone())
+    out.push("XDG_SESSION_TYPE".clone())
+    out.push("LABWC_PID".clone())
+    out.push("LABWC_VER".clone())
+    out.clone()
+}
+
+fn cat(a: str, b: str) -> str {
+    let out: Vec<u8> = std.Vec.new()
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let i = 0u64
+    while i < ab.len() {
+        out.push(ab[i])
+        i = i + 1
+    }
+    let j = 0u64
+    while j < bb.len() {
+        out.push(bb[j])
+        j = j + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+fn env_get(env: Vec<(str, str)>, key: str) -> str {
+    for (k, v) in env.view_of() {
+        if k == key {
+            return v.clone()
+        }
+    }
+    "".clone()
+}
+
+fn env_set(env_in: Vec<(str, str)>, key: str, value: str) -> Vec<(str, str)> {
+    let env = env_in.clone()
+    let i = 0u64
+    while i < env.len() {
+        if env[i].0 == key {
+            env[i] = (key.clone(), value.clone())
+            return env.clone()
+        }
+        i = i + 1
+    }
+    env.push((key.clone(), value.clone()))
+    env.clone()
+}
+
+fn env_has(env: Vec<(str, str)>, key: str) -> bool {
+    for (k, _v) in env.view_of() {
+        if k == key {
+            return true
+        }
+    }
+    false
+}
+
+fn strip(s: str) -> str {
+    let bytes: [u8] = s
+    let start = 0u64
+    let end = bytes.len()
+    while start < end && (bytes[start] == 32 || bytes[start] == 9) {
+        start = start + 1
+    }
+    while end > start && (bytes[end - 1] == 32 || bytes[end - 1] == 9 || bytes[end - 1] == 13) {
+        end = end - 1
+    }
+    str.from_utf8_lossy(bytes[start .. end])
+}
+
+/// process_line equivalent: returns updated env.
+pub fn process_line(env_in: Vec<(str, str)>, line: str) -> (Vec<(str, str)>, bool) {
+    let env = env_in.clone()
+    if line.len() == 0 || line.starts_with("#") {
+        return (env.clone(), false)
+    }
+    let bytes: [u8] = line
+    let eq: i64 = -1
+    let i = 0u64
+    while i < bytes.len() {
+        if bytes[i] == 61 {
+            eq = i.to_i64()
+            break
+        }
+        i = i + 1
+    }
+    if eq < 0 {
+        return (env.clone(), false)
+    }
+    let key = strip(str.from_utf8_lossy(bytes[0 .. eq.to_u64()]))
+    if key.len() == 0 {
+        return (env.clone(), false)
+    }
+    let raw_value = strip(str.from_utf8_lossy(bytes[(eq + 1).to_u64() ..]))
+    if raw_value.len().to_i64() > LAB_ENV_VAR_MAX_SIZE {
+        return (env.clone(), false)
+    }
+    // buf_expand_shell_variables then buf_expand_tilde (ports)
+    let buf = wlood.examples.labwc.src.common.buf.new_buf()
+    wlood.examples.labwc.src.common.buf.buf_add(mut buf, raw_value.clone())
+    wlood.examples.labwc.src.common.buf.buf_expand_shell_variables(mut buf, env.clone())
+    let home = env_get(env.clone(), "HOME".clone())
+    wlood.examples.labwc.src.common.buf.buf_expand_tilde(mut buf, home.clone())
+    let value = buf_as_str(buf.clone())
+    let next = env_set(env.clone(), key.clone(), value.clone())
+    (next.clone(), true)
+}
+
+
+
+fn buf_as_str(b: wlood.examples.labwc.src.common.buf.Buf) -> str {
+    wlood.examples.labwc.src.common.buf.buf_as_str(b.clone())
+}
+
+/// read_environment_file equivalent over file content:
+/// strips a trailing newline per line like getline loop.
+pub fn read_environment_file(env_in: Vec<(str, str)>, content: str) -> (Vec<(str, str)>, bool) {
+    let bytes: [u8] = content
+    let env = env_in.clone()
+    let any = false
+    let start = 0u64
+    let i = 0u64
+    while i <= bytes.len() {
+        if i == bytes.len() || bytes[i] == 10 {
+            let line = str.from_utf8_lossy(bytes[start .. i])
+            if line.ends_with("\n") {
+                line = line.clone()
+            }
+            let (next, applied) = process_line(env.clone(), line.clone())
+            env = next
+            if applied {
+                any = true
+            }
+            start = i + 1
+        }
+        i = i + 1
+    }
+    (env.clone(), any)
+}
+
+pub fn env_file_filter(name: str) -> bool {
+    name.ends_with(".env")
+}
+
+/// read_environment_dir equivalent (names only): filtered
+/// .env names sorted ascending (alphasort).
+pub fn env_dir_files(names: Vec<str>) -> Vec<str> {
+    let filtered: Vec<str> = std.Vec.new()
+    for n in names.view_of() {
+        if env_file_filter(n.clone()) {
+            filtered.push(n.clone())
+        }
+    }
+    // insertion sort ascending
+    let n = filtered.len()
+    let i = 0u64
+    while i < n {
+        let j = i + 1
+        while j < n {
+            if str_cmp(filtered[j].clone(), filtered[i].clone()) < 0 {
+                let tmp = filtered[i].clone()
+                filtered[i] = filtered[j].clone()
+                filtered[j] = tmp
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    filtered.clone()
+}
+
+fn str_cmp(a: str, b: str) -> i64 {
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let i = 0u64
+    while i < ab.len() && i < bb.len() {
+        if ab[i] != bb[i] {
+            return ab[i].to_i64() - bb[i].to_i64()
+        }
+        i = i + 1
+    }
+    ab.len().to_i64() - bb.len().to_i64()
+}
+
+/// should_update_activation equivalent: explicit env wins,
+/// else DRM backend presence (injected).
+pub fn should_update_activation(env_value: str, has_env: bool, have_drm: bool) -> bool {
+    if has_env {
+        let parsed = wlood.examples.labwc.src.common.parse_bool.parse_bool(env_value.clone(), -1)
+        if parsed != -1 {
+            return parsed == 1
+        }
+    }
+    have_drm
+}
+
+/// execute_update equivalent: the commands run, in order.
+pub fn execute_update_commands(initialize: bool) -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    let keys = "".clone()
+    for name in env_vars().view_of() {
+        if keys.len() > 0 {
+            keys = cat(keys.clone(), " ".clone())
+        }
+        keys = cat(keys.clone(), name.clone())
+        if !initialize {
+            keys = cat(keys.clone(), "=".clone())
+        }
+    }
+    if initialize {
+        out.push(cat("dbus-update-activation-environment ".clone(), keys.clone()))
+        out.push(cat("systemctl --user import-environment ".clone(), keys.clone()))
+    } else {
+        out.push(cat("dbus-update-activation-environment ".clone(), keys.clone()))
+        out.push(cat("systemctl --user unset-environment ".clone(), keys.clone()))
+    }
+    out.clone()
+}
+
+/// update_activation_env equivalent (pure gate + commands).
+pub fn update_activation_env_commands(initialize: bool, update_env_value: str, has_update_env: bool, have_drm: bool, has_dbus: bool) -> Vec<str> {
+    if !should_update_activation(update_env_value.clone(), has_update_env, have_drm) {
+        return std.Vec.new()
+    }
+    if !has_dbus {
+        return std.Vec.new()
+    }
+    execute_update_commands(initialize)
+}
+
+/// session_environment_init defaults equivalent: sets the
+/// two defaults only when unset.
+pub fn session_env_defaults(env_in: Vec<(str, str)>) -> Vec<(str, str)> {
+    let env = env_in.clone()
+    if !env_has(env.clone(), "XDG_CURRENT_DESKTOP".clone()) {
+        let next = env_set(env.clone(), "XDG_CURRENT_DESKTOP".clone(), "labwc:wlroots".clone())
+        env = next
+    }
+    if !env_has(env.clone(), "_JAVA_AWT_WM_NONREPARENTING".clone()) {
+        let next = env_set(env.clone(), "_JAVA_AWT_WM_NONREPARENTING".clone(), "1".clone())
+        env = next
+    }
+    env.clone()
+}
+
+/// session_run_script selection equivalent: existing
+/// scripts; first only unless merging configs.
+pub fn session_run_script_select(paths: Vec<str>, existing: Vec<bool>, merge_config: bool) -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    let i = 0u64
+    while i < paths.len() {
+        if i < existing.len() && existing[i] {
+            out.push(paths[i].clone())
+            if !merge_config {
+                break
+            }
+        }
+        i = i + 1
+    }
+    out.clone()
+}
+
+pub fn session_autostart_commands(env: Vec<(str, str)>, have_drm: bool, dbus_present: bool) -> Vec<str> {
+    let val = env_get(env.clone(), "LABWC_UPDATE_ACTIVATION_ENV".clone())
+    let has = env_has(env.clone(), "LABWC_UPDATE_ACTIVATION_ENV".clone())
+    update_activation_env_commands(true, val.clone(), has, have_drm, dbus_present)
+}
+
+pub fn session_shutdown_commands(env: Vec<(str, str)>, have_drm: bool, dbus_present: bool) -> Vec<str> {
+    let val = env_get(env.clone(), "LABWC_UPDATE_ACTIVATION_ENV".clone())
+    let has = env_has(env.clone(), "LABWC_UPDATE_ACTIVATION_ENV".clone())
+    update_activation_env_commands(false, val.clone(), has, have_drm, dbus_present)
+}
+
+test "labwc session: process_line strip/expand/size gate, env filter+sort, activation gate, script select" {
+    let env0: Vec<(str, str)> = std.Vec.new()
+    env0.push(("HOME".clone(), "/home/u".clone()))
+    env0.push(("FOO".clone(), "bar".clone()))
+    let (e1, a1) = process_line(env0.clone(), "# comment".clone())
+    assert !a1
+    let (e2, a2) = process_line(e1.clone(), "  KEY = $$FOO/baz  ".clone())
+    assert a2 && env_get(e2.clone(), "KEY".clone()) == "bar/baz"
+    let (e3, a3) = process_line(e2.clone(), "PATHX=~/bin".clone())
+    assert a3 && env_get(e3.clone(), "PATHX".clone()) == "/home/u/bin"
+    let (e4, a4) = process_line(e3.clone(), "NOEQUALS".clone())
+    assert !a4
+    let (e5, a5) = process_line(e4.clone(), "=novalue".clone())
+    assert !a5
+    let big = cat("X=".clone(), repeat_char_test(1030))
+    let (_e6, a6) = process_line(e5.clone(), big.clone())
+    assert !a6
+    assert env_file_filter("10-a.env")
+    assert !env_file_filter("10-a.txt")
+    let files = env_dir_files(["b.env".clone(), "a.env".clone(), "c.txt".clone()].clone())
+    assert files.len() == 2 && files[0] == "a.env"
+    assert should_update_activation("true".clone(), true, false)
+    assert !should_update_activation("false".clone(), true, true)
+    assert should_update_activation("junk".clone(), true, true)
+    assert !should_update_activation("junk".clone(), true, false)
+    assert should_update_activation("".clone(), false, true)
+    let cmds = execute_update_commands(true)
+    assert cmds.len() == 2 && cmds[0].starts_with("dbus-update-activation-environment WAYLAND_DISPLAY")
+    let cmds2 = execute_update_commands(false)
+    assert cmds2[0].contains("WAYLAND_DISPLAY=")
+    assert update_activation_env_commands(true, "".clone(), false, false, true).len() == 0
+    assert update_activation_env_commands(true, "".clone(), false, true, false).len() == 0
+    assert update_activation_env_commands(true, "".clone(), false, true, true).len() == 2
+    let sel = session_run_script_select(["/a/autostart".clone(), "/b/autostart".clone()].clone(), [true, true].clone(), false)
+    assert sel.len() == 1 && sel[0] == "/a/autostart"
+    let sel2 = session_run_script_select(["/a/autostart".clone(), "/b/autostart".clone()].clone(), [false, true].clone(), true)
+    assert sel2.len() == 1 && sel2[0] == "/b/autostart"
+    let with_defaults = session_env_defaults(env0.clone())
+    assert env_get(with_defaults.clone(), "XDG_CURRENT_DESKTOP".clone()) == "labwc:wlroots"
+    let (ef, any) = read_environment_file(env0.clone(), "A=1\nB=$$FOO\n".clone())
+    assert any && env_get(ef.clone(), "A".clone()) == "1" && env_get(ef.clone(), "B".clone()) == "bar"
+}
+
+fn repeat_char_test(n: i64) -> str {
+    let out: Vec<u8> = std.Vec.new()
+    let i = 0i64
+    while i < n {
+        out.push(120u8)
+        i = i + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
