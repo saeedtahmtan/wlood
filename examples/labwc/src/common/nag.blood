@@ -50,6 +50,15 @@ pub fn nag_add_log(state_in: NagState, text: str) -> (NagState, bool) {
     (state.clone(), true)
 }
 
+/// nag_get_buf equivalent: (available, text); unavailable
+/// while a write to the client is in flight.
+pub fn nag_get_buf(state: NagState) -> (bool, str) {
+    if state.writing {
+        return (false, "".clone())
+    }
+    (true, state.log_text.clone())
+}
+
 pub fn nag_set_error(state_in: NagState, importance: i64) -> NagState {
     let state = state_in.clone()
     if !state.has_error && importance == WLR_ERROR {
