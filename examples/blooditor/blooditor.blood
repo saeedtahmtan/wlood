@@ -1679,6 +1679,12 @@ fn rounded_rect_outline(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64, f64
             seg = seg + 1
         }
     }
+    // Explicitly close the outline (first point repeated) so
+    // open subpaths never get a spurious connecting segment
+    if pts.len() > 0 {
+        let first = pts[0]
+        pts.push(first)
+    }
     pts
 }
 
@@ -1850,7 +1856,7 @@ fn icon_bitmap_index(mut app: App, name: str, w: i64, h: i64, r: i64, g: i64, b:
         return -1
     }
     let avail = if w < h { w } else { h }
-    let scale = (avail - 6).to_f64() / 24.0
+    let scale = (avail - 2).to_f64() / 24.0
     let ox = (w.to_f64() - 24.0 * scale) / 2.0
     let oy = (h.to_f64() - 24.0 * scale) / 2.0
     let half_stroke = scale
@@ -1877,15 +1883,7 @@ fn icon_bitmap_index(mut app: App, name: str, w: i64, h: i64, r: i64, g: i64, b:
                     }
                     si = si + 1
                 }
-                // closed outlines (rounded rects): wrap segment
-                if n > 2 {
-                    let a = path[n - 1]
-                    let b2 = path[0]
-                    let d = cursor_dist_to_seg(cx, cy, ox + a.0 * scale, oy + a.1 * scale, ox + b2.0 * scale, oy + b2.1 * scale)
-                    if d < dmin {
-                        dmin = d
-                    }
-                }
+
             }
             let cov0 = (half_stroke + 0.5 - dmin)
             let cov = if cov0 < 0.0 { 0.0 } else if cov0 > 1.0 { 1.0 } else { cov0 }
@@ -2800,3 +2798,4 @@ test "blooditor client drag does not move window; button release-off does not cl
         destroy_app(move app)
     }
 }
+
