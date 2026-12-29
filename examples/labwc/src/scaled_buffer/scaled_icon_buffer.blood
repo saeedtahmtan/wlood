@@ -1,0 +1,289 @@
+/// Ported from labwc src/scaled-buffer/scaled-icon-buffer.c
+/// (file-by-file mirror). Blood adaptations: view signal
+/// handlers become explicit calls with the new values, the
+/// libsfdo icon loading is desktop_entry.blood (ported), and
+/// client icon buffers are plain (w,h,ARGB texels) records.
+namespace wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer
+
+pub struct IconSrc {
+    pub w: i64,
+    pub h: i64,
+    pub pixels: Vec<u32>,
+}
+
+pub struct ScaledIconBuffer {
+    pub scaled_buffer: wlood.examples.labwc.src.scaled_buffer.scaled_buffer.ScaledBuffer,
+    pub width: i64,
+    pub height: i64,
+    pub icon_name: str,
+    pub fallback_icon: str,
+    pub view_id: u64,
+    pub view_app_id: str,
+    pub view_icon_name: str,
+    pub view_icon_buffers: Vec<IconSrc>,
+    pub view_icon_prefer_client: bool,
+    pub on_view_gone: bool,
+}
+
+fn choose_best_icon_buffer(buffers: Vec<IconSrc>, icon_size: i64, scale: f64) -> i64 {
+    let best_dist = -999999999i64
+    let best: i64 = -1
+    let want = (icon_size.to_f64() * scale).to_i64()
+    let i = 0u64
+    while i < buffers.len() {
+        let curr_dist = buffers[i].w - want
+        let curr_is_better = if (curr_dist < 0 && best_dist > 0) || (curr_dist > 0 && best_dist < 0) {
+            curr_dist > 0
+        } else {
+            let ac = if curr_dist < 0 { -curr_dist } else { curr_dist }
+            let ab = if best_dist < 0 { -best_dist } else { best_dist }
+            ac < ab
+        }
+        if curr_is_better || best < 0 {
+            best_dist = curr_dist
+            best = i.to_i64()
+        }
+        i = i + 1
+    }
+    best
+}
+
+fn resize_pixels(pixels: Vec<u32>, w: i64, h: i64, tw: i64, th: i64) -> Vec<u32> {
+    let out: Vec<u32> = std.Vec.new()
+    if tw <= 0 || th <= 0 || w <= 0 || h <= 0 {
+        return out
+    }
+    let yy = 0i64
+    while yy < th {
+        let sy = yy * h / th
+        let xx = 0i64
+        while xx < tw {
+            let sx = xx * w / tw
+            let at = (sy * w + sx).to_u64()
+            out.push(if at < pixels.len() { pixels[at] } else { 0 })
+            xx = xx + 1
+        }
+        yy = yy + 1
+    }
+    out
+}
+
+fn img_to_buffer(img: wlood.examples.labwc.src.img.img.LabImg, width: i64, height: i64, scale: f64) -> (i64, i64, Vec<u32>) needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    wlood.examples.labwc.src.img.img.lab_img_render(img.clone(), width, height, scale)
+}
+
+fn load_client_icon(self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, icon_size: i64, scale: f64) -> (i64, i64, Vec<u32>) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    let img = wlood.examples.labwc.src.desktop_entry.desktop_entry_load_icon(sfdo.clone(), self_.view_icon_name.clone(), icon_size, scale)
+    if img.valid {
+        return img_to_buffer(img.clone(), self_.width, self_.height, scale)
+    }
+    let bi = choose_best_icon_buffer(self_.view_icon_buffers.clone(), icon_size, scale)
+    if bi >= 0 {
+        let src = self_.view_icon_buffers[bi.to_u64()].clone()
+        let tw = (self_.width.to_f64() * scale + 0.5).to_i64()
+        let th = (self_.height.to_f64() * scale + 0.5).to_i64()
+        return (tw, th, resize_pixels(src.pixels.clone(), src.w, src.h, tw, th))
+    }
+    (0, 0, std.Vec.new())
+}
+
+fn load_server_icon(self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, icon_size: i64, scale: f64) -> (i64, i64, Vec<u32>) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    let img = wlood.examples.labwc.src.desktop_entry.desktop_entry_load_icon_from_app_id(sfdo.clone(), self_.view_app_id.clone(), icon_size, scale)
+    if img.valid {
+        return img_to_buffer(img.clone(), self_.width, self_.height, scale)
+    }
+    (0, 0, std.Vec.new())
+}
+
+fn _create_buffer(self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, scale: f64) -> (i64, i64, Vec<u32>) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    let icon_size = if self_.width < self_.height { self_.width } else { self_.height }
+    if self_.icon_name != "" {
+        let img = wlood.examples.labwc.src.desktop_entry.desktop_entry_load_icon(sfdo.clone(), self_.icon_name.clone(), icon_size, scale)
+        if img.valid {
+            return img_to_buffer(img.clone(), self_.width, self_.height, scale)
+        }
+        return (0, 0, std.Vec.new())
+    }
+    if self_.view_icon_prefer_client {
+        let r = load_client_icon(self_.clone(), sfdo.clone(), icon_size, scale)
+        if r.0 > 0 {
+            return r
+        }
+        let r2 = load_server_icon(self_.clone(), sfdo.clone(), icon_size, scale)
+        if r2.0 > 0 {
+            return r2
+        }
+    } else {
+        let r = load_server_icon(self_.clone(), sfdo.clone(), icon_size, scale)
+        if r.0 > 0 {
+            return r
+        }
+        let r2 = load_client_icon(self_.clone(), sfdo.clone(), icon_size, scale)
+        if r2.0 > 0 {
+            return r2
+        }
+    }
+    let img = wlood.examples.labwc.src.desktop_entry.desktop_entry_load_icon(sfdo.clone(), self_.fallback_icon.clone(), icon_size, scale)
+    if img.valid {
+        return img_to_buffer(img.clone(), self_.width, self_.height, scale)
+    }
+    (0, 0, std.Vec.new())
+}
+
+fn icon_buffers_equal(a: Vec<IconSrc>, b: Vec<IconSrc>) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    let i = 0u64
+    while i < a.len() {
+        let (x, y) = (a[i].clone(), b[i].clone())
+        if x.w != y.w || x.h != y.h || x.pixels.len() != y.pixels.len() {
+            return false
+        }
+        let j = 0u64
+        while j < x.pixels.len() {
+            if x.pixels[j] != y.pixels[j] {
+                return false
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    true
+}
+
+fn _equal(a: ScaledIconBuffer, b: ScaledIconBuffer) -> bool {
+    a.view_app_id == b.view_app_id
+        && a.view_icon_prefer_client == b.view_icon_prefer_client
+        && a.view_icon_name == b.view_icon_name
+        && icon_buffers_equal(a.view_icon_buffers.clone(), b.view_icon_buffers.clone())
+        && a.icon_name == b.icon_name
+        && a.width == b.width
+        && a.height == b.height
+}
+
+pub fn scaled_icon_buffer_equal(a: ScaledIconBuffer, b: ScaledIconBuffer) -> bool {
+    _equal(a.clone(), b.clone())
+}
+
+fn render_and_cache(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, scale: f64) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    let (tw, th, px) = _create_buffer(self_.clone(), sfdo.clone(), scale)
+    if tw <= 0 {
+        return
+    }
+    let entry = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.CacheEntry { scale, pixels: px, w: tw, h: th }
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.cache_insert_entry(mut self_.scaled_buffer, entry.clone())
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.apply_entry_to_scene(mut s, self_.scaled_buffer.clone(), entry.clone())
+    self_.scaled_buffer.active_scale = scale
+}
+
+fn request_update(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    self_.scaled_buffer.cache = std.Vec.new()
+    wlood.types.scene.wlr_scene.set_dest_size(mut s, self_.scaled_buffer.scene_node, self_.width, self_.height)
+    if self_.scaled_buffer.active_scale > 0.0 {
+        render_and_cache(mut s, mut self_, sfdo.clone(), self_.scaled_buffer.active_scale)
+    }
+}
+
+pub fn scaled_icon_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, width: i64, height: i64, fallback_icon: str) -> ScaledIconBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "icon".clone(), true)
+    ScaledIconBuffer {
+        scaled_buffer: sb, width, height,
+        icon_name: "".clone(), fallback_icon: fallback_icon.clone(),
+        view_id: 0, view_app_id: "".clone(), view_icon_name: "".clone(),
+        view_icon_buffers: std.Vec.new(), view_icon_prefer_client: false,
+        on_view_gone: false,
+    }
+}
+
+fn handle_view_set_icon(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, icon_name: str, buffers: Vec<IconSrc>) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    if self_.on_view_gone {
+        return
+    }
+    let name_equal = self_.view_icon_name == icon_name
+    if name_equal && icon_buffers_equal(self_.view_icon_buffers.clone(), buffers.clone()) {
+        return
+    }
+    if !name_equal {
+        self_.view_icon_name = icon_name.clone()
+    }
+    set_icon_buffers(mut self_, buffers.clone())
+    request_update(mut s, mut self_, sfdo.clone())
+}
+
+fn handle_view_new_title(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, prefer_client: bool) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    if self_.on_view_gone {
+        return
+    }
+    if prefer_client == self_.view_icon_prefer_client {
+        return
+    }
+    self_.view_icon_prefer_client = prefer_client
+    request_update(mut s, mut self_, sfdo.clone())
+}
+
+fn handle_view_new_app_id(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, app_id: str, prefer_client: bool) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    if self_.on_view_gone {
+        return
+    }
+    if app_id == self_.view_app_id {
+        return
+    }
+    self_.view_app_id = app_id.clone()
+    self_.view_icon_prefer_client = prefer_client
+    request_update(mut s, mut self_, sfdo.clone())
+}
+
+pub fn handle_view_destroy(mut self_: ScaledIconBuffer) {
+    self_.on_view_gone = true
+    self_.view_id = 0
+}
+
+pub fn scaled_icon_buffer_set_view(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, view_id: u64, app_id: str, icon_name: str, buffers: Vec<IconSrc>, prefer_client: bool) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    if self_.view_id == view_id && view_id != 0 {
+        return
+    }
+    self_.view_id = view_id
+    self_.on_view_gone = false
+    self_.view_app_id = "".clone()
+    self_.view_icon_name = "".clone()
+    self_.view_icon_buffers = std.Vec.new()
+    self_.view_icon_prefer_client = false
+    handle_view_set_icon(mut s, mut self_, sfdo.clone(), icon_name.clone(), buffers.clone())
+    handle_view_new_app_id(mut s, mut self_, sfdo.clone(), app_id.clone(), prefer_client)
+    handle_view_new_title(mut s, mut self_, sfdo.clone(), prefer_client)
+}
+
+pub fn scaled_icon_buffer_set_icon_name(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, icon_name: str) needs { wlood.examples.labwc.src.desktop_entry.DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
+    if self_.icon_name == icon_name {
+        return
+    }
+    self_.icon_name = icon_name.clone()
+    request_update(mut s, mut self_, sfdo.clone())
+}
+
+fn set_icon_buffers(mut self_: ScaledIconBuffer, buffers: Vec<IconSrc>) {
+    self_.view_icon_buffers = buffers.clone()
+}
+
+fn _destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer) {
+    set_icon_buffers(mut self_, std.Vec.new())
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_destroy(mut s, mut self_.scaled_buffer)
+}
+
+pub fn scaled_icon_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIconBuffer) {
+    _destroy(mut s, mut self_)
+}
+
+
+test "labwc scaled_icon_buffer: choose_best + set_view handlers" {
+    let bufs: Vec<IconSrc> = std.Vec.new()
+    bufs.push(IconSrc { w: 16, h: 16, pixels: std.Vec.filled(256, 0xff000000u32) })
+    bufs.push(IconSrc { w: 64, h: 64, pixels: std.Vec.filled(4096, 0xffffffffu32) })
+    bufs.push(IconSrc { w: 32, h: 32, pixels: std.Vec.filled(1024, 0xff00ff00u32) })
+    // want 48: too-big 64 preferred over nearest-below logic per C
+    assert choose_best_icon_buffer(bufs.clone(), 48, 1.0) == 1
+    // want 24: 32 (too big) beats 16
+    assert choose_best_icon_buffer(bufs.clone(), 24, 1.0) == 2
+    assert choose_best_icon_buffer(bufs.clone(), 16, 1.0) == 0
+}

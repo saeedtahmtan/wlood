@@ -68,7 +68,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
 | src/idle.c | examples/labwc/src/idle.blood | 100 | pending |
 | src/img/img-png.c | examples/labwc/src/img/img_png.blood | 78 | ported |
-| src/img/img-svg.c | examples/labwc/src/img/img-svg.blood | 66 | ported |
+| src/img/img-svg.c | examples/labwc/src/img/img_svg.blood | 66 | ported |
 | src/img/img-xbm.c | examples/labwc/src/img/img-xbm.blood | 291 | pending |
 | src/img/img-xpm.c | examples/labwc/src/img/img-xpm.blood | 400 | pending |
 | src/img/img.c | examples/labwc/src/img/img.blood | 191 | ported |
@@ -96,8 +96,8 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/resistance.c | examples/labwc/src/resistance.blood | 193 | pending |
 | src/resize-outlines.c | examples/labwc/src/resize_outlines.blood | 62 | ported |
 | src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled_buffer/scaled_buffer.blood | 260 | ported |
-| src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled_buffer/scaled-font-buffer.blood | 159 | pending |
-| src/scaled-buffer/scaled-icon-buffer.c | examples/labwc/src/scaled_buffer/scaled-icon-buffer.blood | 348 | pending |
+| src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled_buffer/scaled_font_buffer.blood | 159 | ported |
+| src/scaled-buffer/scaled-icon-buffer.c | examples/labwc/src/scaled_buffer/scaled_icon_buffer.blood | 348 | ported |
 | src/scaled-buffer/scaled-img-buffer.c | examples/labwc/src/scaled_buffer/scaled_img_buffer.blood | 67 | ported |
 | src/seat.c | examples/labwc/src/seat.blood | 998 | pending |
 | src/server.c | examples/labwc/src/server.blood | 930 | pending |
@@ -107,7 +107,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/snap.c | examples/labwc/src/snap.blood | 284 | pending |
 | src/ssd/resize-indicator.c | examples/labwc/src/ssd/resize-indicator.blood | 219 | pending |
 | src/ssd/ssd-border.c | examples/labwc/src/ssd/ssd-border.blood | 166 | pending |
-| src/ssd/ssd-button.c | examples/labwc/src/ssd/ssd-button.blood | 87 | pending |
+| src/ssd/ssd-button.c | examples/labwc/src/ssd/ssd_button.blood | 87 | ported |
 | src/ssd/ssd-extents.c | examples/labwc/src/ssd/ssd-extents.blood | 163 | pending |
 | src/ssd/ssd-shadow.c | examples/labwc/src/ssd/ssd-shadow.blood | 286 | pending |
 | src/ssd/ssd-titlebar.c | examples/labwc/src/ssd/ssd-titlebar.blood | 521 | pending |

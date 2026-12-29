@@ -1,0 +1,123 @@
+/// Ported from labwc src/ssd/ssd-button.c (file-by-file mirror).
+/// Blood adaptations: wl_list of buttons becomes a caller Vec,
+/// theme button dims are parameters (C reads rc.theme), the
+/// node descriptor's data pointer becomes the scene node id,
+/// and view icon state is passed explicitly to set_view.
+namespace wlood.examples.labwc.src.ssd.ssd_button
+
+pub const LAB_BS_DEFAULT: i64 = 0
+pub const LAB_BS_HOVERED: i64 = 1 << 0
+pub const LAB_BS_TOGGLED: i64 = 1 << 1
+pub const LAB_BS_ROUNDED: i64 = 1 << 2
+pub const LAB_BS_ALL: i64 = LAB_BS_HOVERED | LAB_BS_TOGGLED | LAB_BS_ROUNDED
+
+pub struct SsdButton {
+    pub node: u64,
+    pub node_type: i64,
+    pub view_id: u64,
+    pub has_window_icon: bool,
+    pub window_icon: wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.ScaledIconBuffer,
+    /// (state_set, buffer) pairs for present img states.
+    pub img_buffers: Vec<(i64, wlood.examples.labwc.src.scaled_buffer.scaled_img_buffer.ScaledImgBuffer)>,
+}
+
+fn empty_icon_buffer() -> wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.ScaledIconBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.ScaledIconBuffer {
+        scaled_buffer: wlood.examples.labwc.src.scaled_buffer.scaled_buffer.ScaledBuffer {
+            scene_node: 0, cache: std.Vec.new(), active_scale: 0.0,
+            width: 0, height: 0, drop_buffer: true, kind: "icon".clone(),
+            img: wlood.examples.labwc.src.img.img.lab_img_copy(wlood.examples.labwc.src.img.img.lab_img_load(0, "".clone())),
+            img_w: 0, img_h: 0,
+        },
+        width: 0, height: 0, icon_name: "".clone(), fallback_icon: "".clone(),
+        view_id: 0, view_app_id: "".clone(), view_icon_name: "".clone(),
+        view_icon_buffers: std.Vec.new(), view_icon_prefer_client: false,
+        on_view_gone: false,
+    }
+}
+
+pub fn attach_ssd_button(mut s: wlood.types.scene.wlr_scene.Scene, mut parts: Vec<SsdButton>, mut registry: wlood.examples.labwc.src.node.NodeRegistry, parent: u64, node_type: i64, imgs: Vec<(bool, wlood.examples.labwc.src.img.img.LabImg)>, x: i64, y: i64, view_id: u64, view_app_id: str, view_icon_name: str, view_buffers: Vec<wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.IconSrc>, prefer_client: bool, sfdo: wlood.examples.labwc.src.desktop_entry.Sfdo, btn_w: i64, btn_h: i64, fallback_icon: str) -> SsdButton needs { std.os.Libc, wlood.util.fdpass.FdPass, wlood.examples.labwc.src.desktop_entry.DirList } {
+    let root = wlood.examples.labwc.src.common.scene_helpers.lab_wlr_scene_tree_create(mut s, parent)
+    wlood.types.scene.wlr_scene.set_position(mut s, root, x, y)
+    assert(wlood.examples.labwc.src.common.node_type.node_type_contains(wlood.examples.labwc.src.common.node_type.NODE_BUTTON, node_type))
+    let button = SsdButton {
+        node: root, node_type, view_id,
+        has_window_icon: false, window_icon: empty_icon_buffer(),
+        img_buffers: std.Vec.new(),
+    }
+    wlood.examples.labwc.src.node.node_descriptor_create(mut registry, root, node_type, view_id, root)
+    // Hitbox (invisible rect over the whole button area)
+    let _hitbox = wlood.types.scene.wlr_scene.add_rect(mut s, root, 0, 0, btn_w, btn_h, 0)
+    let icon_padding = btn_w / 10
+    if node_type == wlood.examples.labwc.src.common.node_type.NODE_BUTTON_WINDOW_ICON {
+        let icon = wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.scaled_icon_buffer_create(mut s, root, btn_w - 2 * icon_padding, btn_h, fallback_icon.clone())
+        wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.scaled_icon_buffer_set_view(mut s, mut icon, sfdo.clone(), view_id, view_app_id.clone(), view_icon_name.clone(), view_buffers.clone(), prefer_client)
+        wlood.types.scene.wlr_scene.set_position(mut s, icon.scaled_buffer.scene_node, icon_padding, 0)
+        button.has_window_icon = true
+        button.window_icon = icon.clone()
+    } else {
+        let state_set = 0i64
+        while state_set <= LAB_BS_ALL {
+            let present = state_set.to_u64() < imgs.len() && imgs[state_set.to_u64()].0
+            if present {
+                let buf = wlood.examples.labwc.src.scaled_buffer.scaled_img_buffer.scaled_img_buffer_create(mut s, root, imgs[state_set.to_u64()].1.clone(), btn_w, btn_h)
+                wlood.types.scene.wlr_scene.set_enabled(mut s, buf.scaled_buffer.scene_node, false)
+                button.img_buffers.push((state_set, buf.clone()))
+            }
+            state_set = state_set + 1
+        }
+        // Initially show the default (non-hover/toggled) variant
+        for (st, buf) in button.img_buffers.clone().view_of() {
+            if st == LAB_BS_DEFAULT {
+                wlood.types.scene.wlr_scene.set_enabled(mut s, buf.scaled_buffer.scene_node, true)
+            }
+        }
+    }
+    parts.push(button.clone())
+    button
+}
+
+/// ssd_button_free (called from node descriptor destroy):
+/// destroy child scaled buffers and the button subtree,
+/// and remove from the caller's parts list.
+pub fn ssd_button_free(mut s: wlood.types.scene.wlr_scene.Scene, mut parts: Vec<SsdButton>, mut button: SsdButton) {
+    if button.has_window_icon {
+        wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.scaled_icon_buffer_destroy(mut s, mut button.window_icon)
+    }
+    let bi = 0u64
+    while bi < button.img_buffers.len() {
+        let buf = button.img_buffers[bi].1.clone()
+        wlood.examples.labwc.src.scaled_buffer.scaled_img_buffer.scaled_img_buffer_destroy(mut s, mut buf)
+        bi = bi + 1
+    }
+    wlood.types.scene.wlr_scene.destroy_node(mut s, button.node)
+    let out: Vec<SsdButton> = std.Vec.new()
+    for b in parts.view_of() {
+        if b.node != button.node {
+            out.push(b.clone())
+        }
+    }
+    parts = out
+}
+
+test "labwc ssd_button: attach close button + window icon button" {
+    provide { std.os.Libc, wlood.util.fdpass.FdPass, wlood.examples.labwc.src.desktop_entry.DirList } {
+        let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
+        let parts: Vec<SsdButton> = std.Vec.new()
+        let reg = wlood.examples.labwc.src.node.new_registry()
+        let ddirs: Vec<str> = std.Vec.new()
+        ddirs.push("/usr/share".clone())
+        let tbases: Vec<str> = std.Vec.new()
+        tbases.push("/usr/share/icons".clone())
+        let sfdo = wlood.examples.labwc.src.desktop_entry.desktop_entry_init(ddirs.clone(), tbases.clone(), "hicolor".clone())
+        let noimgs: Vec<(bool, wlood.examples.labwc.src.img.img.LabImg)> = std.Vec.new()
+        let btn = attach_ssd_button(mut s, mut parts, mut reg, s.root, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE, noimgs.clone(), 100, 0, 7, "kitty".clone(), "".clone(), std.Vec.new(), false, sfdo.clone(), 26, 26, "application-x-executable".clone())
+        assert btn.node_type == wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE
+        assert parts.len() == 1
+        assert wlood.examples.labwc.src.node.node_view_from_node(reg.clone(), btn.node) == 7
+        let icon_btn = attach_ssd_button(mut s, mut parts, mut reg, s.root, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_WINDOW_ICON, noimgs.clone(), 0, 0, 7, "kitty".clone(), "".clone(), std.Vec.new(), false, sfdo.clone(), 26, 26, "application-x-executable".clone())
+        assert icon_btn.has_window_icon
+        ssd_button_free(mut s, mut parts, mut btn)
+        assert parts.len() == 1
+    }
+}

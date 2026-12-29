@@ -8,7 +8,7 @@
 /// Cache is MRU front-first, capped at LAB_SCALED_BUFFER_MAX_CACHE.
 namespace wlood.examples.labwc.src.scaled_buffer.scaled_buffer
 
-pub const LAB_SCALED_BUFFER_MAX_CACHE: u64 = 4
+pub const LAB_SCALED_BUFFER_MAX_CACHE: u64 = 2
 
 pub struct CacheEntry {
     pub scale: f64,
@@ -177,6 +177,21 @@ pub fn scaled_buffer_invalidate_sharing(mut sb: ScaledBuffer) {
 
 fn _handle_node_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: ScaledBuffer) {
     scaled_buffer_destroy(mut s, mut sb)
+}
+
+/// Insert an entry at the MRU front, evicting beyond the cap
+/// (shared by font/icon scaled buffers whose rendering lives
+/// in their own files, mirroring the C impl vtable).
+pub fn cache_insert_entry(mut sb: ScaledBuffer, entry: CacheEntry) {
+    sb.cache = cache_insert_front(sb.cache.clone(), entry.clone())
+    while sb.cache.len() > LAB_SCALED_BUFFER_MAX_CACHE {
+        sb.cache = sb.cache[0 .. sb.cache.len() - 1].to_vec()
+    }
+}
+
+pub fn apply_entry_to_scene(mut s: wlood.types.scene.wlr_scene.Scene, sb: ScaledBuffer, entry: CacheEntry) {
+    wlood.types.scene.wlr_scene.set_buffer_pixels(mut s, sb.scene_node, entry.pixels.clone(), entry.w, entry.h)
+    wlood.types.scene.wlr_scene.set_dest_size(mut s, sb.scene_node, sb.width, sb.height)
 }
 
 pub fn scaled_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: ScaledBuffer) {

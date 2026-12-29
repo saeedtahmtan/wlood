@@ -1,0 +1,184 @@
+/// Ported from labwc src/scaled-buffer/scaled-font-buffer.c
+/// (file-by-file mirror). Cairo patterns become plain
+/// premultiplied float colors / optional opaque ARGB bg;
+/// rendering goes through common/font.blood (FreeType).
+namespace wlood.examples.labwc.src.scaled_buffer.scaled_font_buffer
+
+pub struct ScaledFontBuffer {
+    pub scaled_buffer: wlood.examples.labwc.src.scaled_buffer.scaled_buffer.ScaledBuffer,
+    pub text: str,
+    pub font: wlood.examples.labwc.src.common.font.Font,
+    pub color: (f64, f64, f64, f64),
+    pub bg_color: (f64, f64, f64, f64),
+    /// Opaque bg pattern override (ARGB), (false, _) = none.
+    pub bg_pattern: (bool, u32),
+    pub use_markup: bool,
+    pub max_width: i64,
+    pub width: i64,
+    pub height: i64,
+    pub fixed_height: i64,
+    pub lib: u64,
+    pub face: wlood.util.font.Face,
+    pub face_loaded: bool,
+}
+
+fn clamp255i(v: i64) -> i64 {
+    if v < 0 { 0 } else if v > 255 { 255 } else { v }
+}
+
+fn _create_buffer(mut self_: ScaledFontBuffer, scale: f64) -> (i64, i64, Vec<u32>) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    if !self_.face_loaded {
+        self_.face = wlood.examples.labwc.src.common.font.load_font_face(self_.lib, self_.font.clone())
+        self_.face_loaded = true
+    }
+    // bg: explicit pattern wins; else opaque solid bg_color
+    let (bg_on, bg_rgb) = if self_.bg_pattern.0 {
+        (true, self_.bg_pattern.1 & 0xffffff)
+    } else if self_.bg_color.3 >= 0.999 {
+        let (sr, sg, sb2, _) = wlood.examples.labwc.src.common.graphic_helpers.straight_color(self_.bg_color)
+        (true, ((clamp255i((sr * 255.0).to_i64()).to_u32()) << 16) | ((clamp255i((sg * 255.0).to_i64()).to_u32()) << 8) | clamp255i((sb2 * 255.0).to_i64()).to_u32())
+    } else {
+        (false, 0u32)
+    }
+    let (sr2, sg2, sb3, _) = wlood.examples.labwc.src.common.graphic_helpers.straight_color(self_.color)
+    let fg_rgb = ((clamp255i((sr2 * 255.0).to_i64()).to_u32()) << 16) | ((clamp255i((sg2 * 255.0).to_i64()).to_u32()) << 8) | clamp255i((sb3 * 255.0).to_i64()).to_u32()
+    let hreq = if self_.fixed_height > 0 { self_.height } else { 0 }
+    let buf = wlood.examples.labwc.src.common.font.font_buffer_create(mut self_.face, self_.max_width, hreq, self_.text.clone(), fg_rgb, (bg_on, bg_rgb))
+    if buf.w <= 0 || buf.h <= 0 {
+        return (0, 0, std.Vec.new())
+    }
+    // scale was folded into height choice by the caller via sb.active_scale;
+    // font_buffer_create renders at logical size - resample by nearest
+    // when scale != 1 (documented simplification vs cairo scale).
+    if scale == 1.0 {
+        return (buf.w, buf.h, buf.pixels.clone())
+    }
+    let tw = (buf.w.to_f64() * scale + 0.5).to_i64()
+    let th = (buf.h.to_f64() * scale + 0.5).to_i64()
+    let out: Vec<u32> = std.Vec.new()
+    let yy = 0i64
+    while yy < th {
+        let sy = yy * buf.h / th
+        let xx = 0i64
+        while xx < tw {
+            let sx = xx * buf.w / tw
+            out.push(buf.pixels[(sy * buf.w + sx).to_u64()])
+            xx = xx + 1
+        }
+        yy = yy + 1
+    }
+    (tw, th, out)
+}
+
+fn _destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledFontBuffer) needs { wlood.util.font.Freetype } {
+    if self_.face_loaded && self_.face.handle != 0 {
+        wlood.util.font.free_face(mut self_.face)
+    }
+    self_.face_loaded = false
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_destroy(mut s, mut self_.scaled_buffer)
+}
+
+fn _equal(a: ScaledFontBuffer, b: ScaledFontBuffer) -> bool {
+    a.text == b.text
+        && a.use_markup == b.use_markup
+        && a.max_width == b.max_width
+        && a.font.name == b.font.name
+        && a.font.size == b.font.size
+        && a.font.slant == b.font.slant
+        && a.font.weight == b.font.weight
+        && a.color == b.color
+        && a.bg_color == b.bg_color
+        && a.fixed_height == b.fixed_height
+        && a.bg_pattern == b.bg_pattern
+}
+
+pub fn scaled_font_buffer_equal(a: ScaledFontBuffer, b: ScaledFontBuffer) -> bool {
+    _equal(a.clone(), b.clone())
+}
+
+pub fn scaled_font_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, lib: u64) -> ScaledFontBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "font".clone(), true)
+    ScaledFontBuffer {
+        scaled_buffer: sb, text: "".clone(),
+        font: wlood.examples.labwc.src.common.font.new_font("sans".clone(), 10, "normal".clone(), "normal".clone()),
+        color: (0.0, 0.0, 0.0, 0.0), bg_color: (0.0, 0.0, 0.0, 0.0),
+        bg_pattern: (false, 0u32), use_markup: false, max_width: 0,
+        width: 0, height: 0, fixed_height: 0, lib,
+        face: wlood.util.font.Face { file: "".clone(), index: 0, size_px: 0, handle: 0, glyphs: std.Vec.new() },
+        face_loaded: false,
+    }
+}
+
+pub fn scaled_font_buffer_create_for_titlebar(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, lib: u64, fixed_height: i64, bg_pattern: u32) -> ScaledFontBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
+    let self_ = scaled_font_buffer_create(mut s, parent, lib)
+    self_.fixed_height = fixed_height
+    self_.bg_pattern = (true, bg_pattern)
+    self_
+}
+
+fn render_and_cache(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledFontBuffer, scale: f64) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    let (tw, th, px) = _create_buffer(mut self_, scale)
+    if tw <= 0 {
+        return
+    }
+    let entry = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.CacheEntry { scale, pixels: px, w: tw, h: th }
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.cache_insert_entry(mut self_.scaled_buffer, entry.clone())
+    wlood.examples.labwc.src.scaled_buffer.scaled_buffer.apply_entry_to_scene(mut s, self_.scaled_buffer.clone(), entry.clone())
+    self_.scaled_buffer.active_scale = scale
+}
+
+fn _scaled_font_buffer_update(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledFontBuffer, text: str, max_width: i64, font: wlood.examples.labwc.src.common.font.Font, color: (f64, f64, f64, f64), bg_color: (f64, f64, f64, f64), use_markup: bool) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    // Free the old face when the font description changed
+    let font_changed = self_.face_loaded && (self_.font.name != font.name || self_.font.size != font.size || self_.font.slant != font.slant || self_.font.weight != font.weight)
+    if font_changed && self_.face.handle != 0 {
+        wlood.util.font.free_face(mut self_.face)
+        self_.face_loaded = false
+    }
+    self_.text = text.clone()
+    self_.use_markup = use_markup
+    self_.max_width = max_width
+    self_.font = font.clone()
+    self_.color = color
+    self_.bg_color = bg_color
+    self_.scaled_buffer.cache = std.Vec.new()
+    // compute size (loads face if needed)
+    if !self_.face_loaded {
+        self_.face = wlood.examples.labwc.src.common.font.load_font_face(self_.lib, self_.font.clone())
+        self_.face_loaded = true
+    }
+    let (w, computed_h) = wlood.examples.labwc.src.common.font.font_get_buffer_size(mut self_.face, self_.max_width, self_.text.clone())
+    self_.width = w
+    self_.height = if self_.fixed_height > 0 { self_.fixed_height } else { computed_h }
+    wlood.types.scene.wlr_scene.set_dest_size(mut s, self_.scaled_buffer.scene_node, self_.width, self_.height)
+    if self_.scaled_buffer.active_scale > 0.0 {
+        render_and_cache(mut s, mut self_, self_.scaled_buffer.active_scale)
+    }
+}
+
+pub fn scaled_font_buffer_update(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledFontBuffer, text: str, max_width: i64, font: wlood.examples.labwc.src.common.font.Font, color: (f64, f64, f64, f64), bg_color: (f64, f64, f64, f64)) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    _scaled_font_buffer_update(mut s, mut self_, text.clone(), max_width, font.clone(), color, bg_color, false)
+}
+
+pub fn scaled_font_buffer_update_markup(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledFontBuffer, text: str, max_width: i64, font: wlood.examples.labwc.src.common.font.Font, color: (f64, f64, f64, f64), bg_color: (f64, f64, f64, f64), use_markup: bool) needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    _scaled_font_buffer_update(mut s, mut self_, text.clone(), max_width, font.clone(), color, bg_color, use_markup)
+}
+
+pub fn scaled_font_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledFontBuffer) needs { wlood.util.font.Freetype } {
+    _destroy(mut s, mut self_)
+}
+
+test "labwc scaled_font_buffer: create/update/equal/destroy" {
+    provide { wlood.util.font.Fontconfig, wlood.util.font.Freetype, std.os.Libc, wlood.util.fdpass.FdPass } {
+        let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
+        let lib = wlood.util.font.Freetype.init()
+        if lib != 0 {
+            let self_ = scaled_font_buffer_create(mut s, s.root, lib)
+            let font = wlood.examples.labwc.src.common.font.new_font("sans".clone(), 10, "normal".clone(), "normal".clone())
+            scaled_font_buffer_update(mut s, mut self_, "Hello".clone(), 0, font.clone(), (1.0, 1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0))
+            assert self_.width > 0 && self_.height > 0
+            assert scaled_font_buffer_equal(self_.clone(), self_.clone())
+            scaled_font_buffer_destroy(mut s, mut self_)
+            wlood.util.font.Freetype.done(lib)
+        }
+    }
+}
