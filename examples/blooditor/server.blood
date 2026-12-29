@@ -122,6 +122,9 @@ pub struct SSurface {
     pub cfg_sent_w: i64,
     pub cfg_sent_h: i64,
     pub cfg_sent_states: i64,
+    pub parent_surf: u32,
+    pub req_fullscreen: bool,
+    pub req_maximized: bool,
 }
 
 pub struct PosRec {
@@ -1685,12 +1688,36 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
         let wid = srv.next_wm_id
         srv.next_wm_id = wid + 1
         srv.surfaces[si].wm_id = wid
-        let bw = srv.surfaces[si].buf_w
-        let bh = srv.surfaces[si].buf_h
+        let (bw0, bh0) = (srv.surfaces[si].buf_w, srv.surfaces[si].buf_h)
+        // labwc set_initial_position: constrain to usable, center on parent
+        let (bw, bh) = wlood.examples.labwc.src.xdg.constrain_size_to_usable(srv.wm.clone(), bw0, bh0, true)
         let title = srv.surfaces[si].title.clone()
         let app_id = srv.surfaces[si].app_id.clone()
         let (cx, cy) = wlood.compositor.wm.place_by_policy(mut srv.wm, bw, bh, true)
+        let parent_surf = srv.surfaces[si].parent_surf
+        if parent_surf != 0 {
+            let parent_wid = 0u64
+            let pj = 0u64
+            while pj < srv.surfaces.len() {
+                let psf = srv.surfaces[pj].clone()
+                if psf.client == ci && psf.id == parent_surf && psf.wm_id != 0 {
+                    parent_wid = psf.wm_id
+                }
+                pj = pj + 1
+            }
+            if parent_wid != 0 && wlood.compositor.wm.window_index(srv.wm.windows.clone(), parent_wid) >= 0 {
+                let (px2, py2) = wlood.examples.labwc.src.xdg.set_initial_position(srv.wm.clone(), wid, bw, bh, true, parent_wid, cx, cy)
+                cx = px2
+                cy = py2
+            }
+        }
         wlood.compositor.wm.add_window(mut srv.wm, wid, title, app_id, cx, cy, bw, bh)
+        if srv.surfaces[si].req_fullscreen {
+            wlood.compositor.wm.set_fullscreen(mut srv.wm, wid, true)
+        }
+        if srv.surfaces[si].req_maximized {
+            wlood.compositor.wm.set_maximized(mut srv.wm, wid, true)
+        }
         srv.maps = srv.maps + 1
     }
     // xdg_popup.configure(x, y, w, h) relative to the parent
@@ -1783,7 +1810,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             id: a0, client: ci, uid: new_uid, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
             xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+            frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, parent_surf: 0, req_fullscreen: false, req_maximized: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
         srv.clients[ci].objs.push((a0, "wl_surface".clone()))
         return true
@@ -2327,6 +2354,100 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
                 wlood.types.wlr_session_lock_v1.ack_configure(mut srv.lock_mgr, srv.lock_state.lock_idx, rec.surface_idx, serial)
             }
             ri = ri + 1
+        }
+        return true
+    }
+    if iface == "xdg_toplevel" && h.opcode == 1 {
+        // set_parent(parent surface or 0)
+        let parent_obj = wlood.util.wire.read_u32_at(msg, 8)
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].toplevel == h.object {
+                srv.surfaces[i].parent_surf = parent_obj
+            }
+            i = i + 1
+        }
+        return true
+    }
+    if iface == "xdg_toplevel" && h.opcode >= 4 && h.opcode <= 11 {
+        // show_window_menu(4) move(5) resize(6) set_maximized(7)
+        // unset_maximized(8) set_fullscreen(9) unset_fullscreen(10)
+        // set_minimized(11) — labwc handle_request_* equivalents
+        let wid_req = 0u64
+        let si_req = 0u64
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].toplevel == h.object {
+                wid_req = srv.surfaces[i].wm_id
+                si_req = i
+            }
+            i = i + 1
+        }
+        if h.opcode == 4 {
+            if wid_req != 0 {
+                srv.wm.menu_requests.push("window-menu".clone())
+            }
+            return true
+        }
+        if h.opcode == 9 {
+            if si_req < srv.surfaces.len() {
+                srv.surfaces[si_req].req_fullscreen = true
+            }
+            if wid_req != 0 {
+                wlood.compositor.wm.set_fullscreen(mut srv.wm, wid_req, true)
+            }
+            return true
+        }
+        if h.opcode == 10 {
+            if si_req < srv.surfaces.len() {
+                srv.surfaces[si_req].req_fullscreen = false
+            }
+            if wid_req != 0 {
+                wlood.compositor.wm.set_fullscreen(mut srv.wm, wid_req, false)
+            }
+            return true
+        }
+        if wid_req == 0 {
+            return true
+        }
+        if h.opcode == 5 {
+            // move(serial, x, y): begin interactive move at cursor
+            wlood.compositor.wm.begin_move(mut srv.wm, wid_req, srv.wm.cursor_x, srv.wm.cursor_y)
+        }
+        if h.opcode == 6 {
+            // resize(serial, edges)
+            let edges = wlood.util.wire.read_u32_at(msg, 12).to_i64()
+            wlood.compositor.wm.begin_resize(mut srv.wm, wid_req, edges, srv.wm.cursor_x, srv.wm.cursor_y)
+        }
+        if h.opcode == 7 {
+            if si_req < srv.surfaces.len() {
+                srv.surfaces[si_req].req_maximized = true
+            }
+            wlood.compositor.wm.set_maximized(mut srv.wm, wid_req, true)
+        }
+        if h.opcode == 8 {
+            if si_req < srv.surfaces.len() {
+                srv.surfaces[si_req].req_maximized = false
+            }
+            wlood.compositor.wm.set_maximized(mut srv.wm, wid_req, false)
+        }
+        if h.opcode == 11 {
+            wlood.compositor.wm.set_minimized(mut srv.wm, wid_req, wlood.util.wire.read_u32_at(msg, 8) != 0)
+        }
+        return true
+    }
+    if iface == "xdg_toplevel" && h.opcode == 0 {
+        // destroy: tear down the window (client-initiated close)
+        let i = 0u64
+        while i < srv.surfaces.len() {
+            if srv.surfaces[i].client == ci && srv.surfaces[i].toplevel == h.object {
+                let wid2 = srv.surfaces[i].wm_id
+                srv.surfaces[i].destroyed = true
+                if wid2 != 0 {
+                    wlood.compositor.wm.remove_window(mut srv.wm, wid2)
+                }
+            }
+            i = i + 1
         }
         return true
     }
@@ -3385,7 +3506,7 @@ test "blooditor server: layer surface arrange + exclusive usable shrink" {
         id: 20, client: 0, uid: 5, wm_id: 0, pending_buffer: 0, buffer: 0,
         pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
         xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-        frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+        frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, parent_surf: 0, req_fullscreen: false, req_maximized: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
     })
     srv.buffers.push(SBuffer { id: 40, client: 0, pool_id: 0, offset: 0, w: 100, h: 30, stride: 400, format: 0, has_single: false, single_color: 0 })
     // get_layer_surface(new 31, surface 20, output 0, layer top=2, "panel")
@@ -3465,7 +3586,7 @@ test "blooditor server: session lock/unlock cycle + keybind gate" {
         id: 20, client: 0, uid: 5, wm_id: 0, pending_buffer: 0, buffer: 0,
         pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
         xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
-        frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
+        frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, parent_surf: 0, req_fullscreen: false, req_maximized: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
     })
     srv.buffers.push(SBuffer { id: 40, client: 0, pool_id: 0, offset: 0, w: 1920, h: 1080, stride: 7680, format: 0, has_single: true, single_color: 0xFF000000 })
     // lock(new 31)

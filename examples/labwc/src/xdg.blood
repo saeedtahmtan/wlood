@@ -1,0 +1,559 @@
+/// Ported line-by-line from labwc src/xdg.c initial-commit
+/// and geometry helpers (file-by-file mirror). Event
+/// plumbing lives in the server; this holds the pure
+/// placement/parent logic it calls.
+namespace wlood.examples.labwc.src.xdg
+
+pub const LAB_XDG_SHELL_VERSION: i64 = 6
+pub const CONFIGURE_TIMEOUT_MS: i64 = 100
+
+/// view_constrain_size_to_that_of_usable_area equivalent:
+/// clamp content size to the usable area minus margins.
+fn window_index_of(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
+    wlood.compositor.wm.window_index(wm.windows.clone(), id)
+}
+
+pub fn constrain_size_to_usable(wm: wlood.compositor.wm.Wm, win_w: i64, win_h: i64, decorations: bool) -> (i64, i64) {
+    let cfg = wm.cfg.clone()
+    let full_w = wm.area_w
+    let full_h = wm.area_h
+    let ml = if decorations { cfg.border_width } else { 0 }
+    let mr = ml
+    let mt = if decorations { cfg.border_width + cfg.titlebar_height } else { 0 }
+    let mb = if decorations { cfg.border_width } else { 0 }
+    let max_w = full_w - ml - mr
+    let max_h = full_h - mt - mb
+    let w = if win_w > max_w && max_w > 0 { max_w } else { win_w }
+    let h = if win_h > max_h && max_h > 0 { max_h } else { win_h }
+    (w, h)
+}
+
+/// view_save_last_placement / store_natural equivalent:
+/// record current geometry as the natural (saved) geometry
+/// unless fullscreen, maximized, or tiled (snapped/region).
+pub fn save_last_placement(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    let idx = wlood.compositor.wm.Windowdow_index(wm.clone(), id)
+    if idx < 0 {
+        return
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    if t.fullscreen || t.maximized || t.snapped_edge != 0 || t.tiled_region_name.len() > 0 {
+        return
+    }
+    wm.windows[idx.to_u64()].saved_x = t.x
+    wm.windows[idx.to_u64()].saved_y = t.y
+    wm.windows[idx.to_u64()].saved_w = t.w
+    wm.windows[idx.to_u64()].saved_h = t.h
+}
+
+fn wlood.compositor.wm.Windowdow_index(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
+    wlood.compositor.wm.window_index(wm.windows.clone(), id)
+}
+
+/// set_initial_position equivalent. parent_id 0 = no parent.
+/// Returns the placed content (x, y). Mutates saved geometry
+/// (view_save_last_placement) but not the window itself:
+/// the caller applies the returned position at map time.
+pub fn set_initial_position(wm: wlood.compositor.wm.Wm, id: u64, win_w: i64, win_h: i64, decorations: bool, parent_id: u64, init_x: i64, init_y: i64) -> (i64, i64) {
+    let idx = wlood.compositor.wm.Windowdow_index2(wm.clone(), id)
+    if idx >= 0 {
+        let t = wm.windows[idx.to_u64()].clone()
+        if t.maximized || t.fullscreen || t.snapped_edge != 0 || t.tiled_region_name.len() > 0 {
+            return (init_x, init_y)
+        }
+    }
+    let (w, h) = constrain_size_to_usable(wm.clone(), win_w, win_h, decorations)
+    let _ = (w, h)
+    if parent_id != 0 {
+        let pi = wlood.compositor.wm.Windowdow_index2(wm.clone(), parent_id)
+        if pi >= 0 {
+            let parent = wm.windows[pi.to_u64()].clone()
+            let pref = wlood.compositor.wm.Rect { x: parent.x, y: parent.y, w: parent.w, h: parent.h }
+            let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), parent.clone())
+            let total_w = w + ml + mr
+            let total_h = h + mt + mb
+            let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+            let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(total_w, total_h, pref.clone(), usable.clone())
+            return (cx + ml, cy + mt)
+        }
+    }
+    if idx >= 0 {
+        // no parent: placement policy (caller computed init via
+        // place_by_policy when parentless; keep it)
+    }
+    (init_x, init_y)
+}
+
+fn wlood.compositor.wm.Windowdow_index2(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
+    wlood.compositor.wm.window_index(wm.windows.clone(), id)
+}
+
+/// center_fullscreen_if_needed equivalent: center the
+/// window in the output; returns whether the fullscreen
+/// background fill is needed. (C's second comparison reads
+/// width twice — replicated bug-compatibly.)
+pub fn center_fullscreen_if_needed(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> (i64, i64, bool) {
+    if !win.fullscreen {
+        return (win.x, win.y, false)
+    }
+    let out_box = wlood.compositor.wm.Rect { x: 0, y: 0, w: wm.area_w + 2 * wm.cfg.gap, h: wm.area_h + 2 * wm.cfg.gap }
+    let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(win.w, win.h, out_box.clone(), out_box.clone())
+    let need_bg = !(win.w >= out_box.w && win.w >= out_box.h)
+    (cx, cy, need_bg)
+}
+
+/// set_fullscreen_from_request equivalent (decision part).
+pub fn set_fullscreen_from_request(current_fullscreen: bool, requested: bool, has_output: bool) -> bool {
+    let _ = current_fullscreen
+    let _ = has_output
+    requested
+}
+
+/// xdg_toplevel_view_contains_window_type equivalent: our
+/// windows are WINDOW_TYPE_NORMAL xdg toplevels.
+pub fn xdg_contains_window_type(win: wlood.compositor.wm.Window, window_type: i64) -> bool {
+    let _ = win
+    window_type == wlood.examples.labwc.src.window_rules.LAB_WINDOW_TYPE_NORMAL
+}
+
+/// xdg_toplevel_view_get_size_hints equivalent: no size
+/// hints are tracked (base/increment/aspect all zero).
+pub fn xdg_size_hints() -> (i64, i64, i64, i64) {
+    (0, 0, 0, 0)
+}
+
+/// top_parent_of / get_root over parent links supplied as
+/// (child_id -> parent_id) pairs; 0 parent = root itself.
+pub fn get_root(links: Vec<(u64, u64)>, id: u64) -> u64 {
+    let cur = id
+    let guard = 0i64
+    while guard < 64 {
+        guard = guard + 1
+        let parent = 0u64
+        for (child, par) in links.view_of() {
+            if child == cur {
+                parent = par
+            }
+        }
+        if parent == 0 || parent == cur {
+            return cur
+        }
+        cur = parent
+    }
+    cur
+}
+
+/// xdg_toplevel_view_append_children equivalent.
+pub fn append_children(links: Vec<(u64, u64)>, self_id: u64) -> Vec<u64> {
+    let out: Vec<u64> = std.Vec.new()
+    for (child, _par) in links.view_of() {
+        if child != self_id && get_root(links.clone(), child) == get_root(links.clone(), self_id) && get_root(links.clone(), self_id) == self_id {
+            out.push(child)
+        }
+    }
+    out.clone()
+}
+
+/// modal dialog check (xdg-dialog): parent exists and the
+/// dialog is modal. parents maps child->parent (0 = none);
+/// modal_ids holds dialog surface ids flagged modal.
+pub fn is_modal_dialog(parents: Vec<(u64, u64)>, modal_ids: Vec<u64>, id: u64) -> bool {
+    let has_parent = false
+    for (child, par) in parents.view_of() {
+        if child == id && par != 0 {
+            has_parent = true
+        }
+    }
+    if !has_parent {
+        return false
+    }
+    for m in modal_ids.view_of() {
+        if m == id {
+            return true
+        }
+    }
+    false
+}
+
+/// handle_configure_timeout equivalent: a pending configure
+/// that was never acked applies its geometry anyway.
+pub fn configure_timeout_applies(pending_serial: i64, acked_serial: i64) -> bool {
+    pending_serial > 0 && pending_serial != acked_serial
+}
+
+pub fn xdg_shell_init() -> i64 {
+    LAB_XDG_SHELL_VERSION
+}
+
+pub fn xdg_shell_finish() -> bool {
+    true
+}
+
+pub const LAB_TILING_EVENTS_NEVER: i64 = 0
+pub const LAB_TILING_EVENTS_EDGE: i64 = 1 << 1
+pub const LAB_TILING_EVENTS_REGION: i64 = 1 << 0
+
+/// xdg_toplevel_view_notify_tiled edge mapping (except-edges).
+pub fn tiled_notify_edge(tiled: i64) -> i64 {
+    let e = wlodash_edge_all()
+    let _ = e
+    if tiled == wlodash_e_left() {
+        return wlodash_edges_except_right()
+    }
+    if tiled == wlodash_e_right() {
+        return wlodash_edges_except_left()
+    }
+    if tiled == wlodash_e_top() {
+        return wlodash_edges_except_bottom()
+    }
+    if tiled == wlodash_e_bottom() {
+        return wlodash_edges_except_top()
+    }
+    if tiled == (wlodash_e_top() | wlodash_e_left()) || tiled == (wlodash_e_top() | wlodash_e_right()) || tiled == (wlodash_e_bottom() | wlodash_e_left()) || tiled == (wlodash_e_bottom() | wlodash_e_right()) {
+        return tiled
+    }
+    0
+}
+
+fn wlodash_edge_all() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_ALL }
+fn wlodash_e_top() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_TOP }
+fn wlodash_e_bottom() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_BOTTOM }
+fn wlodash_e_left() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_LEFT }
+fn wlodash_e_right() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_RIGHT }
+fn wlodash_edges_except_right() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_EXCEPT_RIGHT }
+fn wlodash_edges_except_left() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_EXCEPT_LEFT }
+fn wlodash_edges_except_bottom() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_EXCEPT_BOTTOM }
+fn wlodash_edges_except_top() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_EXCEPT_TOP }
+
+pub fn xdg_toplevel_view_notify_tiled(mode: i64, tiled: i64, has_region: bool) -> i64 {
+    if mode == LAB_TILING_EVENTS_NEVER {
+        return -1
+    }
+    let edge = 0i64
+    if (mode & LAB_TILING_EVENTS_EDGE) != 0 {
+        edge = tiled_notify_edge(tiled)
+    }
+    let _ = has_region
+    edge
+}
+
+pub fn handle_request_move(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    let idx = window_index_of(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wlood.compositor.wm.begin_move(mut wm, id, wm.cursor_x, wm.cursor_y)
+    wm.grab_id == id
+}
+
+pub fn handle_request_resize(mut wm: wlood.compositor.wm.Wm, id: u64, edges: i64) -> bool {
+    let idx = window_index_of(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wlood.compositor.wm.begin_resize(mut wm, id, edges, wm.cursor_x, wm.cursor_y)
+    wm.grab_id == id
+}
+
+pub fn handle_request_minimize(mut wm: wlood.compositor.wm.Wm, id: u64, minimized: bool) {
+    wlood.compositor.wm.set_minimized(mut wm, id, minimized)
+}
+
+pub fn handle_request_maximize(mut wm: wlood.compositor.wm.Wm, id: u64, maximized: bool) {
+    wlood.compositor.wm.set_maximized(mut wm, id, maximized)
+}
+
+pub fn handle_request_fullscreen(mut wm: wlood.compositor.wm.Wm, id: u64, fullscreen: bool, has_output: bool) {
+    let _ = set_fullscreen_from_request(false, fullscreen, has_output)
+    wlood.compositor.wm.set_fullscreen(mut wm, id, fullscreen)
+}
+
+pub fn handle_request_show_window_menu(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    if window_index_of(wm.clone(), id) < 0 {
+        return false
+    }
+    wm.menu_requests.push("window-menu".clone())
+    true
+}
+
+pub fn handle_set_parent(links_in: Vec<(u64, u64)>, child: u64, parent: u64) -> Vec<(u64, u64)> {
+    let out_links: Vec<(u64, u64)> = std.Vec.new()
+    let replaced = false
+    for (c, par) in links_in.view_of() {
+        if c == child {
+            out_links.push((c, parent))
+            replaced = true
+        } else {
+            out_links.push((c, par))
+        }
+    }
+    if !replaced && parent != 0 {
+        out_links.push((child, parent))
+    }
+    out_links.clone()
+}
+
+pub fn handle_set_title(mut wm: wlood.compositor.wm.Wm, id: u64, title: str) -> bool {
+    let idx = window_index_of(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].title = title.clone()
+    true
+}
+
+pub fn handle_set_app_id(mut wm: wlood.compositor.wm.Wm, id: u64, app_id: str) -> bool {
+    let idx = window_index_of(wm.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    wm.windows[idx.to_u64()].app_id = app_id.clone()
+    true
+}
+
+pub fn xdg_toplevel_view_configure(mut wm: wlood.compositor.wm.Wm, id: u64, w: i64, h: i64) -> bool {
+    let idx = window_index_of(wm.clone(), id)
+    if idx < 0 || w < 0 || h < 0 {
+        return false
+    }
+    if w > 0 {
+        wm.windows[idx.to_u64()].w = w
+    }
+    if h > 0 {
+        wm.windows[idx.to_u64()].h = h
+    }
+    true
+}
+
+pub fn xdg_toplevel_view_close(mut wm: wlood.compositor.wm.Wm, id: u64) {
+    wlood.compositor.wm.close_window(mut wm, id)
+}
+
+pub fn xdg_toplevel_view_maximize(mut wm: wlood.compositor.wm.Wm, id: u64, maximized: bool) {
+    wlood.compositor.wm.set_maximized(mut wm, id, maximized)
+}
+
+pub fn xdg_toplevel_view_minimize(mut wm: wlood.compositor.wm.Wm, id: u64, minimized: bool) -> bool {
+    // C: noop (state travels via configure states)
+    let _ = (id, minimized)
+    true
+}
+
+pub fn xdg_toplevel_view_set_activated(mut wm: wlood.compositor.wm.Wm, id: u64, activated: bool) -> bool {
+    let _ = wm
+    let _ = activated
+    window_index_of(wm.clone(), id) >= 0
+}
+
+pub fn xdg_toplevel_view_set_suspended(mut wm: wlood.compositor.wm.Wm, id: u64, suspended: bool) -> bool {
+    let _ = id
+    let _ = suspended
+    window_index_of(wm.clone(), id) >= 0
+}
+
+pub fn xdg_toplevel_view_set_fullscreen(mut wm: wlood.compositor.wm.Wm, id: u64, fullscreen: bool) {
+    wlood.compositor.wm.set_fullscreen(mut wm, id, fullscreen)
+}
+
+pub fn handle_map(mut wm: wlood.compositor.wm.Wm, id: u64, been_mapped: bool) -> bool {
+    wlood.examples.labwc.src.view_impl_common.view_impl_map(mut wm, id, been_mapped)
+}
+
+pub fn handle_unmap(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    wlood.examples.labwc.src.view_impl_common.view_impl_unmap(mut wm, id)
+}
+
+pub fn xdg_view_get_pid(client_pid: i64) -> i64 {
+    client_pid
+}
+
+pub fn handle_new_popup(parent_layer: i64) -> i64 {
+    wlood.examples.labwc.src.layers.create_popup(parent_layer)
+}
+
+pub fn disable_fullscreen_bg() -> bool {
+    false
+}
+
+/// handle_commit update decision (initial commit handled by
+/// caller; this covers the pending-geometry merge path).
+pub fn handle_commit_update(initial_commit: bool, pending_empty: bool, size_nonempty: bool, size_changed: bool, configure_acked_now: bool) -> bool {
+    if initial_commit {
+        return true
+    }
+    if pending_empty && size_nonempty {
+        return true
+    }
+    if size_changed {
+        return true
+    }
+    configure_acked_now
+}
+
+pub fn handle_configure_timeout(pending_serial: i64, acked_serial: i64) -> bool {
+    configure_timeout_applies(pending_serial, acked_serial)
+}
+
+pub fn set_pending_configure_serial(pending: i64, serial: i64) -> i64 {
+    if serial > 0 {
+        return serial
+    }
+    pending
+}
+
+
+pub fn xdg_toplevel_view_from_view(view_id: u64) -> u64 {
+    view_id
+}
+
+pub fn xdg_surface_from_view(view_id: u64) -> u64 {
+    view_id
+}
+
+pub fn xdg_toplevel_from_view(view_id: u64) -> u64 {
+    view_id
+}
+
+pub fn xdg_toplevel_view_get_parent(links: Vec<(u64, u64)>, id: u64) -> u64 {
+    for (child, par) in links.view_of() {
+        if child == id {
+            return par
+        }
+    }
+    0
+}
+
+pub fn xdg_toplevel_view_get_size_hints() -> (i64, i64, i64, i64) {
+    xdg_size_hints()
+}
+
+pub fn xdg_toplevel_view_contains_window_type(win: wlood.compositor.wm.Window, window_type: i64) -> bool {
+    xdg_contains_window_type(win.clone(), window_type)
+}
+
+pub fn handle_commit(initial_commit: bool, pending_empty: bool, size_nonempty: bool, size_changed: bool, configure_acked_now: bool) -> bool {
+    handle_commit_update(initial_commit, pending_empty, size_nonempty, size_changed, configure_acked_now)
+}
+
+pub fn handle_destroy(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    if window_index_of(wm.clone(), id) < 0 {
+        return false
+    }
+    wlood.compositor.wm.remove_window(mut wm, id)
+    true
+}
+
+pub fn top_parent_of(links: Vec<(u64, u64)>, id: u64) -> u64 {
+    get_root(links.clone(), id)
+}
+
+pub fn xdg_toplevel_view_get_root(links: Vec<(u64, u64)>, id: u64) -> u64 {
+    get_root(links.clone(), id)
+}
+
+pub fn xdg_toplevel_view_append_children(links: Vec<(u64, u64)>, self_id: u64) -> Vec<u64> {
+    append_children(links.clone(), self_id)
+}
+
+pub fn xdg_toplevel_view_is_modal_dialog(parents: Vec<(u64, u64)>, modal_ids: Vec<u64>, id: u64) -> bool {
+    is_modal_dialog(parents.clone(), modal_ids.clone(), id)
+}
+
+pub struct TokenData {
+    pub token: str,
+    pub created_by_compositor: bool,
+    pub surface_uid: u64,
+    pub destroyed: bool,
+}
+
+pub fn token_data_create(token: str, created_by_compositor: bool) -> TokenData {
+    TokenData { token: token.clone(), created_by_compositor, surface_uid: 0, destroyed: false }
+}
+
+pub fn handle_xdg_activation_token_destroy(td_in: TokenData) -> TokenData {
+    let td = td_in.clone()
+    td.destroyed = true
+    td.token = "".clone()
+    td.clone()
+}
+
+pub fn handle_xdg_activation_new_token() -> bool {
+    true
+}
+
+/// handle_xdg_activation_request equivalent: resolve the
+/// token to its surface uid (0 = unknown token).
+pub fn handle_xdg_activation_request(tokens: Vec<TokenData>, token: str) -> u64 {
+    for t in tokens.view_of() {
+        if t.token == token && !t.destroyed {
+            return t.surface_uid
+        }
+    }
+    0
+}
+
+pub fn create_xdg_activation_token(counter: u64) -> str {
+    "blooditor-${counter}".clone()
+}
+
+pub fn handle_new_xdg_toplevel() -> bool {
+    true
+}
+
+pub fn handle_xdg_toplevel_icon_set_icon() -> bool {
+    true
+}
+
+test "labwc xdg: constrain size, initial pos centered on parent, fullscreen center+bg, root/children/modal" {
+    let wm = make_xdg_wm()
+    // constrain: usable 1920x1080, margins l/r 1, t 29, b 1
+    let (w1, h1) = constrain_size_to_usable(wm.clone(), 5000, 5000, true)
+    assert w1 == 1918 && h1 == 1050
+    let (w2, _h2) = constrain_size_to_usable(wm.clone(), 400, 300, true)
+    assert w2 == 400
+    // parent centering: parent at (100,100) 400x300 content;
+    // dialog 200x150 with margins -> total 202x179? mt=29 -> total_h=150+30=180
+    // frame box 202x180 centered in parent content 400x300:
+    // x=100+(400-202)/2=199 +ml1=200 ; y=100+(300-180)/2=160 +mt29=189
+    let (px, py) = set_initial_position(wm.clone(), 2, 200, 150, true, 1, 0, 0)
+    assert px == 200 && py == 189
+    // no parent: init passthrough
+    let (nx, ny) = set_initial_position(wm.clone(), 2, 200, 150, true, 0, 42, 43)
+    assert nx == 42 && ny == 43
+    // fullscreen centering: 400x300 in 1920x1080
+    let fwin = wm.windows[0].clone()
+    fwin.fullscreen = true
+    let (fx, fy, bg) = center_fullscreen_if_needed(wm.clone(), fwin.clone())
+    assert fx == 860 && fy == 465 && bg
+    fwin.w = 1920
+    fwin.h = 1080
+    let (_fx2, _fy2, bg2) = center_fullscreen_if_needed(wm.clone(), fwin.clone())
+    assert !bg2
+    // root/children/modal
+    let links: Vec<(u64, u64)> = std.Vec.new()
+    links.push((2u64, 1u64))
+    links.push((3u64, 2u64))
+    links.push((4u64, 1u64))
+    assert get_root(links.clone(), 3) == 1
+    assert get_root(links.clone(), 1) == 1
+    let kids = append_children(links.clone(), 1)
+    assert kids.len() == 3
+    assert is_modal_dialog(links.clone(), [3u64].clone(), 3)
+    assert !is_modal_dialog(links.clone(), [3u64].clone(), 2)
+    assert set_fullscreen_from_request(false, true, true)
+    assert !set_fullscreen_from_request(true, false, true)
+    assert xdg_contains_window_type(fwin.clone(), wlood.examples.labwc.src.window_rules.LAB_WINDOW_TYPE_NORMAL)
+    assert !xdg_contains_window_type(fwin.clone(), 0)
+    assert configure_timeout_applies(7, 6)
+    assert !configure_timeout_applies(7, 7)
+    assert !configure_timeout_applies(0, 0)
+    assert xdg_shell_init() == 6
+}
+
+fn make_xdg_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "Parent".clone(), "parent".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Child".clone(), "child".clone(), 0, 0, 200, 150)
+    wm.clone()
+}
