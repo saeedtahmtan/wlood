@@ -2528,7 +2528,9 @@ test "blooditor: hit zones, titlebar move grab, border resize grab, content focu
     pointer_motion(mut app, 602.0, 200.0)
     assert app.srv.wm.grab_mode == wlood.compositor.wm.GRAB_RESIZE
     pointer_button(mut app, 602.0, 200.0, false)
-    assert app.srv.wm.windows[w1.to_u64()].w == 451
+    // labwc resistance: right edge snaps against win2's left frame
+    // edge (599) within windowEdgeStrength, so w=448 (not 451 free)
+    assert app.srv.wm.windows[w1.to_u64()].w == 448
     // miss
     let (f3, _i3, z3, _e3) = hit_test(app.srv.wm.clone(), 1900.0, 1000.0)
     assert !f3 && z3 == ZONE_NONE

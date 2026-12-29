@@ -160,6 +160,10 @@ pub struct Config {
     pub border_color_inactive: u32,
     /// Raise window when focused (labwc autoRaise, default yes).
     /// focusModel is applied in the app layer (pointer_motion).
+    pub screen_edge_strength: i64,
+    pub window_edge_strength: i64,
+    pub unsnap_threshold: i64,
+    pub unmaximize_threshold: i64,
     pub auto_raise: bool,
     /// none|ClickToFocus|SloppyFocus|FocusFollowsMouse (labwc core.focusModel).
     pub focus_model: str,
@@ -242,6 +246,10 @@ pub fn default_config() -> Config {
         titlebar_inactive_text: 0x000000,
         border_color: 0xaaaaaa,
         border_color_inactive: 0xaaaaaa,
+        screen_edge_strength: 20,
+        window_edge_strength: 20,
+        unsnap_threshold: 20,
+        unmaximize_threshold: 150,
         auto_raise: true,
         focus_model: "ClickToFocus".clone(),
     }
@@ -831,6 +839,21 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
             if out.len() > 0 {
                 cfg.desktops = out
             }
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "resistance") {
+        let rz = wlood.compositor.json.get(get.clone(), "resistance")
+        if wlood.compositor.json.has(rz.clone(), "screenEdgeStrength") {
+            cfg.screen_edge_strength = wlood.compositor.json.as_i64(wlood.compositor.json.get(rz.clone(), "screenEdgeStrength"))
+        }
+        if wlood.compositor.json.has(rz.clone(), "windowEdgeStrength") {
+            cfg.window_edge_strength = wlood.compositor.json.as_i64(wlood.compositor.json.get(rz.clone(), "windowEdgeStrength"))
+        }
+        if wlood.compositor.json.has(rz.clone(), "unSnapThreshold") {
+            cfg.unsnap_threshold = wlood.compositor.json.as_i64(wlood.compositor.json.get(rz.clone(), "unSnapThreshold"))
+        }
+        if wlood.compositor.json.has(rz.clone(), "unMaximizeThreshold") {
+            cfg.unmaximize_threshold = wlood.compositor.json.as_i64(wlood.compositor.json.get(rz.clone(), "unMaximizeThreshold"))
         }
     }
     if wlood.compositor.json.has(get.clone(), "placement") {

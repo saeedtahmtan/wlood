@@ -1,0 +1,354 @@
+/// Ported line-by-line from labwc src/edges.c +
+/// include/edges.h (file-by-file mirror). Validators are
+/// passed as a tolerance (resistance.c supplies its check_edge
+/// wrappers with screen/window strengths); visibility is
+/// computed over WM windows instead of the scene tree.
+namespace wlood.examples.labwc.src.edges
+
+pub const INT_MIN_EDGES: i64 = -2147483648
+pub const INT_MAX_EDGES: i64 = 2147483647
+
+pub fn bounded_int(a: i64) -> bool {
+    a < INT_MAX_EDGES && a > INT_MIN_EDGES
+}
+
+pub fn clipped_add(a: i64, b: i64) -> i64 {
+    if b > 0 {
+        if a >= INT_MAX_EDGES - b { INT_MAX_EDGES } else { a + b }
+    } else if b < 0 {
+        if a <= INT_MIN_EDGES - b { INT_MIN_EDGES } else { a + b }
+    } else {
+        a
+    }
+}
+
+pub fn clipped_sub(a: i64, b: i64) -> i64 {
+    if b > 0 {
+        if a <= INT_MIN_EDGES + b { INT_MIN_EDGES } else { a - b }
+    } else if b < 0 {
+        if a >= INT_MAX_EDGES + b { INT_MAX_EDGES } else { a - b }
+    } else {
+        a
+    }
+}
+
+pub fn edge_get_best(next: i64, edge: i64, decreasing: bool) -> i64 {
+    if !bounded_int(next) {
+        if bounded_int(edge) {
+            return edge
+        }
+        return next
+    }
+    if !bounded_int(edge) {
+        return next
+    }
+    if decreasing {
+        if next > edge { next } else { edge }
+    } else if next < edge {
+        next
+    } else {
+        edge
+    }
+}
+
+pub struct Border {
+    pub top: i64,
+    pub right: i64,
+    pub bottom: i64,
+    pub left: i64,
+}
+
+pub struct Edge {
+    pub offset: i64,
+    pub min: i64,
+    pub max: i64,
+}
+
+pub fn edges_initialize() -> Border {
+    Border { top: INT_MIN_EDGES, right: INT_MAX_EDGES, bottom: INT_MAX_EDGES, left: INT_MIN_EDGES }
+}
+
+/// edges_for_target_geometry: frame border for a content rect
+/// with SSD margins (l,t,r,b) and gap on the outside; shaded
+/// views use effective height 0 (C view->shaded).
+pub fn edges_for_target_geometry(ml: i64, mt: i64, mr: i64, mb: i64, gap: i64, shaded: bool, target: wlood.compositor.wm.Rect) -> Border {
+    let eff_h = if shaded { 0 } else { target.h }
+    Border {
+        left: target.x - ml - gap,
+        top: target.y - mt - gap,
+        right: target.x + target.w + mr + gap,
+        bottom: target.y + eff_h + mb + gap,
+    }
+}
+
+fn build_edge(reg: Border, direction: i64, pad: i64) -> Edge {
+    let e = Edge { offset: 0, min: 0, max: 0 }
+    if direction == wlood.examples.labwc.src.common.edge.EDGE_LEFT {
+        e.offset = clipped_sub(reg.left, pad)
+        e.min = reg.top
+        e.max = reg.bottom
+        return e.clone()
+    }
+    if direction == wlood.examples.labwc.src.common.edge.EDGE_RIGHT {
+        e.offset = clipped_add(reg.right, pad)
+        e.min = reg.top
+        e.max = reg.bottom
+        return e.clone()
+    }
+    if direction == wlood.examples.labwc.src.common.edge.EDGE_TOP {
+        e.offset = clipped_sub(reg.top, pad)
+        e.min = reg.left
+        e.max = reg.right
+        return e.clone()
+    }
+    if direction == wlood.examples.labwc.src.common.edge.EDGE_BOTTOM {
+        e.offset = clipped_add(reg.bottom, pad)
+        e.min = reg.left
+        e.max = reg.right
+        return e.clone()
+    }
+    e
+}
+
+fn is_lesser(direction: i64) -> bool {
+    direction == wlood.examples.labwc.src.common.edge.EDGE_LEFT || direction == wlood.examples.labwc.src.common.edge.EDGE_TOP
+}
+
+fn build_visible_edge(reg: Border, direction: i64, pad: i64, edges_visible: i64) -> Edge {
+    let e = build_edge(reg.clone(), direction, pad)
+    if (edges_visible & direction) == 0 {
+        e.offset = if is_lesser(direction) { INT_MIN_EDGES } else { INT_MAX_EDGES }
+    }
+    e.clone()
+}
+
+fn validate_single_region_edge(valid_edge: i64, view: Border, target: Border, reg: Border, tolerance: i64, direction: i64, edges_visible: i64, gap: i64) -> i64 {
+    let opposing = wlood.examples.labwc.src.common.edge.lab_edge_invert(direction)
+    let best = valid_edge
+    best = wlood.examples.labwc.src.resistance.check_edge(best, build_edge(view.clone(), direction, 0), build_edge(target.clone(), direction, 0), build_visible_edge(reg.clone(), opposing, 0, edges_visible), build_visible_edge(reg.clone(), direction, gap, edges_visible), tolerance, is_lesser(direction))
+    best
+}
+
+fn validate_edges(valid: Border, view: Border, target: Border, reg: Border, edges_visible: i64, tolerance: i64, gap: i64) -> Border {
+    let v = valid.clone()
+    v.left = validate_single_region_edge(v.left, view.clone(), target.clone(), reg.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_LEFT, edges_visible, gap)
+    v.right = validate_single_region_edge(v.right, view.clone(), target.clone(), reg.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_RIGHT, edges_visible, gap)
+    v.top = validate_single_region_edge(v.top, view.clone(), target.clone(), reg.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_TOP, edges_visible, gap)
+    v.bottom = validate_single_region_edge(v.bottom, view.clone(), target.clone(), reg.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_BOTTOM, edges_visible, gap)
+    v
+}
+
+fn validate_single_output_edge(valid_edge: i64, view: Border, target: Border, reg: Border, tolerance: i64, direction: i64) -> i64 {
+    let unbounded = Border { top: INT_MIN_EDGES, right: INT_MAX_EDGES, bottom: INT_MAX_EDGES, left: INT_MIN_EDGES }
+    let best = valid_edge
+    best = wlood.examples.labwc.src.resistance.check_edge(best, build_edge(view.clone(), direction, 0), build_edge(target.clone(), direction, 0), build_edge(reg.clone(), direction, 0), build_edge(unbounded.clone(), direction, 0), tolerance, is_lesser(direction))
+    best
+}
+
+fn validate_output_edges(valid: Border, view: Border, target: Border, usable: wlood.compositor.wm.Rect, tolerance: i64) -> Border {
+    let output = Border { top: usable.y, right: usable.x + usable.w, bottom: usable.y + usable.h, left: usable.x }
+    let v = valid.clone()
+    v.left = validate_single_output_edge(v.left, view.clone(), target.clone(), output.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_LEFT)
+    v.right = validate_single_output_edge(v.right, view.clone(), target.clone(), output.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_RIGHT)
+    v.top = validate_single_output_edge(v.top, view.clone(), target.clone(), output.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_TOP)
+    v.bottom = validate_single_output_edge(v.bottom, view.clone(), target.clone(), output.clone(), tolerance, wlood.examples.labwc.src.common.edge.EDGE_BOTTOM)
+    v
+}
+
+fn compute_edges_visible(view_rect: wlood.compositor.wm.Rect, available: wlood.util.region.Region) -> i64 {
+    let inter = wlood.util.region.intersect_rect(available.clone(), wlood.util.region.Rect { x0: view_rect.x, y0: view_rect.y, x1: view_rect.x + view_rect.w, y1: view_rect.y + view_rect.h })
+    let visible = wlood.examples.labwc.src.common.edge.EDGE_NONE
+    for r in inter.rects.view_of() {
+        if r.x0 == view_rect.x {
+            visible = visible | wlood.examples.labwc.src.common.edge.EDGE_LEFT
+        }
+        if r.y0 == view_rect.y {
+            visible = visible | wlood.examples.labwc.src.common.edge.EDGE_TOP
+        }
+        if r.x1 == view_rect.x + view_rect.w {
+            visible = visible | wlood.examples.labwc.src.common.edge.EDGE_RIGHT
+        }
+        if r.y1 == view_rect.y + view_rect.h {
+            visible = visible | wlood.examples.labwc.src.common.edge.EDGE_BOTTOM
+        }
+    }
+    visible
+}
+
+/// subtract_view_from_space equivalent: classify a view frame
+/// rect against the available region (IN -> all edges visible,
+/// OUT -> none, PART -> compute_edges_visible), then subtract
+/// the frame from the available region.
+pub fn subtract_view_from_space(available_in: wlood.util.region.Region, frect: wlood.util.region.Rect) -> (wlood.util.region.Region, i64) {
+    let inter = wlood.util.region.intersect_rect(available_in.clone(), frect.clone())
+    let visible = if wlood.util.region.is_empty(inter.clone()) {
+        wlood.examples.labwc.src.common.edge.EDGE_NONE
+    } else if rect_count(inter.clone()) == 1 && inter.rects[0].x0 == frect.x0 && inter.rects[0].y0 == frect.y0 && inter.rects[0].x1 == frect.x1 && inter.rects[0].y1 == frect.y1 {
+        wlood.examples.labwc.src.common.edge.EDGES_ALL
+    } else {
+        compute_edges_visible(wlood.compositor.wm.Rect { x: frect.x0, y: frect.y0, w: frect.x1 - frect.x0, h: frect.y1 - frect.y0 }, available_in.clone())
+    }
+    let remaining = wlood.util.region.subtract(available_in.clone(), wlood.util.region.add_rect(wlood.util.region.new_region(), frect.clone()))
+    (remaining, visible)
+}
+
+/// subtract_node_tree equivalent: walk windows front-to-back
+/// (index 0 is front in our stacking), skipping minimized,
+/// other-desktop and the ignored view, recording each view's
+/// visible edges and shrinking the available region.
+pub fn subtract_node_tree(mut wm: wlood.compositor.wm.Wm, available_in: wlood.util.region.Region, ignore_id: u64) -> wlood.util.region.Region {
+    let available = available_in.clone()
+    let i = 0u64
+    while i < wm.windows.len() {
+        let t = wm.windows[i].clone()
+        if !(t.minimized) && (t.omnipresent || t.desktop == wm.desktop) && t.id != ignore_id {
+            let fr = wlood.compositor.wm.frame_rect(wm.clone(), t.clone())
+            let frect = wlood.util.region.Rect { x0: fr.x, y0: fr.y, x1: fr.x + fr.w, y1: fr.y + fr.h }
+            let (remaining, visible) = subtract_view_from_space(available.clone(), frect.clone())
+            wm.windows[i].edges_visible = visible
+            available = remaining
+        }
+        i = i + 1
+    }
+    available.clone()
+}
+
+/// edges_calculate_visibility equivalent.
+pub fn edges_calculate_visibility(mut wm: wlood.compositor.wm.Wm, ignore_id: u64) {
+    let available = wlood.util.region.new_region()
+    available = wlood.util.region.add_rect(available, wlood.util.region.Rect { x0: wm.area_x, y0: wm.area_y, x1: wm.area_x + wm.area_w, y1: wm.area_y + wm.area_h })
+    let _remaining = subtract_node_tree(mut wm, available.clone(), ignore_id)
+}
+
+fn rect_count(r: wlood.util.region.Region) -> u64 {
+    r.rects.len()
+}
+
+fn margins_of(wm: wlood.compositor.wm.Wm, t: wlood.compositor.wm.Window) -> (i64, i64, i64, i64) {
+    wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), t.clone())
+}
+
+pub fn edges_find_neighbors(wm: wlood.compositor.wm.Wm, view_id: u64, origin: wlood.compositor.wm.Rect, target: wlood.compositor.wm.Rect, tolerance: i64, ignore_hidden: bool, valid_in: Border) -> Border {
+    let valid = valid_in.clone()
+    let vi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+    if vi < 0 {
+        return valid.clone()
+    }
+    let view = wm.windows[vi.to_u64()].clone()
+    let (vml, vmt, vmr, vmb) = margins_of(wm.clone(), view.clone())
+    let view_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin.clone())
+    let target_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target.clone())
+    let i = 0u64
+    while i < wm.windows.len() {
+        let v = wm.windows[i].clone()
+        if v.id != view_id && !(v.minimized) && (v.omnipresent || v.desktop == wm.desktop) {
+            let edges_visible = if ignore_hidden { v.edges_visible } else { wlood.examples.labwc.src.common.edge.EDGES_ALL }
+            if edges_visible != wlood.examples.labwc.src.common.edge.EDGE_NONE {
+                let (ml2, mt2, mr2, mb2) = margins_of(wm.clone(), v.clone())
+                let eff_h = if v.shaded { 0 } else { v.h }
+                let win_edges = Border {
+                    top: v.y - mt2,
+                    right: v.x + v.w + mr2,
+                    bottom: v.y + eff_h + mb2,
+                    left: v.x - ml2,
+                }
+                valid = validate_edges(valid.clone(), view_edges.clone(), target_edges.clone(), win_edges.clone(), edges_visible, tolerance, wm.cfg.gap)
+            }
+        }
+        i = i + 1
+    }
+    valid.clone()
+}
+
+pub fn edges_find_outputs(wm: wlood.compositor.wm.Wm, view_id: u64, origin: wlood.compositor.wm.Rect, target: wlood.compositor.wm.Rect, tolerance: i64, valid_in: Border) -> Border {
+    let valid = valid_in.clone()
+    let vi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+    if vi < 0 {
+        return valid.clone()
+    }
+    let view = wm.windows[vi.to_u64()].clone()
+    let (vml, vmt, vmr, vmb) = margins_of(wm.clone(), view.clone())
+    let view_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin.clone())
+    let target_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target.clone())
+    let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
+    if wlood.examples.labwc.src.common.box.box_intersects(origin.clone(), usable.clone()) || wlood.examples.labwc.src.common.box.box_intersects(target.clone(), usable.clone()) {
+        valid = validate_output_edges(valid.clone(), view_edges.clone(), target_edges.clone(), usable.clone(), tolerance)
+    }
+    valid.clone()
+}
+
+fn adjust_move_coords_1d(edge: i64, lesser: i64, lesser_offset: i64, greater: i64, greater_offset: i64, decreasing: bool) -> i64 {
+    let best = INT_MAX_EDGES
+    if bounded_int(lesser) {
+        best = clipped_add(lesser, lesser_offset)
+    }
+    if bounded_int(greater) {
+        best = edge_get_best(best, clipped_sub(greater, greater_offset), decreasing)
+    }
+    if bounded_int(best) {
+        return best
+    }
+    edge
+}
+
+pub fn edges_adjust_move_coords(wm: wlood.compositor.wm.Wm, view: wlood.compositor.wm.Window, edges: Border, x_in: i64, y_in: i64) -> (i64, i64) {
+    let (ml, mt, mr, mb) = margins_of(wm.clone(), view.clone())
+    let eff_h = if view.shaded { 0 } else { view.h }
+    let x = x_in
+    let y = y_in
+    if view.x != x {
+        x = adjust_move_coords_1d(x, edges.left, ml + wm.cfg.gap, edges.right, mr + wm.cfg.gap + view.w, x < view.x)
+    }
+    if view.y != y {
+        y = adjust_move_coords_1d(y, edges.top, mt + wm.cfg.gap, edges.bottom, mb + wm.cfg.gap + eff_h, y < view.y)
+    }
+    (x, y)
+}
+
+pub fn edges_adjust_resize_geom(wm: wlood.compositor.wm.Wm, view: wlood.compositor.wm.Window, edges: Border, resize_edges: i64, geom_in: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
+    let (ml, mt, mr, mb) = margins_of(wm.clone(), view.clone())
+    let g = geom_in.clone()
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 {
+        if bounded_int(edges.left) {
+            g.x = edges.left + ml + wm.cfg.gap
+            g.w = view.w + view.x - g.x
+        }
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_RIGHT) != 0 {
+        if bounded_int(edges.right) {
+            g.w = edges.right - view.x - mr - wm.cfg.gap
+        }
+    }
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0 {
+        if bounded_int(edges.top) {
+            g.y = edges.top + mt + wm.cfg.gap
+            g.h = view.h + view.y - g.y
+        }
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_BOTTOM) != 0 {
+        if bounded_int(edges.bottom) {
+            g.h = edges.bottom - view.y - mb - wm.cfg.gap
+        }
+    }
+    g.clone()
+}
+
+fn linear_interp(x: i64, x1: i64, y1: i64, x2: i64, y2: i64) -> f64 {
+    let rise = y2 - y1
+    if rise == 0 {
+        return y2.to_f64()
+    }
+    let run = x2 - x1
+    if run == 0 {
+        return 0.5 * (y1.to_f64() + y2.to_f64())
+    }
+    let dx = (x - x1).to_f64()
+    y1.to_f64() + dx * (rise.to_f64() / run.to_f64())
+}
+
+pub fn edges_traverse_edge(current: Edge, target: Edge, obstacle: Edge) -> bool {
+    let lo = linear_interp(obstacle.offset, current.offset, current.min, target.offset, target.min)
+    if obstacle.max.to_f64() <= lo {
+        return false
+    }
+    let hi = linear_interp(obstacle.offset, current.offset, current.max, target.offset, target.max)
+    obstacle.min.to_f64() < hi
+}

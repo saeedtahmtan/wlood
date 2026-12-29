@@ -1,0 +1,164 @@
+/// Ported line-by-line from labwc src/snap-constraints.c
+/// (file-by-file mirror). The C file-static last_snap_hit
+/// becomes explicit SnapConstraintsState carried on the WM.
+/// Our WM has a single geometry per window (pending==current),
+/// which the adaptation notes where relevant.
+namespace wlood.examples.labwc.src.snap_constraints
+
+pub struct SnapConstraintsState {
+    pub view_id: u64,
+    pub pending: bool,
+    pub vertical_offset: i64,
+    pub horizontal_offset: i64,
+    pub resize_edges: i64,
+    pub geom: wlood.compositor.wm.Rect,
+}
+
+pub fn new_state() -> SnapConstraintsState {
+    SnapConstraintsState {
+        view_id: 0, pending: false,
+        vertical_offset: wlood.examples.labwc.src.edges.INT_MIN_EDGES,
+        horizontal_offset: wlood.examples.labwc.src.edges.INT_MIN_EDGES,
+        resize_edges: wlood.examples.labwc.src.common.edge.EDGE_NONE,
+        geom: zero_rect(),
+    }
+}
+
+fn zero_rect() -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+}
+
+pub fn snap_constraints_reset(mut state: SnapConstraintsState) {
+    state.view_id = 0
+    state.pending = false
+    state.horizontal_offset = wlood.examples.labwc.src.edges.INT_MIN_EDGES
+    state.vertical_offset = wlood.examples.labwc.src.edges.INT_MIN_EDGES
+    state.resize_edges = wlood.examples.labwc.src.common.edge.EDGE_NONE
+    state.geom = zero_rect()
+}
+
+
+fn view_rect(wm: wlood.compositor.wm.Wm, view_id: u64) -> wlood.compositor.wm.Rect {
+    let wi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+    if wi < 0 {
+        return zero_rect()
+    }
+    let t = wm.windows[wi.to_u64()].clone()
+    wlood.compositor.wm.Rect { x: t.x, y: t.y, w: t.w, h: t.h }
+}
+
+fn snap_constraints_are_valid(state: SnapConstraintsState, wm: wlood.compositor.wm.Wm, view_id: u64, resize_edges: i64) -> bool {
+    if view_id == 0 || view_id != state.view_id {
+        return false
+    }
+    if resize_edges != state.resize_edges {
+        return false
+    }
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGES_LEFT_RIGHT) != 0 {
+        if !wlood.examples.labwc.src.edges.bounded_int(state.horizontal_offset) {
+            return false
+        }
+        if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 && (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_RIGHT) != 0 {
+            return false
+        }
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGES_TOP_BOTTOM) != 0 {
+        if !wlood.examples.labwc.src.edges.bounded_int(state.vertical_offset) {
+            return false
+        }
+        if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0 && (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_BOTTOM) != 0 {
+            return false
+        }
+    } else {
+        return false
+    }
+    let cur = view_rect(wm.clone(), view_id)
+    cur.x == state.geom.x && cur.y == state.geom.y && cur.w == state.geom.w && cur.h == state.geom.h
+}
+
+
+
+pub fn snap_constraints_set(mut state: SnapConstraintsState, view_id: u64, resize_edges: i64, geom: wlood.compositor.wm.Rect) {
+    state.horizontal_offset = wlood.examples.labwc.src.edges.INT_MIN_EDGES
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 {
+        state.horizontal_offset = geom.x
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_RIGHT) != 0 {
+        state.horizontal_offset = geom.x + geom.w
+    }
+    state.vertical_offset = wlood.examples.labwc.src.edges.INT_MIN_EDGES
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0 {
+        state.vertical_offset = geom.y
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_BOTTOM) != 0 {
+        state.vertical_offset = geom.y + geom.h
+    }
+    state.view_id = view_id
+    state.resize_edges = resize_edges
+    state.geom = geom.clone()
+    state.pending = true
+}
+
+
+pub fn snap_constraints_invalidate(mut state: SnapConstraintsState, view_id: u64) {
+    if view_id == state.view_id {
+        snap_constraints_reset(mut state)
+    }
+}
+
+pub fn snap_constraints_update(mut state: SnapConstraintsState, wm: wlood.compositor.wm.Wm, view_id: u64) {
+    if view_id != state.view_id {
+        return
+    }
+    if !state.pending {
+        return
+    }
+    let cur = view_rect(wm.clone(), view_id)
+    if cur.w != state.geom.w || cur.h != state.geom.h {
+        return
+    }
+    state.geom = cur.clone()
+    state.pending = false
+}
+
+pub fn snap_constraints_effective(state: SnapConstraintsState, wm: wlood.compositor.wm.Wm, view_id: u64, resize_edges: i64) -> wlood.compositor.wm.Rect {
+    let real_geom = view_rect(wm.clone(), view_id)
+    if !snap_constraints_are_valid(state.clone(), wm.clone(), view_id, resize_edges) {
+        return real_geom.clone()
+    }
+    let geom = real_geom.clone()
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 {
+        geom.x = state.horizontal_offset
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_RIGHT) != 0 {
+        geom.w = state.horizontal_offset - geom.x
+    }
+    if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0 {
+        geom.y = state.vertical_offset
+    } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_BOTTOM) != 0 {
+        geom.h = state.vertical_offset - geom.y
+    }
+    if !wlood.examples.labwc.src.edges.bounded_int(geom.x) || !wlood.examples.labwc.src.edges.bounded_int(geom.y) {
+        return real_geom.clone()
+    }
+    if geom.w <= 0 || geom.h <= 0 {
+        return real_geom.clone()
+    }
+    geom.clone()
+}
+
+test "labwc snap_constraints: set/valid/effective/invalidate" {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    let state = new_state()
+    let geom = wlood.compositor.wm.Rect { x: 100, y: 100, w: 500, h: 300 }
+    snap_constraints_set(mut state, 1, wlood.examples.labwc.src.common.edge.EDGE_RIGHT, geom.clone())
+    // window geometry (400 wide) does not match expected (500):
+    // cache invalid, effective returns actual geometry
+    let eff = snap_constraints_effective(state.clone(), wm.clone(), 1, wlood.examples.labwc.src.common.edge.EDGE_RIGHT)
+    assert eff.w == 400
+    // move window to expected geometry: now valid, edge overridden
+    let wi = wlood.compositor.wm.window_index(wm.windows.clone(), 1)
+    wm.windows[wi.to_u64()].w = 500
+    let eff2 = snap_constraints_effective(state.clone(), wm.clone(), 1, wlood.examples.labwc.src.common.edge.EDGE_RIGHT)
+    assert eff2.w == 500 && eff2.x == 100
+    snap_constraints_invalidate(mut state, 1)
+    assert state.view_id == 0
+}

@@ -62,7 +62,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/desktop-entry.c | examples/labwc/src/desktop_entry.blood | 439 | ported |
 | src/desktop.c | examples/labwc/src/desktop.blood | 460 | pending |
 | src/dnd.c | examples/labwc/src/dnd.blood | 120 | pending |
-| src/edges.c | examples/labwc/src/edges.blood | 635 | pending |
+| src/edges.c | examples/labwc/src/edges.blood | 635 | ported |
 | src/foreign-toplevel/ext-foreign.c | examples/labwc/src/foreign-toplevel/ext-foreign.blood | 100 | pending |
 | src/foreign-toplevel/foreign.c | examples/labwc/src/foreign_toplevel/foreign.blood | 44 | ported |
 | src/foreign-toplevel/wlr-foreign.c | examples/labwc/src/foreign-toplevel/wlr-foreign.blood | 250 | pending |
@@ -93,7 +93,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/overlay.c | examples/labwc/src/overlay.blood | 180 | pending |
 | src/placement.c | examples/labwc/src/placement.blood | 522 | ported |
 | src/regions.c | examples/labwc/src/regions.blood | 276 | pending |
-| src/resistance.c | examples/labwc/src/resistance.blood | 193 | pending |
+| src/resistance.c | examples/labwc/src/resistance.blood | 193 | ported |
 | src/resize-outlines.c | examples/labwc/src/resize_outlines.blood | 62 | ported |
 | src/scaled-buffer/scaled-buffer.c | examples/labwc/src/scaled_buffer/scaled_buffer.blood | 260 | ported |
 | src/scaled-buffer/scaled-font-buffer.c | examples/labwc/src/scaled_buffer/scaled_font_buffer.blood | 159 | ported |
@@ -103,7 +103,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/server.c | examples/labwc/src/server.blood | 930 | pending |
 | src/session-lock.c | examples/labwc/src/session-lock.blood | 424 | pending |
 | src/show-desktop.c | examples/labwc/src/show_desktop.blood | 78 | ported |
-| src/snap-constraints.c | examples/labwc/src/snap-constraints.blood | 206 | pending |
+| src/snap-constraints.c | examples/labwc/src/snap_constraints.blood | 206 | ported |
 | src/snap.c | examples/labwc/src/snap.blood | 284 | pending |
 | src/ssd/resize-indicator.c | examples/labwc/src/ssd/resize-indicator.blood | 219 | pending |
 | src/ssd/ssd-border.c | examples/labwc/src/ssd/ssd-border.blood | 166 | pending |

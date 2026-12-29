@@ -1,0 +1,135 @@
+/// Ported line-by-line from labwc src/resistance.c
+/// (file-by-file mirror). check_edge returns the new best
+/// edge (Blood has no out-params); tolerances come from the
+/// WM config (screen/window edge strengths, defaults 20).
+namespace wlood.examples.labwc.src.resistance
+
+pub fn check_edge(best_in: i64, current: wlood.examples.labwc.src.edges.Edge, target: wlood.examples.labwc.src.edges.Edge, oppose: wlood.examples.labwc.src.edges.Edge, align: wlood.examples.labwc.src.edges.Edge, tolerance: i64, lesser: bool) -> i64 {
+    let _ = align
+    let cur = current.offset
+    let tgt = target.offset
+    let opp = oppose.offset
+    if cur == tgt {
+        return best_in
+    }
+    let decreasing = tgt < cur
+    // Motion resists entry into another window's space, but
+    // never resisting leaving it (without attraction, only the
+    // leading edge is tested; attraction tests trailing too).
+    if tolerance >= 0 && lesser != decreasing {
+        return best_in
+    }
+    let valid = false
+    if decreasing {
+        let lo = wlood.examples.labwc.src.edges.clipped_sub(opp, if tolerance < 0 { -tolerance } else { tolerance })
+        let hi = wlood.examples.labwc.src.edges.clipped_sub(opp, if tolerance < 0 { tolerance } else { 0 })
+        valid = tgt >= lo && tgt < hi && cur >= opp
+    } else {
+        let lo = wlood.examples.labwc.src.edges.clipped_add(opp, if tolerance < 0 { tolerance } else { 0 })
+        let hi = wlood.examples.labwc.src.edges.clipped_add(opp, if tolerance < 0 { -tolerance } else { tolerance })
+        valid = tgt > lo && tgt <= hi && cur <= opp
+    }
+    if valid && wlood.examples.labwc.src.edges.edges_traverse_edge(current.clone(), target.clone(), oppose.clone()) {
+        return wlood.examples.labwc.src.edges.edge_get_best(best_in, opp, decreasing)
+    }
+    best_in
+}
+
+pub fn check_edge_output(best_in: i64, current: wlood.examples.labwc.src.edges.Edge, target: wlood.examples.labwc.src.edges.Edge, oppose: wlood.examples.labwc.src.edges.Edge, align: wlood.examples.labwc.src.edges.Edge, tolerance: i64, lesser: bool) -> i64 {
+    check_edge(best_in, current.clone(), target.clone(), oppose.clone(), align.clone(), tolerance, lesser)
+}
+
+pub fn check_edge_window(best_in: i64, current: wlood.examples.labwc.src.edges.Edge, target: wlood.examples.labwc.src.edges.Edge, oppose: wlood.examples.labwc.src.edges.Edge, align: wlood.examples.labwc.src.edges.Edge, tolerance: i64, lesser: bool) -> i64 {
+    check_edge(best_in, current.clone(), target.clone(), oppose.clone(), align.clone(), tolerance, lesser)
+}
+
+pub fn resistance_unsnap_apply(wm: wlood.compositor.wm.Wm, view_id: u64, x_in: i64, y_in: i64) -> (bool, i64, i64) {
+    let x = x_in
+    let y = y_in
+    let wi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+    if wi < 0 {
+        return (true, x, y)
+    }
+    let view = wm.windows[wi.to_u64()].clone()
+    if view.fullscreen {
+        return (false, x, y)
+    }
+    let dx = x - view.x
+    let dy = y - view.y
+    if view.maximized && view.snapped_edge == 0 {
+        // MAXIMIZED both axes in our bool model falls into the
+        // C else-branch (euclidean unsnap threshold)
+        if dx * dx + dy * dy < wm.cfg.unsnap_threshold * wm.cfg.unsnap_threshold {
+            x = view.x
+            y = view.y
+            return (false, x, y)
+        }
+        return (true, x, y)
+    }
+    if view.snapped_edge != 0 {
+        if dx * dx + dy * dy < wm.cfg.unsnap_threshold * wm.cfg.unsnap_threshold {
+            x = view.x
+            y = view.y
+            return (false, x, y)
+        }
+    }
+    (true, x, y)
+}
+
+pub fn resistance_move_apply(wm: wlood.compositor.wm.Wm, view_id: u64, x_in: i64, y_in: i64) -> (i64, i64) {
+    let wi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+    if wi < 0 {
+        return (x_in, y_in)
+    }
+    let view = wm.windows[wi.to_u64()].clone()
+    if view.fullscreen {
+        return (x_in, y_in)
+    }
+    let target = wlood.compositor.wm.Rect { x: x_in, y: y_in, w: view.w, h: view.h }
+    let origin = wlood.compositor.wm.Rect { x: view.x, y: view.y, w: view.w, h: view.h }
+    let next_edges = wlood.examples.labwc.src.edges.edges_initialize()
+    if wm.cfg.screen_edge_strength != 0 {
+        next_edges = wlood.examples.labwc.src.edges.edges_find_outputs(wm.clone(), view_id, origin.clone(), target.clone(), wm.cfg.screen_edge_strength, next_edges.clone())
+    }
+    if wm.cfg.window_edge_strength != 0 {
+        next_edges = wlood.examples.labwc.src.edges.edges_find_neighbors(wm.clone(), view_id, origin.clone(), target.clone(), wm.cfg.window_edge_strength, true, next_edges.clone())
+    }
+    wlood.examples.labwc.src.edges.edges_adjust_move_coords(wm.clone(), view.clone(), next_edges.clone(), x_in, y_in)
+}
+
+
+pub fn resistance_resize_apply(mut wm: wlood.compositor.wm.Wm, view_id: u64, resize_edges: i64, geom_in: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
+    let wi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
+    if wi < 0 {
+        return geom_in.clone()
+    }
+    let view = wm.windows[wi.to_u64()].clone()
+    if view.shaded || view.fullscreen {
+        return geom_in.clone()
+    }
+    let origin = wlood.examples.labwc.src.snap_constraints.snap_constraints_effective(wm.snap_state.clone(), wm.clone(), view_id, resize_edges)
+    let next_edges = wlood.examples.labwc.src.edges.edges_initialize()
+    if wm.cfg.screen_edge_strength != 0 {
+        next_edges = wlood.examples.labwc.src.edges.edges_find_outputs(wm.clone(), view_id, origin.clone(), geom_in.clone(), wm.cfg.screen_edge_strength, next_edges.clone())
+    }
+    if wm.cfg.window_edge_strength != 0 {
+        next_edges = wlood.examples.labwc.src.edges.edges_find_neighbors(wm.clone(), view_id, origin.clone(), geom_in.clone(), wm.cfg.window_edge_strength, true, next_edges.clone())
+    }
+    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geom_in.clone())
+    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted.clone())
+    adjusted.clone()
+}
+
+test "labwc resistance: check_edge entry resistance + unsnap threshold" {
+    let cur = wlood.examples.labwc.src.edges.Edge { offset: 100, min: 0, max: 50 }
+    let tgt = wlood.examples.labwc.src.edges.Edge { offset: 60, min: 0, max: 50 }
+    let opp = wlood.examples.labwc.src.edges.Edge { offset: 80, min: 0, max: 50 }
+    let e2 = wlood.examples.labwc.src.edges.Edge { offset: 0, min: 0, max: 0 }
+    // decreasing leftward move, leading LEFT edge (lesser=true):
+    // opposing right edge at 80, tolerance 20 -> tgt 60 within [60,80)
+    let best = check_edge(2147483647, cur.clone(), tgt.clone(), opp.clone(), e2.clone(), 20, true)
+    assert best == 80
+    // trailing edge (lesser=false) with positive tolerance: ignored
+    let best2 = check_edge(2147483647, cur.clone(), tgt.clone(), opp.clone(), e2.clone(), 20, false)
+    assert best2 == 2147483647
+}

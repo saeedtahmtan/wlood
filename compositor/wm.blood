@@ -51,6 +51,7 @@ pub struct Window {
     /// Set by the ShowDesktop action when it minimized this view
     /// (labwc view->was_minimized_by_show_desktop_action).
     pub was_minimized_by_show_desktop: bool,
+    pub edges_visible: i64,
 }
 
 @derive(Copy)
@@ -89,6 +90,7 @@ pub struct Wm {
     pub cascade_next_x: i64,
     pub cascade_next_y: i64,
     pub sd_state: wlood.examples.labwc.src.show_desktop.ShowDesktopState,
+    pub snap_state: wlood.examples.labwc.src.snap_constraints.SnapConstraintsState,
     pub keybinds_disabled: bool,
     pub cursor_hidden: bool,
     pub cursor_x: f64,
@@ -108,7 +110,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0,
     }
 }
 
@@ -129,7 +131,7 @@ fn clone_window(t: Window) -> Window {
         x: t.x, y: t.y, w: t.w, h: t.h,
         saved_x: t.saved_x, saved_y: t.saved_y, saved_w: t.saved_w, saved_h: t.saved_h,
         maximized: t.maximized, fullscreen: t.fullscreen, minimized: t.minimized, shaded: t.shaded,
-        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge, tearing_hint: t.tearing_hint, was_minimized_by_show_desktop: t.was_minimized_by_show_desktop,
+        decorations: t.decorations, always_on_top: t.always_on_top, always_on_bottom: t.always_on_bottom, omnipresent: t.omnipresent, snapped_edge: t.snapped_edge, tearing_hint: t.tearing_hint, was_minimized_by_show_desktop: t.was_minimized_by_show_desktop, edges_visible: t.edges_visible,
     }
 }
 
@@ -239,7 +241,7 @@ pub fn focus_window(mut wm: Wm, id: u64) {
         x: cur.x, y: cur.y, w: cur.w, h: cur.h,
         saved_x: cur.saved_x, saved_y: cur.saved_y, saved_w: cur.saved_w, saved_h: cur.saved_h,
         maximized: cur.maximized, fullscreen: cur.fullscreen, minimized: false, shaded: cur.shaded,
-        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge, tearing_hint: cur.tearing_hint, was_minimized_by_show_desktop: cur.was_minimized_by_show_desktop,
+        decorations: cur.decorations, always_on_top: cur.always_on_top, always_on_bottom: cur.always_on_bottom, omnipresent: cur.omnipresent, snapped_edge: cur.snapped_edge, tearing_hint: cur.tearing_hint, was_minimized_by_show_desktop: cur.was_minimized_by_show_desktop, edges_visible: cur.edges_visible,
     }
     wm.windows[idx.to_u64()] = unmin
     wm.desktop = cur.desktop
@@ -261,7 +263,7 @@ pub fn add_window(mut wm: Wm, id: u64, title: str, app_id: str, x: i64, y: i64, 
         id, title: title.clone(), app_id: app_id.clone(), desktop: wm.desktop,
         x, y, w, h, saved_x: x, saved_y: y, saved_w: w, saved_h: h,
         maximized: false, fullscreen: false, minimized: false, shaded: false,
-        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0, tearing_hint: 0, was_minimized_by_show_desktop: false,
+        decorations: true, always_on_top: false, always_on_bottom: false, omnipresent: false, snapped_edge: 0, tearing_hint: 0, was_minimized_by_show_desktop: false, edges_visible: 15,
     }
     let win = apply_rules(wm.clone(), win)
     let out: Vec<Window> = std.Vec.new()
@@ -1283,6 +1285,14 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
     if wm.grab_mode == GRAB_MOVE {
         let t0 = wm.windows[idx.to_u64()].clone()
         if t0.snapped_edge != 0 || t0.maximized {
+            // labwc resistance_unsnap_apply: stay put until the
+            // proposed position clears the unsnap threshold.
+            let prop_x = (cursor_x - wm.grab_dx).to_i64()
+            let prop_y = (cursor_y - wm.grab_dy).to_i64()
+            let (unsnapped, _ux, _uy) = wlood.examples.labwc.src.resistance.resistance_unsnap_apply(wm.clone(), wm.grab_id, prop_x, prop_y)
+            if !unsnapped {
+                return
+            }
             // First motion of a snapped/maximized window: restore
             // natural size anchored so the cursor keeps the same
             // fraction across the frame (labwc max_move_scale),
@@ -1316,8 +1326,10 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
             wm.grab_dy = cursor_y - wm.windows[idx.to_u64()].y.to_f64()
             return
         }
-        wm.windows[idx.to_u64()].x = (cursor_x - wm.grab_dx).to_i64()
-        wm.windows[idx.to_u64()].y = (cursor_y - wm.grab_dy).to_i64()
+        wlood.examples.labwc.src.edges.edges_calculate_visibility(mut wm, wm.grab_id)
+        let (mx, my) = wlood.examples.labwc.src.resistance.resistance_move_apply(wm.clone(), wm.grab_id, (cursor_x - wm.grab_dx).to_i64(), (cursor_y - wm.grab_dy).to_i64())
+        wm.windows[idx.to_u64()].x = mx
+        wm.windows[idx.to_u64()].y = my
         return
     }
     // resize: adjust grab frame box with min-size 1 clamps
@@ -1351,10 +1363,20 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
             new_right = new_left + 1
         }
     }
-    wm.windows[idx.to_u64()].x = new_left + bw
-    wm.windows[idx.to_u64()].y = new_top + bw + th
-    wm.windows[idx.to_u64()].w = (new_right - new_left) - 2 * bw
-    wm.windows[idx.to_u64()].h = (new_bottom - new_top) - bw - th
+    let prop = Rect { x: new_left + bw, y: new_top + bw + th, w: (new_right - new_left) - 2 * bw, h: (new_bottom - new_top) - bw - th }
+    wlood.examples.labwc.src.edges.edges_calculate_visibility(mut wm, wm.grab_id)
+    let adjusted = wlood.examples.labwc.src.resistance.resistance_resize_apply(mut wm, wm.grab_id, wm.grab_edges, prop.clone())
+    if adjusted.w >= 1 && adjusted.h >= 1 {
+        wm.windows[idx.to_u64()].x = adjusted.x
+        wm.windows[idx.to_u64()].y = adjusted.y
+        wm.windows[idx.to_u64()].w = adjusted.w
+        wm.windows[idx.to_u64()].h = adjusted.h
+    } else {
+        wm.windows[idx.to_u64()].x = prop.x
+        wm.windows[idx.to_u64()].y = prop.y
+        wm.windows[idx.to_u64()].w = prop.w
+        wm.windows[idx.to_u64()].h = prop.h
+    }
 }
 
 pub fn end_grab(mut wm: Wm) {
