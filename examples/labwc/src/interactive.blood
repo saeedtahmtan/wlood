@@ -1,0 +1,275 @@
+/// Ported line-by-line from labwc src/interactive.c
+/// (file-by-file mirror). Single output: adjacent-output
+/// ranges never apply, so all snap ranges are the outer
+/// range. Regions (drop indicators) are not ported yet;
+/// snap_to_region is reported as no-region here and the
+/// edge snap in interactive_finish still applies.
+namespace wlood.examples.labwc.src.interactive
+
+pub const INPUT_STATE_MOVE: i64 = 1
+pub const INPUT_STATE_RESIZE: i64 = 2
+
+/// max_move_scale: anchor fraction of cursor within the old
+/// box is preserved in the new box, clamped to the old origin.
+pub fn max_move_scale(pos_cursor: f64, pos_old: f64, size_old: i64, size_new: i64) -> i64 {
+    if size_old == 0 {
+        return pos_old.to_i64()
+    }
+    let anchor_frac = (pos_cursor - pos_old) / size_old.to_f64()
+    let pos_new = (pos_cursor - size_new.to_f64() * anchor_frac).to_i64()
+    // C compares the int result against (int)pos_old
+    if pos_new.to_f64() < pos_old {
+        pos_new = pos_old.to_i64()
+    }
+    pos_new
+}
+
+/// interactive_anchor_to_cursor equivalent: grows/shrinks
+/// grab_box to geo's size anchored at the grab point, then
+/// geo follows the cursor delta from the grab point.
+pub fn interactive_anchor_to_cursor(grab_box_in: wlood.compositor.wm.Rect, grab_x: f64, grab_y: f64, cursor_x: f64, cursor_y: f64, geo_in: wlood.compositor.wm.Rect) -> (wlood.compositor.wm.Rect, wlood.compositor.wm.Rect) {
+    let grab_box = grab_box_in.clone()
+    let geo = geo_in.clone()
+    if geo.w <= 0 || geo.h <= 0 {
+        return (grab_box.clone(), geo.clone())
+    }
+    grab_box.x = max_move_scale(grab_x, grab_box.x.to_f64(), grab_box.w, geo.w)
+    grab_box.y = max_move_scale(grab_y, grab_box.y.to_f64(), grab_box.h, geo.h)
+    grab_box.w = geo.w
+    grab_box.h = geo.h
+    geo.x = grab_box.x + (cursor_x - grab_x).to_i64()
+    geo.y = grab_box.y + (cursor_y - grab_y).to_i64()
+    (grab_box.clone(), geo.clone())
+}
+
+/// edge_from_cursor equivalent (single output): edge1 is the
+/// primary edge within range of the usable area, edge2 the
+/// corner edge. Returns (found, edge1, edge2).
+pub fn edge_from_cursor(wm: wlood.compositor.wm.Wm, cursor_x: i64, cursor_y: i64) -> (bool, i64, i64) {
+    let cfg = wm.cfg.clone()
+    if cfg.snap_edge_range_inner == 0 && cfg.snap_edge_range_outer == 0 {
+        return (false, 0, 0)
+    }
+    let range = cfg.snap_edge_range_outer
+    let area_x = wm.area_x
+    let area_y = wm.area_y
+    let top = cursor_y - area_y
+    let bottom = area_y + wm.area_h - cursor_y
+    let left = cursor_x - area_x
+    let right = area_x + wm.area_w - cursor_x
+    let edge1 = wlood.examples.labwc.src.common.edge.EDGE_NONE
+    if top < range {
+        edge1 = wlood.examples.labwc.src.common.edge.EDGE_TOP
+    } else if bottom < range {
+        edge1 = wlood.examples.labwc.src.common.edge.EDGE_BOTTOM
+    } else if left < range {
+        edge1 = wlood.examples.labwc.src.common.edge.EDGE_LEFT
+    } else if right < range {
+        edge1 = wlood.examples.labwc.src.common.edge.EDGE_RIGHT
+    } else {
+        return (false, 0, 0)
+    }
+    let edge2 = wlood.examples.labwc.src.common.edge.EDGE_NONE
+    let corner = cfg.snap_edge_corner_range
+    if edge1 == wlood.examples.labwc.src.common.edge.EDGE_TOP || edge1 == wlood.examples.labwc.src.common.edge.EDGE_BOTTOM {
+        if left < corner {
+            edge2 = wlood.examples.labwc.src.common.edge.EDGE_LEFT
+        } else if right < corner {
+            edge2 = wlood.examples.labwc.src.common.edge.EDGE_RIGHT
+        }
+    } else if edge1 == wlood.examples.labwc.src.common.edge.EDGE_LEFT || edge1 == wlood.examples.labwc.src.common.edge.EDGE_RIGHT {
+        if top < corner {
+            edge2 = wlood.examples.labwc.src.common.edge.EDGE_TOP
+        } else if bottom < corner {
+            edge2 = wlood.examples.labwc.src.common.edge.EDGE_BOTTOM
+        }
+    }
+    (true, edge1, edge2)
+}
+
+/// interactive_set_grab_context equivalent for our grab
+/// state. Returns false (no-op) when a grab is already
+/// active or the window is missing.
+pub fn interactive_set_grab_context(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: f64, cursor_y: f64, resize_edges: i64) -> bool {
+    if wm.grab_mode != wlood.compositor.wm.GRAB_NONE {
+        return false
+    }
+    let idx = wlood.compositor.wm.window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let t = wm.windows[idx.to_u64()].clone()
+    wm.grab_id = id
+    wm.grab_geo = wlood.compositor.wm.Rect { x: t.x, y: t.y, w: t.w, h: t.h }
+    wm.grab_dx = cursor_x
+    wm.grab_dy = cursor_y
+    wm.grab_edges = resize_edges
+    true
+}
+
+pub fn interactive_begin_ok(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, mode: i64) -> bool {
+    // windowRules fixedPosition=true blocks interactive ops
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "fixedPosition".clone())
+    if prop == wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE {
+        return false
+    }
+    if mode == INPUT_STATE_MOVE {
+        if win.fullscreen {
+            return false
+        }
+    } else if mode == INPUT_STATE_RESIZE {
+        if win.shaded || win.fullscreen {
+            return false
+        }
+    } else {
+        return false
+    }
+    true
+}
+
+/// interactive_finish equivalent (edge part): on move
+/// release, snap to the cursor edge, maximizing when the
+/// top edge alone is hit and snap_top_maximize is on.
+/// Returns true when a snap/maximize was applied.
+pub fn interactive_finish_move(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: i64, cursor_y: i64) -> bool {
+    let idx = wlood.compositor.wm.window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let win = wm.windows[idx.to_u64()].clone()
+    if win.fullscreen || win.maximized {
+        return false
+    }
+    let (found, edge1, edge2) = edge_from_cursor(wm.clone(), cursor_x, cursor_y)
+    if !found {
+        return false
+    }
+    let edge = edge1 | edge2
+    let top_only = edge == wlood.examples.labwc.src.common.edge.EDGE_TOP
+    if top_only && wm.cfg.snap_top_maximize {
+        wlood.compositor.wm.set_maximized(mut wm, id, true)
+        return true
+    }
+    wlood.compositor.wm.snap_to_edge(mut wm, id, edge)
+    true
+}
+
+/// interactive_begin equivalent (state effects): guards via
+/// interactive_begin_ok; MOVE stores natural geometry (our
+/// saved_* fields are maintained by snap/maximize ops);
+/// RESIZE un-maximizes/untiled the resized axes (bool model:
+/// any axis); visibility computed for resistance searches.
+pub fn interactive_begin(mut wm: wlood.compositor.wm.Wm, id: u64, mode: i64, edges: i64) -> bool {
+    let idx = wlood.compositor.wm.window_index(wm.windows.clone(), id)
+    if idx < 0 {
+        return false
+    }
+    let win = wm.windows[idx.to_u64()].clone()
+    if !interactive_begin_ok(wm.clone(), win.clone(), mode) {
+        return false
+    }
+    if mode == INPUT_STATE_RESIZE {
+        let e = if edges != wlood.examples.labwc.src.common.edge.EDGE_NONE { edges } else { wm.grab_edges }
+        let lr = (e & (wlood.examples.labwc.src.common.edge.EDGES_LEFT_RIGHT)) != 0
+        let tb = (e & (wlood.examples.labwc.src.common.edge.EDGES_TOP_BOTTOM)) != 0
+        if lr || tb {
+            if win.maximized {
+                wm.windows[idx.to_u64()].maximized = false
+            }
+            if win.snapped_edge != 0 {
+                wm.windows[idx.to_u64()].snapped_edge = 0
+            }
+        }
+        wm.grab_edges = e
+    }
+    if wm.cfg.window_edge_strength != 0 {
+        wlood.examples.labwc.src.edges.edges_calculate_visibility(mut wm, id)
+    }
+    true
+}
+
+/// snap_to_region equivalent: regions.c is not ported yet,
+/// so there is never a drop region under the cursor.
+pub fn snap_to_region() -> bool {
+    false
+}
+
+/// snap_to_edge (static in C) equivalent: edge snap/maximize
+/// at the cursor position. Returns true when applied.
+pub fn snap_to_edge(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: i64, cursor_y: i64) -> bool {
+    interactive_finish_move(mut wm, id, cursor_x, cursor_y)
+}
+
+/// interactive_finish equivalent: snap on move release
+/// (region first, then edge), then cancel the grab.
+pub fn interactive_finish(mut wm: wlood.compositor.wm.Wm, id: u64, cursor_x: i64, cursor_y: i64) -> bool {
+    if wm.grab_id != id {
+        return false
+    }
+    let snapped = false
+    if wm.grab_mode == wlood.compositor.wm.GRAB_MOVE {
+        if snap_to_region() {
+            snapped = true
+        } else {
+            snapped = snap_to_edge(mut wm, id, cursor_x, cursor_y)
+        }
+    }
+    let _ = interactive_cancel(mut wm, id)
+    snapped
+}
+
+/// interactive_cancel equivalent: clear the grab without
+/// further state change. Returns true when a grab ended.
+pub fn interactive_cancel(mut wm: wlood.compositor.wm.Wm, id: u64) -> bool {
+    if wm.grab_id != id {
+        return false
+    }
+    if wm.grab_mode != wlood.compositor.wm.GRAB_MOVE && wm.grab_mode != wlood.compositor.wm.GRAB_RESIZE {
+        return false
+    }
+    wm.grab_mode = wlood.compositor.wm.GRAB_NONE
+    wm.grab_id = 0
+    true
+}
+
+test "labwc interactive: max_move_scale anchor+clamp, anchor_to_cursor, edge_from_cursor" {
+    // cursor at 75% across old box (0..300), new size 100 -> 250-75=175? pos_cursor=225 frac .75 -> 225-75=150
+    assert max_move_scale(225.0, 0.0, 300, 100) == 150
+    // clamped: frac .1, cursor 30, size_new 400 -> 30-40=-10 <0 -> 0
+    assert max_move_scale(30.0, 0.0, 300, 400) == 0
+    // anchor: grab_box (0,0,800x600) grab at (400,30), geo natural 400x300, cursor moved +100x
+    let (gb, geo) = interactive_anchor_to_cursor(wlood.compositor.wm.Rect { x: 0, y: 0, w: 800, h: 600 }, 400.0, 30.0, 500.0, 30.0, wlood.compositor.wm.Rect { x: 0, y: 0, w: 400, h: 300 })
+    // frac x .5 -> grab x = 400-200=200; y frac .05 -> 30-15=15
+    assert gb.x == 200 && gb.y == 15 && gb.w == 400 && gb.h == 300
+    assert geo.x == 300 && geo.y == 15
+    // empty geo unchanged
+    let (gb2, geo2) = interactive_anchor_to_cursor(gb.clone(), 400.0, 30.0, 500.0, 30.0, wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 })
+    assert gb2.x == 200 && geo2.w == 0
+    // edges: usable 1920x1080, range 10, corner 50
+    let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
+    let (f1, a1, a2) = edge_from_cursor(wm.clone(), 5, 500)
+    assert f1 && a1 == wlood.examples.labwc.src.common.edge.EDGE_LEFT && a2 == wlood.examples.labwc.src.common.edge.EDGE_NONE
+    let (f2, b1, b2) = edge_from_cursor(wm.clone(), 5, 5)
+    assert f2 && b1 == wlood.examples.labwc.src.common.edge.EDGE_TOP && b2 == wlood.examples.labwc.src.common.edge.EDGE_LEFT
+    let (f3, _c1, _c2) = edge_from_cursor(wm.clone(), 960, 540)
+    assert !f3
+    let (f4, d1, _d2) = edge_from_cursor(wm.clone(), 960, 1075)
+    assert f4 && d1 == wlood.examples.labwc.src.common.edge.EDGE_BOTTOM
+    // interactive_finish_move: drop at left edge snaps to left half;
+    // drop at top edge alone maximizes (snap_top_maximize default)
+    let wm3 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm3, 1, "One".clone(), "one".clone(), 500, 500, 400, 300)
+    assert interactive_finish_move(mut wm3, 1, 5, 500)
+    let w1 = wlood.compositor.wm.window_index(wm3.windows.clone(), 1)
+    assert wm3.windows[w1.to_u64()].snapped_edge == wlood.examples.labwc.src.common.edge.EDGE_LEFT
+    assert wm3.windows[w1.to_u64()].w == 958
+    let wm4 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm4, 1, "One".clone(), "one".clone(), 500, 500, 400, 300)
+    assert interactive_finish_move(mut wm4, 1, 960, 3)
+    let w1b = wlood.compositor.wm.window_index(wm4.windows.clone(), 1)
+    assert wm4.windows[w1b.to_u64()].maximized
+    // center drop: no snap
+    let wm5 = wm.clone()
+    wlood.compositor.wm.add_window(mut wm5, 1, "One".clone(), "one".clone(), 500, 500, 400, 300)
+    assert !interactive_finish_move(mut wm5, 1, 960, 540)
+}

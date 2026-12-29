@@ -177,6 +177,10 @@ pub struct Config {
     pub screen_edge_strength: i64,
     pub window_edge_strength: i64,
     pub unsnap_threshold: i64,
+    pub snap_edge_range_inner: i64,
+    pub snap_edge_range_outer: i64,
+    pub snap_edge_corner_range: i64,
+    pub snap_top_maximize: bool,
     pub unmaximize_threshold: i64,
     pub auto_raise: bool,
     /// none|ClickToFocus|SloppyFocus|FocusFollowsMouse (labwc core.focusModel).
@@ -262,7 +266,7 @@ pub fn default_config() -> Config {
         border_color_inactive: 0xaaaaaa,
         screen_edge_strength: 20,
         window_edge_strength: 20,
-        unsnap_threshold: 20,
+        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true,
         unmaximize_threshold: 150,
         auto_raise: true,
         focus_model: "ClickToFocus".clone(),
@@ -879,6 +883,21 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
                 cfg.desktops = out
             }
         }
+    }
+    if wlood.compositor.json.has(get.clone(), "snapEdgeRange") {
+        let sr = wlood.compositor.json.get(get.clone(), "snapEdgeRange")
+        if wlood.compositor.json.has(sr.clone(), "inner") {
+            cfg.snap_edge_range_inner = wlood.compositor.json.as_i64(wlood.compositor.json.get(sr.clone(), "inner"))
+        }
+        if wlood.compositor.json.has(sr.clone(), "outer") {
+            cfg.snap_edge_range_outer = wlood.compositor.json.as_i64(wlood.compositor.json.get(sr.clone(), "outer"))
+        }
+        if wlood.compositor.json.has(sr.clone(), "corner") {
+            cfg.snap_edge_corner_range = wlood.compositor.json.as_i64(wlood.compositor.json.get(sr.clone(), "corner"))
+        }
+    }
+    if wlood.compositor.json.has(get.clone(), "snapTopMaximize") {
+        cfg.snap_top_maximize = wlood.compositor.json.as_bool(wlood.compositor.json.get(get.clone(), "snapTopMaximize"))
     }
     if wlood.compositor.json.has(get.clone(), "resistance") {
         let rz = wlood.compositor.json.get(get.clone(), "resistance")

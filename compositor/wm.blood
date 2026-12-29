@@ -1245,7 +1245,7 @@ pub fn begin_move(mut wm: Wm, id: u64, cursor_x: f64, cursor_y: f64) {
         return
     }
     let t = wm.windows[idx.to_u64()]
-    if t.fullscreen {
+    if !wlood.examples.labwc.src.interactive.interactive_begin_ok(wm.clone(), t, wlood.examples.labwc.src.interactive.INPUT_STATE_MOVE) {
         return
     }
     wm.grab_mode = GRAB_MOVE
@@ -1266,7 +1266,7 @@ pub fn begin_resize(mut wm: Wm, id: u64, edges: i64, cursor_x: f64, cursor_y: f6
         return
     }
     let t = clone_window(wm.windows[idx.to_u64()])
-    if t.fullscreen || t.shaded {
+    if !wlood.examples.labwc.src.interactive.interactive_begin_ok(wm.clone(), t.clone(), wlood.examples.labwc.src.interactive.INPUT_STATE_RESIZE) {
         return
     }
     let f = frame_rect(wm, t)
@@ -1316,20 +1316,12 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
             let nat_w = if t0.saved_w > 0 { t0.saved_w } else { t0.w }
             let nat_h = if t0.saved_h > 0 { t0.saved_h } else { t0.h }
             let f0 = frame_rect(wm.clone(), t0)
-            let new_fw = (nat_w + 2 * inset_x).to_f64()
-            let new_fh = (nat_h + inset_y).to_f64()
-            let frac_x = if f0.w > 0 { (cursor_x - f0.x.to_f64()) / f0.w.to_f64() } else { 0.0 }
-            let frac_y = if f0.h > 0 { (cursor_y - f0.y.to_f64()) / f0.h.to_f64() } else { 0.0 }
-            let nfx = cursor_x - new_fw * frac_x
-            if nfx < f0.x.to_f64() {
-                nfx = f0.x.to_f64()
-            }
-            let nfy = cursor_y - new_fh * frac_y
-            if nfy < f0.y.to_f64() {
-                nfy = f0.y.to_f64()
-            }
-            wm.windows[idx.to_u64()].x = nfx.to_i64() + inset_x
-            wm.windows[idx.to_u64()].y = nfy.to_i64() + inset_y
+            let new_fw = nat_w + 2 * inset_x
+            let new_fh = nat_h + inset_y
+            let nfx = wlood.examples.labwc.src.interactive.max_move_scale(cursor_x, f0.x.to_f64(), f0.w, new_fw)
+            let nfy = wlood.examples.labwc.src.interactive.max_move_scale(cursor_y, f0.y.to_f64(), f0.h, new_fh)
+            wm.windows[idx.to_u64()].x = nfx + inset_x
+            wm.windows[idx.to_u64()].y = nfy + inset_y
             wm.windows[idx.to_u64()].w = nat_w
             wm.windows[idx.to_u64()].h = nat_h
             wm.windows[idx.to_u64()].snapped_edge = 0
@@ -1392,6 +1384,15 @@ pub fn grab_motion(mut wm: Wm, cursor_x: f64, cursor_y: f64) {
 }
 
 pub fn end_grab(mut wm: Wm) {
+    // labwc interactive_finish: a move released near a screen
+    // edge snaps to that edge (top edge maximizes when
+    // snap_top_maximize) before the grab is cancelled.
+    if wm.grab_mode == GRAB_MOVE && wm.grab_id != 0 {
+        let gid = wm.grab_id
+        let cx = wm.cursor_x.to_i64()
+        let cy = wm.cursor_y.to_i64()
+        wlood.examples.labwc.src.interactive.interactive_finish_move(mut wm, gid, cx, cy)
+    }
     wm.grab_mode = GRAB_NONE
     wm.grab_id = 0
 }
