@@ -1365,7 +1365,7 @@ pub fn hit_test(wm: wlood.compositor.wm.Wm, lx: f64, ly: f64) -> (bool, u64, i64
     let i = 0u64
     while i < wm.windows.len() {
         let t = wm.windows[i]
-        if !t.minimized {
+        if !t.minimized && !wm.session_locked {
             let f = wlood.compositor.wm.frame_rect(wm.clone(), t)
             if lx >= f.x.to_f64() && lx < (f.x + f.w).to_f64() && ly >= f.y.to_f64() && ly < (f.y + f.h).to_f64() && wlood.compositor.wm.rounded_contains_rect(wm.cfg.corner_radius, wlood.compositor.wm.CORNERS_ALL, f, lx, ly) {
                 let edges = 0i64
@@ -2219,6 +2219,15 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
                             out.push(DrawCmd { kind: DRAW_BUFFER, win_id: 0, x: rec.x, y: rec.y, w: rec.w, h: rec.h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0, surf_client: rec.client, surf_id: sf.id })
                         }
                     }
+                }
+            }
+        }
+    }
+    if wm.session_locked {
+        for rec in app.srv.lock_state.surfaces.view_of() {
+            for sf in app.srv.surfaces.view_of() {
+                if sf.uid == rec.uid && sf.buffer != 0 && !sf.destroyed {
+                    out.push(DrawCmd { kind: DRAW_BUFFER, win_id: 0, x: 0, y: 0, w: app.srv.full_w, h: app.srv.full_h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: 0, g: 0, b: 0, surf_client: rec.client, surf_id: sf.id })
                 }
             }
         }

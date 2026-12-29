@@ -101,7 +101,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/scaled-buffer/scaled-img-buffer.c | examples/labwc/src/scaled_buffer/scaled_img_buffer.blood | 67 | ported |
 | src/seat.c | examples/labwc/src/seat.blood | 998 | pending |
 | src/server.c | examples/labwc/src/server.blood | 930 | pending |
-| src/session-lock.c | examples/labwc/src/session-lock.blood | 424 | pending |
+| src/session-lock.c | examples/labwc/src/session_lock.blood | 424 | ported |
 | src/show-desktop.c | examples/labwc/src/show_desktop.blood | 78 | ported |
 | src/snap-constraints.c | examples/labwc/src/snap_constraints.blood | 206 | ported |
 | src/snap.c | examples/labwc/src/snap.blood | 284 | ported |

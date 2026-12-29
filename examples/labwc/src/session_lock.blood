@@ -1,0 +1,228 @@
+/// Ported line-by-line from labwc src/session-lock.c
+/// (file-by-file mirror). The wlroots manager lives in
+/// types/wlr_session_lock_v1; this state mirrors labwc's
+/// session_lock_manager (locked flag survives lock-object
+/// destruction, surfaces tracked by wl_surface uid).
+namespace wlood.examples.labwc.src.session_lock
+
+pub struct LockSurfaceRec {
+    pub client: u64,
+    pub obj: u32,
+    pub surf_obj: u32,
+    pub uid: u64,
+    pub surface_idx: u64,
+}
+
+pub struct SessionLockManager {
+    pub locked: bool,
+    pub has_lock: bool,
+    pub lock_obj: u32,
+    pub lock_client: u64,
+    pub lock_idx: u64,
+    pub surfaces: Vec<LockSurfaceRec>,
+    pub focused_uid: u64,
+    pub last_active_view: u64,
+}
+
+pub fn new_lock_manager() -> SessionLockManager {
+    SessionLockManager {
+        locked: false, has_lock: false, lock_obj: 0, lock_client: 0, lock_idx: 0,
+        surfaces: std.Vec.new(),
+        focused_uid: 0, last_active_view: 0,
+    }
+}
+
+pub fn session_lock_init() -> SessionLockManager {
+    new_lock_manager()
+}
+
+/// handle_new_session_lock decision: 0 reject (already
+/// locked), 1 accept new, 2 replace abandoned lock.
+pub fn handle_new_session_lock_decision(state: SessionLockManager) -> i64 {
+    if state.has_lock {
+        return 0
+    }
+    if state.locked {
+        return 2
+    }
+    1
+}
+
+pub fn is_still_valid(state: SessionLockManager, uid: u64) -> bool {
+    for r in state.surfaces.view_of() {
+        if r.uid == uid {
+            return true
+        }
+    }
+    false
+}
+
+/// update_focus equivalent: focus the given surface when
+/// nothing is focused yet.
+pub fn update_focus(state_in: SessionLockManager, uid: u64) -> SessionLockManager {
+    let state = state_in.clone()
+    if !is_still_valid(state.clone(), uid) {
+        return state.clone()
+    }
+    if state.focused_uid == 0 {
+        state.focused_uid = uid
+    }
+    state.clone()
+}
+
+pub fn focus_surface(state_in: SessionLockManager, uid: u64) -> SessionLockManager {
+    let state = state_in.clone()
+    state.focused_uid = uid
+    state.clone()
+}
+
+/// refocus_output equivalent: if the destroyed surface was
+/// focused, focus another mapped lock surface else none.
+/// mapped_uids are in creation order (newest last in C
+/// reverse iteration -> we scan from the end).
+pub fn refocus_output(state_in: SessionLockManager, destroyed_uid: u64, mapped_uids: Vec<u64>) -> SessionLockManager {
+    let state = state_in.clone()
+    if state.focused_uid != destroyed_uid {
+        return state.clone()
+    }
+    let i = mapped_uids.len()
+    while i > 0 {
+        i = i - 1
+        let cand = mapped_uids[i]
+        if cand != destroyed_uid && is_still_valid(state.clone(), cand) {
+            state.focused_uid = cand
+            return state.clone()
+        }
+    }
+    state.focused_uid = 0
+    state.clone()
+}
+
+/// handle_surface_map equivalent: focus attempt on map.
+pub fn handle_surface_map(state_in: SessionLockManager, uid: u64) -> SessionLockManager {
+    update_focus(state_in.clone(), uid)
+}
+
+/// handle_surface_destroy equivalent.
+pub fn handle_surface_destroy(state_in: SessionLockManager, uid: u64, mapped_uids: Vec<u64>) -> SessionLockManager {
+    let state = state_in.clone()
+    let keep: Vec<LockSurfaceRec> = std.Vec.new()
+    for r in state.surfaces.view_of() {
+        if r.uid != uid {
+            keep.push(r.clone())
+        }
+    }
+    state.surfaces = keep.clone()
+    refocus_output(state.clone(), uid, mapped_uids.clone())
+}
+
+/// session_lock_destroy equivalent: clear surfaces + lock.
+pub fn session_lock_destroy(state_in: SessionLockManager) -> SessionLockManager {
+    let state = state_in.clone()
+    state.surfaces = std.Vec.new()
+    state.has_lock = false
+    state.lock_obj = 0
+    state.focused_uid = 0
+    state.clone()
+}
+
+/// handle_lock_unlock equivalent: returns (state, restore
+/// view id or 0 for topmost fallback).
+pub fn handle_lock_unlock(state_in: SessionLockManager) -> (SessionLockManager, u64) {
+    let state = session_lock_destroy(state_in.clone())
+    state.locked = false
+    let restore = state_in.last_active_view
+    state.last_active_view = 0
+    (state.clone(), restore)
+}
+
+/// handle_lock_destroy equivalent: lock object gone but the
+/// session stays locked (abandoned lock semantics).
+pub fn handle_lock_destroy(state_in: SessionLockManager) -> SessionLockManager {
+    let state = session_lock_destroy(state_in.clone())
+    state.locked = state_in.locked
+    state.clone()
+}
+
+pub fn handle_manager_destroy(state_in: SessionLockManager) -> SessionLockManager {
+    session_lock_destroy(state_in.clone())
+}
+
+/// lock_output_reconfigure equivalent: locked outputs always
+/// need a (re)configure at full output size.
+pub fn lock_output_reconfigure(state: SessionLockManager, out_w: i64, out_h: i64) -> (i64, i64) {
+    if state.locked {
+        return (out_w, out_h)
+    }
+    (0, 0)
+}
+
+/// align_session_lock_tree equivalent: tree at output origin.
+pub fn align_session_lock_tree(out_x: i64, out_y: i64) -> (i64, i64) {
+    (out_x, out_y)
+}
+
+/// handle_output_blank_timeout equivalent.
+pub fn handle_output_blank_timeout() -> bool {
+    true
+}
+
+pub fn lock_output_for_output(state: SessionLockManager, uid: u64) -> bool {
+    is_still_valid(state.clone(), uid)
+}
+
+pub fn session_lock_output_create(state_in: SessionLockManager, rec: LockSurfaceRec) -> SessionLockManager {
+    let state = state_in.clone()
+    state.surfaces.push(rec.clone())
+    state.clone()
+}
+
+pub fn session_lock_output_destroy(state_in: SessionLockManager, uid: u64, mapped_uids: Vec<u64>) -> SessionLockManager {
+    handle_surface_destroy(state_in.clone(), uid, mapped_uids.clone())
+}
+
+pub fn handle_output_destroy(state_in: SessionLockManager, uid: u64, mapped_uids: Vec<u64>) -> SessionLockManager {
+    handle_surface_destroy(state_in.clone(), uid, mapped_uids.clone())
+}
+
+pub fn handle_output_commit(state: SessionLockManager) -> bool {
+    state.locked
+}
+
+test "labwc session_lock: accept/reject/replace, unlock restores, destroy stays locked, refocus" {
+    let st = new_lock_manager()
+    assert handle_new_session_lock_decision(st.clone()) == 1
+    let rec1 = LockSurfaceRec { client: 0, obj: 31, surf_obj: 20, uid: 5, surface_idx: 0 }
+    let rec2 = LockSurfaceRec { client: 0, obj: 32, surf_obj: 21, uid: 6, surface_idx: 1 }
+    let st = session_lock_output_create(st.clone(), rec1.clone())
+    let st = session_lock_output_create(st.clone(), rec2.clone())
+    assert st.surfaces.len() == 2 && is_still_valid(st.clone(), 5)
+    // already locked with live lock object -> reject
+    let locked_st = st.clone()
+    locked_st.locked = true
+    locked_st.has_lock = true
+    locked_st.last_active_view = 9
+    assert handle_new_session_lock_decision(locked_st.clone()) == 0
+    // abandoned (locked, no lock object) -> replace
+    let abandoned = st.clone()
+    abandoned.locked = true
+    assert handle_new_session_lock_decision(abandoned.clone()) == 2
+    // focus first mapped, refocus on destroy of focused
+    let st = handle_surface_map(st.clone(), 5)
+    assert st.focused_uid == 5
+    let st = handle_surface_destroy(st.clone(), 5, [6u64].clone())
+    assert st.focused_uid == 6 && st.surfaces.len() == 1
+    let st = handle_surface_destroy(st.clone(), 6, std.Vec.new())
+    assert st.focused_uid == 0
+    // unlock restores last active view and clears
+    let (unlocked, restore) = handle_lock_unlock(locked_st.clone())
+    assert !unlocked.locked && restore == 9 && unlocked.last_active_view == 0
+    // destroy without unlock: still locked
+    let destroyed = handle_lock_destroy(locked_st.clone())
+    assert destroyed.locked && !destroyed.has_lock
+    let (w, h) = lock_output_reconfigure(locked_st.clone(), 1920, 1080)
+    assert w == 1920 && h == 1080
+    let (w2, _h2) = lock_output_reconfigure(st.clone(), 1920, 1080)
+    assert w2 == 0
+    assert session_lock_output_destroy(st.clone(), 5, std.Vec.new()).surfaces.len() == 0
+}
