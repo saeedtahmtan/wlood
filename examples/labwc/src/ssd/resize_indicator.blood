@@ -170,6 +170,24 @@ pub fn resize_indicator_update(indicator_in: ResizeIndicator, mode: i64, in_resi
     (indicator.clone(), x, y)
 }
 
+/// resize_indicator_reconfigure_view equivalent: set the
+/// height from the OSD font (static text/border positions
+/// and colors are renderer concerns).
+pub fn resize_indicator_reconfigure_view(indicator_in: ResizeIndicator, font_height: i64, cfg: wlood.compositor.config.Config) -> ResizeIndicator {
+    let indicator = indicator_in.clone()
+    indicator.height = resize_indicator_height(font_height, cfg.clone())
+    indicator.clone()
+}
+
+/// resize_indicator_init equivalent: lazy-create the nodes
+/// (here: mark created, hidden) and reconfigure.
+pub fn resize_indicator_init(font_height: i64, cfg: wlood.compositor.config.Config) -> ResizeIndicator {
+    let indicator = new_indicator()
+    indicator.created = true
+    indicator.shown = false
+    resize_indicator_reconfigure_view(indicator.clone(), font_height, cfg.clone())
+}
+
 pub fn resize_indicator_reconfigure(indicator_in: ResizeIndicator, mode: i64, in_resize: bool, width_inc: i64, height_inc: i64, font_height: i64, cfg: wlood.compositor.config.Config) -> ResizeIndicator {
     let indicator = indicator_in.clone()
     indicator.height = resize_indicator_height(font_height, cfg.clone())
