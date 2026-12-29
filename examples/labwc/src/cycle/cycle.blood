@@ -416,6 +416,11 @@ pub fn cycle_immediate_target(wm: wlood.compositor.wm.Wm, dir: i64, filter: Cycl
     (false, 0)
 }
 
+/// cycle_immediate equivalent.
+pub fn cycle_immediate(mut wm: wlood.compositor.wm.Wm, dir: i64, filter: CycleFilter) -> bool {
+    cycle_immediate_apply(mut wm, dir, filter.clone())
+}
+
 pub fn cycle_immediate_apply(mut wm: wlood.compositor.wm.Wm, dir: i64, filter: CycleFilter) -> bool {
     let (found, id) = cycle_immediate_target(wm.clone(), dir, filter.clone())
     if !found {
