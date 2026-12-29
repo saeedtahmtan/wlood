@@ -38,6 +38,23 @@ pub struct OverlapBitmap {
     pub nr_cols: i64,
 }
 
+fn compare_ints(a: i64, b: i64) -> i64 {
+    a - b
+}
+
+fn destroy_bitmap(mut bmp: OverlapBitmap) -> OverlapBitmap {
+    bmp.rows = std.Vec.new()
+    bmp.cols = std.Vec.new()
+    bmp.grid = std.Vec.new()
+    bmp.nr_rows = 0
+    bmp.nr_cols = 0
+    bmp.clone()
+}
+
+fn count_views(wm: wlood.compositor.wm.Wm, exclude_id: u64) -> i64 {
+    eligible_views(wm.clone(), exclude_id).len().to_i64()
+}
+
 fn bmp_index(bmp: OverlapBitmap, i: i64, j: i64) -> u64 {
     (i * (bmp.nr_cols - 1) + j).to_u64()
 }
@@ -49,7 +66,7 @@ fn order_grid(mut edges: Vec<i64>, nedges: i64) -> (Vec<i64>, i64) {
     while a < n {
         let b = a + 1
         while b < n {
-            if edges[b] < edges[a] {
+            if compare_ints(edges[b], edges[a]) < 0 {
                 let tmp = edges[a]
                 edges[a] = edges[b]
                 edges[b] = tmp
@@ -112,6 +129,7 @@ fn eligible_views(wm: wlood.compositor.wm.Wm, exclude_id: u64) -> Vec<ViewFrame>
 }
 
 fn build_grid(wm: wlood.compositor.wm.Wm, exclude_id: u64) -> OverlapBitmap {
+    let _nviews = count_views(wm.clone(), exclude_id)
     let usable_x = wm.area_x
     let usable_y = wm.area_y
     let usable_r = wm.area_x + wm.area_w
@@ -268,6 +286,7 @@ pub fn placement_find_best(wm: wlood.compositor.wm.Wm, exclude_id: u64, geom_w: 
         }
         i = i + 1
     }
+    let _bmp_done = destroy_bitmap(mut bmp)
     (gx, gy)
 }
 
