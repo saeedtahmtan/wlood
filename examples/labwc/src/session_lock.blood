@@ -189,6 +189,27 @@ pub fn handle_output_commit(state: SessionLockManager) -> bool {
     state.locked
 }
 
+pub struct SessionLockOutput {
+    pub uid: u64,
+    pub x: i64,
+    pub y: i64,
+}
+
+/// handle_new_surface equivalent.
+pub fn handle_new_surface(state_in: SessionLockManager, rec: LockSurfaceRec) -> SessionLockManager {
+    session_lock_output_create(state_in.clone(), rec.clone())
+}
+
+/// handle_new_session_lock equivalent (decision part).
+pub fn handle_new_session_lock(state: SessionLockManager) -> i64 {
+    handle_new_session_lock_decision(state.clone())
+}
+
+/// session_lock_update_for_layout_change equivalent.
+pub fn session_lock_update_for_layout_change(state: SessionLockManager, out_w: i64, out_h: i64) -> (i64, i64) {
+    lock_output_reconfigure(state.clone(), out_w, out_h)
+}
+
 test "labwc session_lock: accept/reject/replace, unlock restores, destroy stays locked, refocus" {
     let st = new_lock_manager()
     assert handle_new_session_lock_decision(st.clone()) == 1
