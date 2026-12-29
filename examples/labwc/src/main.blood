@@ -1,0 +1,376 @@
+/// Ported line-by-line from labwc src/main.c
+/// (file-by-file mirror): getopt_long CLI parse (with
+/// unambiguous long-prefix matching), usage/version text,
+/// suid guard, and LABWC_PID signal helper semantics.
+namespace wlood.examples.labwc.src.main
+
+pub const ACTION_RUN: i64 = 0
+pub const ACTION_USAGE: i64 = 1
+pub const ACTION_VERSION: i64 = 2
+pub const ACTION_EXIT: i64 = 3
+pub const ACTION_RECONFIGURE: i64 = 4
+
+pub const VERBOSITY_ERROR: i64 = 1
+pub const VERBOSITY_INFO: i64 = 2
+pub const VERBOSITY_DEBUG: i64 = 3
+
+pub struct MainArgs {
+    pub config_file: str,
+    pub config_dir: str,
+    pub debug: bool,
+    pub merge_config: bool,
+    pub startup_cmd: str,
+    pub primary_client: str,
+    pub socket_name: str,
+    pub title_fmt: str,
+    pub verbosity: i64,
+}
+
+pub fn new_main_args() -> MainArgs {
+    MainArgs {
+        config_file: "".clone(), config_dir: "".clone(),
+        debug: false, merge_config: false,
+        startup_cmd: "".clone(), primary_client: "".clone(),
+        socket_name: "".clone(), title_fmt: "".clone(),
+        verbosity: VERBOSITY_ERROR,
+    }
+}
+
+fn cat(a: str, b: str) -> str {
+    let out: Vec<u8> = std.Vec.new()
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let i = 0u64
+    while i < ab.len() {
+        out.push(ab[i])
+        i = i + 1
+    }
+    let j = 0u64
+    while j < bb.len() {
+        out.push(bb[j])
+        j = j + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+pub fn labwc_usage(prog: str) -> str {
+    let u = "".clone()
+    u = cat(u.clone(), "Usage: ".clone())
+    u = cat(u.clone(), prog.clone())
+    u = cat(u.clone(), " [options...]\n  -c, --config <file>      Specify config file (with path)\n  -C, --config-dir <dir>   Specify config directory\n  -d, --debug              Enable full logging, including debug information\n  -e, --exit               Exit the compositor\n  -h, --help               Show help message and quit\n  -m, --merge-config       Merge user config files/theme in all XDG Base Dirs\n  -r, --reconfigure        Reload the compositor configuration\n  -s, --startup <command>  Run command on startup\n  -S, --session <command>  Run command on startup and terminate on exit\n      --socket <name>      Specify Wayland socket name\n  -t, --title <fmtstr>     Specify title to use when running in a window\n  -v, --version            Show version number and quit\n  -V, --verbose            Enable more verbose logging\n".clone())
+    u.clone()
+}
+
+fn feat(on: bool) -> str {
+    if on { "+".clone() } else { "-".clone() }
+}
+
+/// print_version equivalent.
+pub fn print_version(prog: str, version: str, xwayland: bool, nls: bool, rsvg: bool, libsfdo: bool, wmaj: i64, wmin: i64, wmic: i64) -> str {
+    let s = cat(cat(prog.clone(), " ".clone()), version.clone())
+    s = cat(s.clone(), " (".clone())
+    s = cat(s.clone(), feat(xwayland))
+    s = cat(s.clone(), "xwayland ".clone())
+    s = cat(s.clone(), feat(nls))
+    s = cat(s.clone(), "nls ".clone())
+    s = cat(s.clone(), feat(rsvg))
+    s = cat(s.clone(), "rsvg ".clone())
+    s = cat(s.clone(), feat(libsfdo))
+    s = cat(s.clone(), "libsfdo) wlroots-".clone())
+    s = cat(s.clone(), itoa(wmaj))
+    s = cat(s.clone(), ".".clone())
+    s = cat(s.clone(), itoa(wmin))
+    s = cat(s.clone(), ".".clone())
+    s = cat(s.clone(), itoa(wmic))
+    s = cat(s.clone(), "\n".clone())
+    s.clone()
+}
+
+fn itoa(v: i64) -> str {
+    let neg = v < 0
+    let n = if neg { -v } else { v }
+    let digits: Vec<u8> = std.Vec.new()
+    if n == 0 {
+        digits.push(48u8)
+    }
+    while n > 0 {
+        digits.push(48u8 + (n % 10).to_u8())
+        n = n / 10
+    }
+    let out: Vec<u8> = std.Vec.new()
+    if neg {
+        out.push(45u8)
+    }
+    let i = digits.len()
+    while i > 0 {
+        i = i - 1
+        out.push(digits[i])
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+/// die_on_detecting_suid equivalent.
+pub fn die_on_detecting_suid(euid: i64, egid: i64, uid: i64, gid: i64) -> bool {
+    if euid != 0 && egid != 0 {
+        return false
+    }
+    if uid == euid && gid == egid {
+        return false
+    }
+    true
+}
+
+/// send_signal_to_labwc_pid equivalent (parse part):
+/// returns (ok, pid); missing/unparseable/zero is fatal.
+pub fn parse_labwc_pid(env_value: str, has_env: bool) -> (bool, i64) {
+    if !has_env {
+        return (false, 0)
+    }
+    let (ok, v) = wlood.examples.labwc.src.common.parse_double.set_double(env_value.clone())
+    let _ = ok
+    let pid = v.to_i64()
+    if pid == 0 {
+        return (false, 0)
+    }
+    (true, pid)
+}
+
+struct LongOpt {
+    pub name: str,
+    pub short: i64,
+    pub has_arg: bool,
+}
+
+fn long_options() -> Vec<LongOpt> {
+    let out: Vec<LongOpt> = std.Vec.new()
+    out.push(LongOpt { name: "config".clone(), short: 99, has_arg: true })
+    out.push(LongOpt { name: "config-dir".clone(), short: 67, has_arg: true })
+    out.push(LongOpt { name: "debug".clone(), short: 100, has_arg: false })
+    out.push(LongOpt { name: "exit".clone(), short: 101, has_arg: false })
+    out.push(LongOpt { name: "help".clone(), short: 104, has_arg: false })
+    out.push(LongOpt { name: "merge-config".clone(), short: 109, has_arg: false })
+    out.push(LongOpt { name: "reconfigure".clone(), short: 114, has_arg: false })
+    out.push(LongOpt { name: "socket".clone(), short: 256, has_arg: true })
+    out.push(LongOpt { name: "startup".clone(), short: 115, has_arg: true })
+    out.push(LongOpt { name: "session".clone(), short: 83, has_arg: true })
+    out.push(LongOpt { name: "title".clone(), short: 116, has_arg: true })
+    out.push(LongOpt { name: "version".clone(), short: 118, has_arg: false })
+    out.push(LongOpt { name: "verbose".clone(), short: 86, has_arg: false })
+    out.clone()
+}
+
+fn apply_opt(args_in: MainArgs, short: i64, value: str) -> (MainArgs, i64) {
+    let args = args_in.clone()
+    // returns (args, action) action 0 = continue
+    if short == 99 {
+        args.config_file = value.clone()
+    } else if short == 67 {
+        args.config_dir = value.clone()
+    } else if short == 100 {
+        args.debug = true
+        args.verbosity = VERBOSITY_DEBUG
+    } else if short == 101 {
+        return (args.clone(), ACTION_EXIT)
+    } else if short == 104 {
+        return (args.clone(), ACTION_USAGE)
+    } else if short == 109 {
+        args.merge_config = true
+    } else if short == 114 {
+        return (args.clone(), ACTION_RECONFIGURE)
+    } else if short == 115 {
+        args.startup_cmd = value.clone()
+    } else if short == 83 {
+        args.primary_client = value.clone()
+    } else if short == 256 {
+        args.socket_name = value.clone()
+    } else if short == 116 {
+        args.title_fmt = value.clone()
+    } else if short == 118 {
+        return (args.clone(), ACTION_VERSION)
+    } else if short == 86 {
+        args.verbosity = VERBOSITY_INFO
+    }
+    (args.clone(), ACTION_RUN)
+}
+
+/// getopt_long equivalent over argv (argv[0] skipped).
+/// Returns (args, action): ACTION_USAGE also for unknown
+/// options, missing arguments, and positional arguments
+/// (C usage() exits 0 in all those cases).
+pub fn parse_args(argv: Vec<str>) -> (MainArgs, i64) {
+    let args = new_main_args()
+    let i = 1u64
+    let end_of_opts = false
+    while i < argv.len() {
+        let a = argv[i].clone()
+        if end_of_opts {
+            return (args.clone(), ACTION_USAGE)
+        }
+        if a == "--" {
+            end_of_opts = true
+            i = i + 1
+            continue
+        }
+        if a.len() > 2 && a.starts_with("--") {
+            // long option, possibly --name=value, unambiguous prefix ok
+            let ab0: [u8] = a
+            let body = str.from_utf8_lossy(ab0[2 ..])
+            let name = body.clone()
+            let inline_val = "".clone()
+            let has_inline = false
+            let bb: [u8] = body
+            let eq = 0u64
+            while eq < bb.len() {
+                if bb[eq] == 61 {
+                    name = str.from_utf8_lossy(bb[0 .. eq])
+                    inline_val = str.from_utf8_lossy(bb[eq + 1 ..])
+                    has_inline = true
+                    break
+                }
+                eq = eq + 1
+            }
+            let matched: i64 = -1
+            let matches = 0i64
+            for opt in long_options().view_of() {
+                if opt.name == name {
+                    matched = opt.short
+                    matches = 1
+                    break
+                }
+                if opt.name.starts_with(name.clone()) && name.len() > 0 {
+                    matched = opt.short
+                    matches = matches + 1
+                }
+            }
+            if matches != 1 {
+                return (args.clone(), ACTION_USAGE)
+            }
+            let opt_has_arg = false
+            for opt in long_options().view_of() {
+                if opt.short == matched {
+                    opt_has_arg = opt.has_arg
+                }
+            }
+            if opt_has_arg {
+                if has_inline {
+                    let (next, action) = apply_opt(args.clone(), matched, inline_val.clone())
+                    args = next
+                    if action != ACTION_RUN {
+                        return (args.clone(), action)
+                    }
+                } else if i + 1 < argv.len() {
+                    let (next, action) = apply_opt(args.clone(), matched, argv[i + 1].clone())
+                    args = next
+                    i = i + 1
+                    if action != ACTION_RUN {
+                        return (args.clone(), action)
+                    }
+                } else {
+                    return (args.clone(), ACTION_USAGE)
+                }
+            } else {
+                if has_inline {
+                    return (args.clone(), ACTION_USAGE)
+                }
+                let (next, action) = apply_opt(args.clone(), matched, "".clone())
+                args = next
+                if action != ACTION_RUN {
+                    return (args.clone(), action)
+                }
+            }
+            i = i + 1
+            continue
+        }
+        if a.len() > 1 && a.starts_with("-") {
+            // short option cluster
+            let bytes: [u8] = a
+            let j = 1u64
+            let consumed_next = false
+            while j < bytes.len() {
+                let ch = bytes[j].to_i64()
+                let known = true
+                let takes = false
+                if ch == 99 || ch == 67 || ch == 115 || ch == 83 || ch == 116 {
+                    takes = true
+                }
+                if ch != 99 && ch != 67 && ch != 100 && ch != 101 && ch != 104 && ch != 109 && ch != 114 && ch != 115 && ch != 83 && ch != 116 && ch != 118 && ch != 86 {
+                    known = false
+                }
+                if !known {
+                    return (args.clone(), ACTION_USAGE)
+                }
+                if takes {
+                    let value = "".clone()
+                    if j + 1 < bytes.len() {
+                        value = str.from_utf8_lossy(bytes[j + 1 ..])
+                    } else if i + 1 < argv.len() {
+                        value = argv[i + 1].clone()
+                        consumed_next = true
+                    } else {
+                        return (args.clone(), ACTION_USAGE)
+                    }
+                    let (next, action) = apply_opt(args.clone(), ch, value.clone())
+                    args = next
+                    if action != ACTION_RUN {
+                        return (args.clone(), action)
+                    }
+                    break
+                }
+                let (next, action) = apply_opt(args.clone(), ch, "".clone())
+                args = next
+                if action != ACTION_RUN {
+                    return (args.clone(), action)
+                }
+                j = j + 1
+            }
+            if consumed_next {
+                i = i + 1
+            }
+            i = i + 1
+            continue
+        }
+        // positional argument (including bare "-")
+        return (args.clone(), ACTION_USAGE)
+    }
+    (args.clone(), ACTION_RUN)
+}
+
+test "labwc main: parse separations, clusters, attached values, long =, prefixes, errors, version/usage text" {
+    let (a1, act1) = parse_args(["labwc".clone(), "-c".clone(), "x.json".clone(), "-dm".clone(), "-s".clone(), "foot".clone()].clone())
+    assert act1 == ACTION_RUN && a1.config_file == "x.json" && a1.debug && a1.merge_config && a1.startup_cmd == "foot"
+    assert a1.verbosity == VERBOSITY_DEBUG
+    let (a2, act2) = parse_args(["labwc".clone(), "-cfoo.json".clone(), "--socket=wl-1".clone(), "--tit".clone(), "T".clone()].clone())
+    assert act2 == ACTION_RUN && a2.config_file == "foo.json" && a2.socket_name == "wl-1" && a2.title_fmt == "T"
+    let (_a3, act3) = parse_args(["labwc".clone(), "-h".clone()].clone())
+    assert act3 == ACTION_USAGE
+    let (_a4, act4) = parse_args(["labwc".clone(), "-v".clone()].clone())
+    assert act4 == ACTION_VERSION
+    let (_a5, act5) = parse_args(["labwc".clone(), "-e".clone()].clone())
+    assert act5 == ACTION_EXIT
+    let (_a6, act6) = parse_args(["labwc".clone(), "--reconfigure".clone()].clone())
+    assert act6 == ACTION_RECONFIGURE
+    let (_a7, act7) = parse_args(["labwc".clone(), "positional".clone()].clone())
+    assert act7 == ACTION_USAGE
+    let (_a8, act8) = parse_args(["labwc".clone(), "-Z".clone()].clone())
+    assert act8 == ACTION_USAGE
+    let (_a9, act9) = parse_args(["labwc".clone(), "-c".clone()].clone())
+    assert act9 == ACTION_USAGE
+    let (_a10, act10) = parse_args(["labwc".clone(), "--con".clone(), "x".clone()].clone())
+    assert act10 == ACTION_USAGE
+    let (_a11, act11) = parse_args(["labwc".clone(), "--debug=1".clone()].clone())
+    assert act11 == ACTION_USAGE
+    let u = labwc_usage("labwc".clone())
+    assert u.contains("Usage: labwc")
+    assert u.contains("--merge-config")
+    let v = print_version("blooditor".clone(), "0.1.0".clone(), false, false, true, true, 0, 0, 0)
+    assert v == "blooditor 0.1.0 (-xwayland -nls +rsvg +libsfdo) wlroots-0.0.0\n"
+    assert !die_on_detecting_suid(1000, 1000, 1000, 1000)
+    assert !die_on_detecting_suid(0, 1000, 0, 1000)
+    assert die_on_detecting_suid(0, 1000, 1000, 1000)
+    let (okp, pid) = parse_labwc_pid("4242".clone(), true)
+    assert okp && pid == 4242
+    let (okp2, _pid2) = parse_labwc_pid("0".clone(), true)
+    assert !okp2
+    let (okp3, _pid3) = parse_labwc_pid("".clone(), false)
+    assert !okp3
+}
