@@ -25,12 +25,12 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/common/buf.c | examples/labwc/src/common/buf.blood | 246 | ported |
 | src/common/dir.c | examples/labwc/src/common/dir.blood | 208 | ported |
 | src/common/edge.c | examples/labwc/src/common/edge.blood | 88 | ported |
-| src/common/fd-util.c | examples/labwc/src/common/fd-util.blood | 41 | pending |
-| src/common/file-helpers.c | examples/labwc/src/common/file-helpers.blood | 10 | pending |
-| src/common/font.c | examples/labwc/src/common/font.blood | 168 | pending |
+| src/common/fd-util.c | examples/labwc/src/common/fd_util.blood | 41 | ported |
+| src/common/file-helpers.c | examples/labwc/src/common/file_helpers.blood | 10 | ported |
+| src/common/font.c | examples/labwc/src/common/font.blood | 168 | ported |
 | src/common/graphic-helpers.c | examples/labwc/src/common/graphic-helpers.blood | 115 | pending |
 | src/common/lab-scene-rect.c | examples/labwc/src/common/lab-scene-rect.blood | 104 | pending |
-| src/common/match.c | examples/labwc/src/common/match.blood | 10 | pending |
+| src/common/match.c | examples/labwc/src/common/match.blood | 10 | ported |
 | src/common/mem.c | examples/labwc/src/common/mem.blood | 47 | ported |
 | src/common/nag.c | examples/labwc/src/common/nag.blood | 132 | pending |
 | src/common/node-type.c | examples/labwc/src/common/node-type.blood | 129 | pending |

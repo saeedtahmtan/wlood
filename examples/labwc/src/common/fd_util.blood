@@ -1,0 +1,53 @@
+/// Ported from labwc src/common/fd-util.c (file-by-file mirror).
+/// The original rlimit is process-global state in C; here it is
+/// kept in module state via the caller's holder struct returned
+/// by increase (restore takes it back).
+namespace wlood.examples.labwc.src.common.fd_util
+
+shareable extern service Rlimit {
+    fn get_nofile(mut cur: [u64], mut max: [u64]) -> i32 = "wlood_rlimit_get_nofile"
+    fn set_nofile(cur: u64, max: u64) -> i32 = "wlood_rlimit_set_nofile"
+}
+
+pub struct NofileLimit {
+    pub cur: u64,
+    pub max: u64,
+}
+
+/// Bump RLIMIT_NOFILE soft limit to the hard limit.
+/// Returns the original limit (cur==0 when getrlimit failed,
+/// mirroring the C zero-initialized static).
+pub fn increase_nofile_limit() -> NofileLimit needs { Rlimit } {
+    let cur = std.buf.filled(1, 0u64)
+    let max = std.buf.filled(1, 0u64)
+    if Rlimit.get_nofile(mut std.buf.view_of_mut(mut cur), mut std.buf.view_of_mut(mut max)) == 0 {
+        return NofileLimit { cur: 0, max: 0 }
+    }
+    let orig = NofileLimit { cur: cur.view_of()[0], max: max.view_of()[0] }
+    let _ok = Rlimit.set_nofile(orig.max, orig.max)
+    orig
+}
+
+pub fn restore_nofile_limit(orig: NofileLimit) needs { Rlimit } {
+    if orig.cur == 0 {
+        return
+    }
+    let _ok = Rlimit.set_nofile(orig.cur, orig.max)
+}
+
+test "labwc fd_util: increase/restore roundtrip" {
+    provide { Rlimit } {
+        let orig = increase_nofile_limit()
+        if orig.cur > 0 {
+            let cur = std.buf.filled(1, 0u64)
+            let max = std.buf.filled(1, 0u64)
+            let ok = Rlimit.get_nofile(mut std.buf.view_of_mut(mut cur), mut std.buf.view_of_mut(mut max))
+            assert ok == 1 && cur.view_of()[0] == orig.max
+            restore_nofile_limit(orig.clone())
+            let cur2 = std.buf.filled(1, 0u64)
+            let max2 = std.buf.filled(1, 0u64)
+            let ok2 = Rlimit.get_nofile(mut std.buf.view_of_mut(mut cur2), mut std.buf.view_of_mut(mut max2))
+            assert ok2 == 1 && cur2.view_of()[0] == orig.cur
+        }
+    }
+}

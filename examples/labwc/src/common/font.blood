@@ -1,0 +1,209 @@
+/// Ported from labwc src/common/font.c (file-by-file mirror).
+/// Labwc measures/renders text with Pango+Cairo; per project
+/// direction there is no Cairo here, so measurement and raster
+/// use wlood.util.font (fontconfig + FreeType) with the same
+/// API shape: font_height/font_width/font_get_buffer_size and
+/// font_buffer_create producing an ARGB8888 pixel buffer
+/// (our equivalent of lab_data_buffer's cairo surface).
+/// PangoStyle/PangoWeight become the slant/weight strings used
+/// throughout labwc config ("normal"/"italic"/"oblique",
+/// "normal"/"bold"/...). Markup text is rendered as plain text.
+namespace wlood.examples.labwc.src.common.font
+
+pub struct Font {
+    pub name: str,
+    pub size: i64,
+    pub slant: str,
+    pub weight: str,
+}
+
+pub fn new_font(name: str, size: i64, slant: str, weight: str) -> Font {
+    Font { name: name.clone(), size, slant: slant.clone(), weight: weight.clone() }
+}
+
+fn size_px(font: Font) -> i64 {
+    let px = (font.size.to_f64() * 4.0 / 3.0 + 0.5).to_i64()
+    if px < 6 { 6 } else { px }
+}
+
+/// Load (or reuse via the caller's face cache in util.font
+/// terms - here a fresh Face per call; callers that measure in
+/// loops should cache, as blooditor's icon/font caches do).
+/// Returns a Face with handle 0 when unavailable.
+pub fn load_font_face(lib: u64, font: Font) -> wlood.util.font.Face needs { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+    wlood.util.font.load_face(lib, font.name.clone(), font.weight.clone(), font.slant.clone(), size_px(font.clone()))
+}
+
+pub fn font_width(mut face: wlood.util.font.Face, text: str) -> i64 needs { wlood.util.font.Freetype } {
+    if face.handle == 0 {
+        return 0
+    }
+    wlood.util.font.text_width(mut face, text.clone())
+}
+
+/// Vertical extents over the sample string (labwc uses
+/// "abcdefg" so descenders are included): distance from the
+/// highest glyph top to the lowest glyph bottom.
+pub fn font_height(mut face: wlood.util.font.Face) -> i64 needs { wlood.util.font.Freetype } {
+    if face.handle == 0 {
+        return size_px_from_face(face.clone())
+    }
+    let top_max = 0i64
+    let bot_max = 0i64
+    let sample: [u8] = "abcdefg"
+    for cp in wlood.util.font.decode_utf8(sample).view_of() {
+        let g = wlood.util.font.glyph_for(mut face, cp)
+        if g.top > top_max {
+            top_max = g.top
+        }
+        let bot = g.h - g.top
+        if bot > bot_max {
+            bot_max = bot
+        }
+    }
+    top_max + bot_max
+}
+
+fn size_px_from_face(face: wlood.util.font.Face) -> i64 {
+    if face.size_px < 6 { 6 } else { face.size_px }
+}
+
+/// font_get_buffer_size equivalent: (width, height) with the
+/// width clamped to max_width when positive.
+pub fn font_get_buffer_size(mut face: wlood.util.font.Face, max_width: i64, text: str) -> (i64, i64) needs { wlood.util.font.Freetype } {
+    let w = font_width(mut face, text.clone())
+    let h = font_height_recipe(mut face)
+    if max_width > 0 && w > max_width {
+        w = max_width
+    }
+    (w, h)
+}
+
+fn font_height_recipe(mut face: wlood.util.font.Face) -> i64 needs { wlood.util.font.Freetype } {
+    font_height(mut face)
+}
+
+/// Ellipsize-end truncation to max_width (labwc sets
+/// PANGO_ELLIPSIZE_END on the layout): trim codepoints from
+/// the end and append "..." until it fits.
+pub fn ellipsize_end(mut face: wlood.util.font.Face, max_width: i64, text: str) -> str needs { wlood.util.font.Freetype } {
+    if max_width <= 0 || font_width(mut face, text.clone()) <= max_width {
+        return text.clone()
+    }
+    let bytes: [u8] = text
+    let n = bytes.len()
+    while n > 0 {
+        n = n - 1
+        let cand = "${str.from_utf8_lossy(bytes[0 .. n])}..."
+        if font_width(mut face, cand.clone()) <= max_width {
+            return cand
+        }
+    }
+    "...".clone()
+}
+
+pub struct TextBuffer {
+    pub w: i64,
+    pub h: i64,
+    /// ARGB8888 texels; bg is the opaque background when
+    /// bg_opaque, else fully transparent (labwc leaves the
+    /// buffer unfilled for transparent backgrounds).
+    pub pixels: Vec<u32>,
+}
+
+/// font_buffer_create equivalent: render text in fg color
+/// (0xRRGGBB) over optional opaque bg (None = transparent).
+/// Height <= 0 means compute from font metrics (labwc: -1).
+/// Returns (0,0,empty) for empty text, as the C sets *buffer NULL.
+pub fn font_buffer_create(mut face: wlood.util.font.Face, max_width: i64, height: i64, text: str, fg_rgb: u32, bg_rgb: (bool, u32)) -> TextBuffer needs { wlood.util.font.Freetype } {
+    if text == "" {
+        return TextBuffer { w: 0, h: 0, pixels: std.Vec.new() }
+    }
+    let (w, computed_h) = font_get_buffer_size(mut face, max_width, text.clone())
+    let h = height
+    if h <= 0 {
+        h = computed_h
+    }
+    if h <= 0 || w <= 0 {
+        return TextBuffer { w: 0, h: 0, pixels: std.Vec.new() }
+    }
+    let shown = ellipsize_end(mut face, w, text.clone())
+    w = font_width(mut face, shown.clone())
+    if w <= 0 {
+        return TextBuffer { w: 0, h: 0, pixels: std.Vec.new() }
+    }
+    let bg_px = if bg_rgb.0 {
+        0xff000000u32 | bg_rgb.1
+    } else {
+        0u32
+    }
+    let pixels = std.Vec.filled((w * h).to_u64(), bg_px)
+    // labwc centers vertically when height was explicit
+    let base_extra = if height > 0 { (h - computed_h) / 2 } else { 0 }
+    let baseline = base_extra + font_height(mut face) - 2
+    let fr = ((fg_rgb >> 16) & 0xff).to_i64()
+    let fg = ((fg_rgb >> 8) & 0xff).to_i64()
+    let fb = (fg_rgb & 0xff).to_i64()
+    let cps = wlood.util.font.decode_utf8(shown.clone())
+    let pen_x = 0i64
+    for cp in cps.view_of() {
+        let g = wlood.util.font.glyph_for(mut face, cp)
+        let gx0 = pen_x + g.left
+        let gy0 = baseline - g.top
+        let row = 0i64
+        while row < g.h {
+            let col = 0i64
+            while col < g.w {
+                let at = (row * g.w + col).to_u64()
+                let gx = gx0 + col
+                let gy = gy0 + row
+                if at < g.alpha.len() && gx >= 0 && gx < w && gy >= 0 && gy < h {
+                    let a = g.alpha[at].to_i64()
+                    if a > 0 {
+                        let idx = (gy * w + gx).to_u64()
+                        let dst = pixels[idx]
+                        let da = ((dst >> 24) & 0xff).to_i64()
+                        let dr = ((dst >> 16) & 0xff).to_i64()
+                        let dg = ((dst >> 8) & 0xff).to_i64()
+                        let db = (dst & 0xff).to_i64()
+                        let oa = a + da * (255 - a) / 255
+                        let orr = (fr * a + dr * da * (255 - a) / 255) / (if oa == 0 { 1 } else { oa })
+                        let og = (fg * a + dg * da * (255 - a) / 255) / (if oa == 0 { 1 } else { oa })
+                        let ob = (fb * a + db * da * (255 - a) / 255) / (if oa == 0 { 1 } else { oa })
+                        pixels[idx] = (oa.to_u32() << 24) | (orr.to_u32() << 16) | (og.to_u32() << 8) | ob.to_u32()
+                    }
+                }
+                col = col + 1
+            }
+            row = row + 1
+        }
+        pen_x = pen_x + g.advance
+    }
+    TextBuffer { w, h, pixels }
+}
+
+/// font_finish equivalent: FreeType faces are freed by the
+/// util.font cache owner; nothing global to release here.
+pub fn font_finish() {}
+
+test "labwc font: width/height/buffer via freetype fallback-safe" {
+    provide { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
+        let lib = wlood.util.font.Freetype.init()
+        if lib != 0 {
+            let font = new_font("sans".clone(), 10, "normal".clone(), "normal".clone())
+            let face = load_font_face(lib, font.clone())
+            if face.handle != 0 {
+                assert font_width(mut face, "hello".clone()) > 0
+                assert font_height(mut face) > 0
+                let (w, h) = font_get_buffer_size(mut face, 0, "hello".clone())
+                assert w > 0 && h > 0
+                let buf = font_buffer_create(mut face, 0, 0, "Ab".clone(), 0xffffff, (true, 0x000000))
+                assert buf.w > 0 && buf.h > 0 && buf.pixels.len() == (buf.w * buf.h).to_u64()
+                let joined = ellipsize_end(mut face, 20, "a very long title here".clone())
+                assert joined.ends_with("...")
+                wlood.util.font.free_face(mut face)
+            }
+            wlood.util.font.Freetype.done(lib)
+        }
+    }
+}

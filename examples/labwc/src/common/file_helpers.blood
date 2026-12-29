@@ -1,0 +1,18 @@
+/// Ported from labwc src/common/file-helpers.c (file-by-file mirror).
+/// C uses stat(); Blood port opens the path read-only via Libc
+/// (directories open successfully read-only, matching stat
+/// existence semantics for our uses).
+namespace wlood.examples.labwc.src.common.file_helpers
+
+pub fn file_exists(filename: str) -> bool needs { std.os.Libc } {
+    let fd = try { std.os.Libc.open(filename.clone(), 0, 0u32)? } catch { _ => return false }
+    std.os.close_quiet(std.os.from_raw(fd))
+    true
+}
+
+test "labwc file_helpers: exists/missing" {
+    provide { std.os.Libc } {
+        assert file_exists("/tmp".clone())
+        assert !file_exists("/definitely/not/here-12345".clone())
+    }
+}
