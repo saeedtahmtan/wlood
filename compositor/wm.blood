@@ -70,6 +70,9 @@ pub struct Wm {
     /// Most-recently-used focus order, front = most recent.
     pub mru: Vec<u64>,
     pub focused_id: u64,
+    pub desktop_last: i64,
+    pub ws_osd_until_ms: i64,
+    pub ws_osd_by_modifier: bool,
     pub desktop: i64,
     /// Work area (output rect inset by gap).
     pub area_x: i64,
@@ -114,7 +117,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
     let gap = cfg.gap
     Wm {
         cfg: cfg.clone(),
-        windows: std.Vec.new(), mru: std.Vec.new(), focused_id: 0, desktop: 0,
+        windows: std.Vec.new(), mru: std.Vec.new(), focused_id: 0, desktop: 0, desktop_last: -1, ws_osd_until_ms: 0, ws_osd_by_modifier: false,
         area_x: gap, area_y: gap, area_w: area_w - 2 * gap, area_h: area_h - 2 * gap,
         grab_mode: GRAB_NONE, grab_id: 0, grab_dx: 0.0, grab_dy: 0.0,
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
@@ -504,8 +507,8 @@ pub fn go_to_desktop(mut wm: Wm, index0: i64) {
     if d >= count {
         d = count - 1
     }
-    wm.desktop = d
-    focus_top_mru(mut wm)
+    // labwc workspaces_switch_to (focus update + OSD + last)
+    let _switched = wlood.examples.labwc.src.workspaces.workspaces_switch_to(mut wm, d, true)
 }
 
 pub fn cycle_desktop(mut wm: Wm, dir: i64) {

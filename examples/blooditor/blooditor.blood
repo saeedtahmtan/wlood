@@ -2035,6 +2035,25 @@ pub fn draw_frame(mut app: App) needs { ui.WindowHost, wlood.util.font.Fontconfi
             li = li + 1
         }
     }
+    if wlood.examples.labwc.src.workspaces.workspaces_osd_visible(wm.clone()) {
+        let (bw4, bh4, boxes_x0, text_y) = wlood.examples.labwc.src.workspaces.workspace_osd_geometry(wm.clone(), 16, app.out_w)
+        let bx4 = (app.out_w - bw4) / 2
+        let by4 = (app.out_h - bh4) / 2
+        out.push(DrawCmd { kind: DRAW_FRAME, win_id: 0, x: bx4, y: by4, w: bw4, h: bh4, radius: wm.cfg.corner_radius, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: RGB_FRAME.0, g: RGB_FRAME.1, b: RGB_FRAME.2, surf_client: 0, surf_id: 0 })
+        let di = 0u64
+        while di < wm.cfg.desktops.len() {
+            let dx4 = bx4 + boxes_x0 + di.to_i64() * (wm.cfg.ws_osd_box_w + 2)
+            let (xr, xg, xb) = if di.to_i64() == wm.desktop { rgb_of(wm.cfg.titlebar_active_text) } else { rgb_of(wm.cfg.border_color) }
+            out.push(DrawCmd { kind: DRAW_CONTENT, win_id: 0, x: dx4, y: by4 + 10, w: wm.cfg.ws_osd_box_w, h: wm.cfg.ws_osd_box_h, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: "".clone(), r: xr, g: xg, b: xb, surf_client: 0, surf_id: 0 })
+            di = di + 1
+        }
+        if wm.cfg.ws_osd_box_w > 0 && wm.cfg.ws_osd_box_h > 0 {
+            let ws_name2 = wm.cfg.desktops[wm.desktop.to_u64()].clone()
+            let req_w = estimate_width(ws_name2.clone(), 10.0).to_i64()
+            let clipped_w = if req_w < bw4 - 20 { req_w } else { bw4 - 20 }
+            out.push(DrawCmd { kind: DRAW_TEXT, win_id: 0, x: bx4 + (bw4 - clipped_w) / 2, y: by4 + text_y, w: clipped_w, h: 16, radius: 0, corners: wlood.compositor.wm.CORNERS_ALL, text: ws_name2.clone(), r: RGB_TEXT_FOCUSED.0, g: RGB_TEXT_FOCUSED.1, b: RGB_TEXT_FOCUSED.2, surf_client: 0, surf_id: 0 })
+        }
+    }
     if wm.switcher_on {
         let cands = wlood.compositor.wm.switcher_candidates(wm.clone())
         if cands.len() > 0 {
@@ -2495,6 +2514,7 @@ pub fn tick(mut app: App, timeout_ms: i32) -> bool needs { std.sys.Host, std.sys
                 let (parsed, _errs, ok) = wlood.compositor.config.parse_config_json(cdata.view_of())
                 if ok {
                     app.srv.wm.cfg = parsed
+                    wlood.examples.labwc.src.workspaces.workspaces_reconfigure(mut app.srv.wm)
                     app.full_redraw = true
                     let _ = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("blooditor: configuration reloaded\n"))? } catch { _ => {} }
                 }

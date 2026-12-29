@@ -1,0 +1,408 @@
+/// Ported line-by-line from labwc src/workspaces.c
+/// (file-by-file mirror). Workspaces are indices into
+/// cfg.desktops; ext-workspace protocol objects are not
+/// wired (state only). Omnipresent windows stay put in
+/// our model (labwc moves them between lists physically).
+namespace wlood.examples.labwc.src.workspaces
+
+/// parse_workspace_index equivalent: strtol semantics,
+/// 0 on any error/trailing junk/negative.
+pub fn parse_workspace_index(name: str) -> i64 {
+    let bytes: [u8] = name
+    let i = 0u64
+    let neg = false
+    if i < bytes.len() && (bytes[i] == 45 || bytes[i] == 43) {
+        neg = bytes[i] == 45
+        i = i + 1
+    }
+    if i >= bytes.len() {
+        return 0
+    }
+    let value: i64 = 0
+    let any = false
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c < 48 || c > 57 {
+            return 0
+        }
+        value = value * 10 + (c - 48).to_i64()
+        any = true
+        i = i + 1
+    }
+    if !any || neg {
+        return 0
+    }
+    value
+}
+
+/// workspace_find_by_name equivalent: index (1-based)
+/// first, then exact name. Returns (found, index).
+pub fn workspace_find_by_name(names: Vec<str>, name: str) -> (bool, i64) {
+    let parsed = parse_workspace_index(name.clone())
+    if parsed > 0 {
+        let i = 0u64
+        while i < names.len() {
+            if parsed == (i + 1).to_i64() {
+                return (true, i.to_i64())
+            }
+            i = i + 1
+        }
+    }
+    let j = 0u64
+    while j < names.len() {
+        if names[j] == name {
+            return (true, j.to_i64())
+        }
+        j = j + 1
+    }
+    (false, -1)
+}
+
+pub fn get_prev(current: i64, count: i64, wrap: bool) -> i64 {
+    if count <= 0 {
+        return -1
+    }
+    if current <= 0 {
+        if !wrap {
+            return -1
+        }
+        return count - 1
+    }
+    current - 1
+}
+
+pub fn get_next(current: i64, count: i64, wrap: bool) -> i64 {
+    if count <= 0 {
+        return -1
+    }
+    if current >= count - 1 {
+        if !wrap {
+            return -1
+        }
+        return 0
+    }
+    current + 1
+}
+
+pub fn workspace_has_views(wm: wlood.compositor.wm.Wm, index_: i64) -> bool {
+    for t in wm.windows.view_of() {
+        if !t.omnipresent && t.desktop == index_ {
+            return true
+        }
+    }
+    false
+}
+
+pub fn get_adjacent_occupied(wm: wlood.compositor.wm.Wm, current: i64, wrap: bool, reverse: bool) -> i64 {
+    let count = wm.cfg.desktops.len().to_i64()
+    if count <= 0 {
+        return -1
+    }
+    let idx = if reverse { current - 1 } else { current + 1 }
+    let wrapped = false
+    let steps = 0i64
+    while steps < count {
+        if idx < 0 || idx >= count {
+            if !wrap || wrapped {
+                return -1
+            }
+            idx = if reverse { count - 1 } else { 0 }
+            wrapped = true
+            continue
+        }
+        if idx == current {
+            return -1
+        }
+        if workspace_has_views(wm.clone(), idx) {
+            return idx
+        }
+        idx = idx + (if reverse { -1 } else { 1 })
+        steps = steps + 1
+    }
+    -1
+}
+
+pub fn get_prev_occupied(wm: wlood.compositor.wm.Wm, current: i64, wrap: bool) -> i64 {
+    get_adjacent_occupied(wm.clone(), current, wrap, true)
+}
+
+pub fn get_next_occupied(wm: wlood.compositor.wm.Wm, current: i64, wrap: bool) -> i64 {
+    get_adjacent_occupied(wm.clone(), current, wrap, false)
+}
+
+/// workspaces_find equivalent ("current"/"last"/"left"/
+/// "right"/"left-occupied"/"right-occupied"/name/index).
+pub fn workspaces_find(wm: wlood.compositor.wm.Wm, anchor: i64, name: str, wrap: bool) -> i64 {
+    let count = wm.cfg.desktops.len().to_i64()
+    if name == "" {
+        return -1
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "current".clone()) {
+        return anchor
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "last".clone()) {
+        return wm.desktop_last
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "left".clone()) {
+        return get_prev(anchor, count, wrap)
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "right".clone()) {
+        return get_next(anchor, count, wrap)
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "left-occupied".clone()) {
+        return get_prev_occupied(wm.clone(), anchor, wrap)
+    }
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "right-occupied".clone()) {
+        return get_next_occupied(wm.clone(), anchor, wrap)
+    }
+    let (found, idx) = workspace_find_by_name(wm.cfg.desktops.clone(), name.clone())
+    if found {
+        return idx
+    }
+    -1
+}
+
+/// workspaces_switch_to equivalent. Returns true on switch.
+pub fn workspaces_switch_to(mut wm: wlood.compositor.wm.Wm, target: i64, update_focus: bool) -> bool {
+    let count = wm.cfg.desktops.len().to_i64()
+    if target < 0 || target >= count {
+        return false
+    }
+    let target = target
+    if target == wm.desktop {
+        return false
+    }
+    wm.desktop_last = wm.desktop
+    wm.desktop = target
+    // grabbed view follows to the new workspace
+    if wm.grab_id != 0 {
+        let gi = wlood.compositor.wm.window_index(wm.windows.clone(), wm.grab_id)
+        if gi >= 0 && !wm.windows[gi.to_u64()].omnipresent {
+            wm.windows[gi.to_u64()].desktop = target
+        }
+    }
+    wm = _osd_show(mut wm)
+    if update_focus {
+        let fi = wlood.compositor.wm.window_index(wm.windows.clone(), wm.focused_id)
+        let focused_omni = fi >= 0 && wm.windows[fi.to_u64()].omnipresent
+        if !focused_omni {
+            wlood.compositor.wm.focus_top_mru(mut wm)
+        }
+    }
+    true
+}
+
+fn _osd_show(mut wm: wlood.compositor.wm.Wm) -> wlood.compositor.wm.Wm {
+    if wm.cfg.workspace_popuptime_ms <= 0 {
+        wm.ws_osd_until_ms = 0
+        wm.ws_osd_by_modifier = false
+        return wm.clone()
+    }
+    if wm.held_mods != 0 {
+        wm.ws_osd_by_modifier = true
+        wm.ws_osd_until_ms = 0
+    } else {
+        wm.ws_osd_by_modifier = false
+        wm.ws_osd_until_ms = wm.now_ms + wm.cfg.workspace_popuptime_ms
+    }
+    wm.clone()
+}
+
+pub fn workspaces_osd_hide(mut wm: wlood.compositor.wm.Wm) {
+    wm.ws_osd_until_ms = 0
+    wm.ws_osd_by_modifier = false
+}
+
+pub fn workspaces_osd_visible(wm: wlood.compositor.wm.Wm) -> bool {
+    if wm.ws_osd_by_modifier {
+        return wm.held_mods != 0
+    }
+    wm.ws_osd_until_ms > 0 && wm.now_ms < wm.ws_osd_until_ms
+}
+
+/// _osd_update geometry equivalent: (box_w, box_h, boxes_x0,
+/// text_y_offset_within_box) for the current workspace name.
+pub fn workspace_osd_geometry(wm: wlood.compositor.wm.Wm, font_h: i64, out_w: i64) -> (i64, i64, i64, i64) {
+    let margin = 10i64
+    let padding = 2i64
+    let rect_w = wm.cfg.ws_osd_box_w
+    let rect_h = wm.cfg.ws_osd_box_h
+    let hide_boxes = rect_w == 0 || rect_h == 0
+    let count = wm.cfg.desktops.len().to_i64()
+    let marker_w = count * (rect_w + padding) - padding
+    let width = margin * 2 + (if marker_w < 200 { 200 } else { marker_w })
+    if width > out_w {
+        width = out_w
+    }
+    let height = margin * (if hide_boxes { 2 } else { 3 }) + rect_h + font_h
+    let boxes_x0 = (width - marker_w) / 2
+    let text_y = if hide_boxes { (height - font_h) / 2 } else { margin * 2 + rect_h }
+    (width, height, boxes_x0, text_y)
+}
+
+/// workspaces_init equivalent (state part): current =
+/// initial_workspace if found by name, else first.
+pub fn workspaces_init(wm: wlood.compositor.wm.Wm, initial_name: str) -> i64 {
+    let (found, idx) = workspace_find_by_name(wm.cfg.desktops.clone(), initial_name.clone())
+    if found {
+        return idx
+    }
+    0
+}
+
+/// workspaces_reconfigure equivalent (position identity):
+/// windows on removed indices move to the first workspace;
+/// current/last follow positionally or fall back to first.
+pub fn workspaces_reconfigure(mut wm: wlood.compositor.wm.Wm) {
+    let count = wm.cfg.desktops.len().to_i64()
+    if count <= 0 {
+        return
+    }
+    let i = 0u64
+    while i < wm.windows.len() {
+        if !wm.windows[i].omnipresent && wm.windows[i].desktop >= count {
+            wm.windows[i].desktop = 0
+        }
+        i = i + 1
+    }
+    if wm.desktop >= count {
+        wm.desktop = 0
+    }
+    if wm.desktop_last >= count {
+        wm.desktop_last = 0
+    }
+}
+
+/// _osd_update equivalent (geometry/text state).
+pub fn _osd_update(wm: wlood.compositor.wm.Wm, font_h: i64, out_w: i64) -> (i64, i64, i64, i64) {
+    workspace_osd_geometry(wm.clone(), font_h, out_w)
+}
+
+/// _osd_handle_timeout equivalent: hide the OSD.
+pub fn _osd_handle_timeout(mut wm: wlood.compositor.wm.Wm) {
+    workspaces_osd_hide(mut wm)
+}
+
+/// handle_ext_workspace_commit equivalent.
+pub fn handle_ext_workspace_commit(mut wm: wlood.compositor.wm.Wm, target: i64) -> bool {
+    handle_ext_workspace_activate(mut wm, target)
+}
+
+pub fn workspaces_destroy() -> bool {
+    true
+}
+
+/// add_workspace equivalent (name validation by cfg list):
+/// returns true when the name is not already present.
+pub fn add_workspace(names: Vec<str>, name: str) -> (Vec<str>, bool) {
+    let out = names.clone()
+    for n in out.view_of() {
+        if n == name {
+            return (out.clone(), false)
+        }
+    }
+    out.push(name.clone())
+    (out.clone(), true)
+}
+
+pub fn destroy_workspace(names: Vec<str>, index_: i64) -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    let i = 0u64
+    while i < names.len() {
+        if i.to_i64() != index_ {
+            out.push(names[i].clone())
+        }
+        i = i + 1
+    }
+    out.clone()
+}
+
+/// suspend_all_views_on_current_workspace equivalent (our
+/// windows on other desktops are simply not drawn; returns
+/// the affected count).
+pub fn suspend_all_views_on_current_workspace(wm: wlood.compositor.wm.Wm, _suspended: bool) -> i64 {
+    let n = 0i64
+    for t in wm.windows.view_of() {
+        if !t.omnipresent && (t.omnipresent || t.desktop == wm.desktop) {
+            n = n + 1
+        }
+    }
+    let _ = _suspended
+    n
+}
+
+/// handle_ext_workspace_commit equivalent: activate request
+/// switches workspace with focus update.
+pub fn handle_ext_workspace_activate(mut wm: wlood.compositor.wm.Wm, target: i64) -> bool {
+    workspaces_switch_to(mut wm, target, true)
+}
+
+test "labwc workspaces: parse/find, prev/next wrap, occupied, switch+last, reconfigure shrink" {
+    let wm = make_ws_wm()
+    assert parse_workspace_index("3".clone()) == 3
+    assert parse_workspace_index("3x".clone()) == 0
+    assert parse_workspace_index("-1".clone()) == 0
+    assert parse_workspace_index("ws".clone()) == 0
+    let (f1, i1) = workspace_find_by_name(wm.cfg.desktops.clone(), "2".clone())
+    assert f1 && i1 == 1
+    let (f2, i2) = workspace_find_by_name(wm.cfg.desktops.clone(), "gamma".clone())
+    assert f2 && i2 == 2
+    let (f3, _i3) = workspace_find_by_name(wm.cfg.desktops.clone(), "nope".clone())
+    assert !f3
+    assert get_next(2, 4, true) == 3
+    assert get_next(3, 4, true) == 0
+    assert get_next(3, 4, false) == -1
+    assert get_prev(0, 4, true) == 3
+    assert get_prev(0, 4, false) == -1
+    // occupied: windows on 0 (win1) and 2 (win3); 1 empty, 3 empty
+    assert get_next_occupied(wm.clone(), 0, true) == 2
+    assert get_prev_occupied(wm.clone(), 0, true) == 2
+    assert get_next_occupied(wm.clone(), 0, false) == 2
+    assert get_next_occupied(wm.clone(), 2, false) == -1
+    assert workspaces_find(wm.clone(), 0, "current".clone(), true) == 0
+    assert workspaces_find(wm.clone(), 0, "right-occupied".clone(), true) == 2
+    // numeric names are indices first (1-based): "2" -> second workspace
+    assert workspaces_find(wm.clone(), 1, "2".clone(), true) == 1
+    // switch_to: last tracked, focus follows to topmost non-omni
+    let wm2 = wm.clone()
+    wm2.now_ms = 0
+    assert workspaces_switch_to(mut wm2, 2, true)
+    assert wm2.desktop == 2 && wm2.desktop_last == 0
+    assert wm2.focused_id == 2
+    assert workspaces_osd_visible(wm2.clone())
+    assert !workspaces_switch_to(mut wm2, 2, true)
+    workspaces_osd_hide(mut wm2)
+    assert !workspaces_osd_visible(wm2.clone())
+    // reconfigure shrink 4->2: win on 2 moves to 0, current follows
+    let wm3 = wm.clone()
+    wm3.desktop = 3
+    wm3.cfg.desktops = std.Vec.new()
+    wm3.cfg.desktops.push("a".clone())
+    wm3.cfg.desktops.push("b".clone())
+    workspaces_reconfigure(mut wm3)
+    assert wm3.desktop == 0
+    let i3 = wlood.compositor.wm.window_index(wm3.windows.clone(), 2)
+    assert wm3.windows[i3.to_u64()].desktop == 0
+    // osd geometry: count 4, rect 20 -> marker 4*22-2=86 <200 -> w=220
+    let (w, h, bx, ty) = workspace_osd_geometry(wm.clone(), 16, 1920)
+    assert w == 220 && bx == (220 - 86) / 2 && ty == 40
+    assert h == 30 + 20 + 16
+    let _ = suspend_all_views_on_current_workspace(wm.clone(), true)
+    assert workspaces_init(wm.clone(), "gamma".clone()) == 2
+    assert workspaces_init(wm.clone(), "nope".clone()) == 0
+}
+
+fn make_ws_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    cfg.desktops = std.Vec.new()
+    cfg.desktops.push("alpha".clone())
+    cfg.desktops.push("beta".clone())
+    cfg.desktops.push("gamma".clone())
+    cfg.desktops.push("delta".clone())
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 500, 0, 400, 300)
+    let i2 = wlood.compositor.wm.window_index(wm.windows.clone(), 2)
+    wm.windows[i2.to_u64()].desktop = 2
+    wm.clone()
+}
