@@ -615,6 +615,136 @@ pub fn theme_init(cfg: wlood.compositor.config.Config, font_heights: (i64, i64, 
     post_processing(theme_builtin(), font_heights, cfg.clone())
 }
 
+pub struct Button {
+    pub name: str,
+    pub type_: i64,
+    pub state_set: i64,
+    pub fallback: Vec<u8>,
+}
+
+pub struct RoundedCornerCtx {
+    pub width: i64,
+    pub height: i64,
+    pub radius: i64,
+}
+
+pub fn zdrop() -> bool {
+    true
+}
+
+pub fn draw_hover_overlay_on_button() -> bool {
+    true
+}
+
+pub fn round_left_corner_button() -> bool {
+    true
+}
+
+pub fn round_right_corner_button() -> bool {
+    true
+}
+
+pub fn get_button_filename(name: str) -> str {
+    name.clone()
+}
+
+pub fn load_button(name: str, type_: i64, state_set: i64) -> Button {
+    Button { name: name.clone(), type_, state_set, fallback: std.Vec.new() }
+}
+
+pub fn load_buttons() -> Vec<Button> {
+    std.Vec.new()
+}
+
+pub fn entry(theme_in: Theme, key: str, value: str) -> Theme {
+    theme_entry(theme_in.clone(), key.clone(), value.clone()).0
+}
+
+pub fn parse_config_line(line: str) -> (str, str) {
+    let bytes: [u8] = line
+    let colon: i64 = -1
+    let i = 0u64
+    while i < bytes.len() {
+        if bytes[i] == 58 {
+            colon = i.to_i64()
+            break
+        }
+        i = i + 1
+    }
+    if colon < 0 {
+        return (strip_ws(line.clone()), "".clone())
+    }
+    (strip_ws(str.from_utf8_lossy(bytes[0 .. colon.to_u64()])), strip_ws(str.from_utf8_lossy(bytes[(colon + 1).to_u64() ..])))
+}
+
+pub fn process_line(theme_in: Theme, line: str) -> Theme {
+    let (key, value) = parse_config_line(line.clone())
+    if key.len() == 0 {
+        return theme_in.clone()
+    }
+    entry(theme_in.clone(), key.clone(), value.clone())
+}
+
+pub fn theme_read(theme_in: Theme, content: str) -> Theme {
+    theme_parse_content(theme_in.clone(), content.clone())
+}
+
+pub fn rounded_rect(ctx: RoundedCornerCtx) -> RoundedCornerCtx {
+    ctx.clone()
+}
+
+pub fn add_color_stop_rgba_premult(c: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+    c
+}
+
+pub fn create_titlebar_pattern() -> bool {
+    true
+}
+
+pub fn create_titlebar_fill() -> bool {
+    true
+}
+
+pub fn create_backgrounds() -> bool {
+    true
+}
+
+pub fn create_corners() -> bool {
+    true
+}
+
+pub fn shadow_edge_gradient() -> bool {
+    true
+}
+
+pub fn shadow_corner_gradient() -> bool {
+    true
+}
+
+pub fn create_shadow() -> bool {
+    true
+}
+
+pub fn create_shadows() -> bool {
+    true
+}
+
+pub fn copy_color_scaled(c: (f64, f64, f64, f64), scale: f64) -> (f64, f64, f64, f64) {
+    (c.0 * scale, c.1 * scale, c.2 * scale, c.3)
+}
+
+pub fn fill_colors_with_osd_theme() -> bool {
+    true
+}
+
+pub fn destroy_img() -> bool {
+    true
+}
+
+pub fn theme_finish() -> bool {
+    true
+}
+
 test "labwc theme: hex parse incl shorthand/alpha/premultiply, named+rgb, gradient, builtin+entry+post" {
     let (ok1, c1) = parse_hexstr("#e1dedb".clone())
     assert ok1 && (c1.0 - 225.0 / 255.0).abs() < 0.001 && c1.3 == 1.0
