@@ -113,7 +113,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/ssd/ssd-titlebar.c | examples/labwc/src/ssd/ssd_titlebar.blood | 521 | ported |
 | src/ssd/ssd.c | examples/labwc/src/ssd/ssd.blood | 389 | ported |
 | src/tearing.c | examples/labwc/src/tearing.blood | 59 | ported |
-| src/theme.c | examples/labwc/src/theme.blood | 1914 | pending |
+| src/theme.c | examples/labwc/src/theme.blood | 1914 | ported |
 | src/view-impl-common.c | examples/labwc/src/view_impl_common.blood | 118 | ported |
 | src/view.c | examples/labwc/src/view.blood | 2607 | pending |
 | src/window-rules.c | examples/labwc/src/window_rules.blood | 120 | ported |

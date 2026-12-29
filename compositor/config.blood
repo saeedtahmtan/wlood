@@ -804,6 +804,34 @@ fn font_from_json(place: str, v: wlood.compositor.json.Value) -> FontCfg {
     f
 }
 
+fn theme_file_of(th: wlood.compositor.json.Value) -> str {
+    if wlood.compositor.json.has(th.clone(), "themerc") {
+        return wlood.compositor.json.as_str(wlood.compositor.json.get(th.clone(), "themerc"))
+    }
+    "".clone()
+}
+
+fn col_of(c: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+    c
+}
+
+fn pack_rgb(c: (f64, f64, f64, f64)) -> u32 {
+    // premultiplied floats -> 0xRRGGBB (alpha ignored, matching
+    // our existing 24-bit theme colors)
+    let r = (c.0 * 255.0 + 0.5).to_i64()
+    let g = (c.1 * 255.0 + 0.5).to_i64()
+    let b = (c.2 * 255.0 + 0.5).to_i64()
+    let rr = if r < 0 { 0 } else if r > 255 { 255 } else { r }
+    let gg = if g < 0 { 0 } else if g > 255 { 255 } else { g }
+    let bb = if b < 0 { 0 } else if b > 255 { 255 } else { b }
+    ((rr.to_u32()) << 16) | ((gg.to_u32()) << 8) | (bb.to_u32())
+}
+
+fn titlebar_height_of(th: wlood.compositor.json.Value, computed: i64) -> i64 {
+    let _ = th
+    computed
+}
+
 /// Parse JSON config (our format mirroring labwc rc.xml +
 /// themerc contents). Returns (config, error_count, ok).
 pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
@@ -842,6 +870,24 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
     }
     if wlood.compositor.json.has(get.clone(), "theme") {
         let th = wlood.compositor.json.get(get.clone(), "theme")
+        if theme_file_of(th.clone()).len() > 0 {
+            let thm = wlood.examples.labwc.src.theme.theme_parse_content(wlood.examples.labwc.src.theme.theme_builtin(), theme_file_of(th.clone()))
+            cfg.border_width = thm.border_width
+            cfg.titlebar_padding_width = thm.window_titlebar_padding_width
+            cfg.button_width = thm.window_button_width
+            cfg.button_height = thm.window_button_height
+            cfg.button_spacing = thm.window_button_spacing
+            cfg.border_color = pack_rgb(col_of(thm.window[1u64].border_color.clone()))
+            cfg.border_color_inactive = pack_rgb(col_of(thm.window[0u64].border_color.clone()))
+            cfg.titlebar_active_bg = pack_rgb(col_of(thm.window[1u64].title_bg.color.clone()))
+            cfg.titlebar_inactive_bg = pack_rgb(col_of(thm.window[0u64].title_bg.color.clone()))
+            cfg.titlebar_active_text = pack_rgb(col_of(thm.window[1u64].label_text_color.clone()))
+            cfg.titlebar_inactive_text = pack_rgb(col_of(thm.window[0u64].label_text_color.clone()))
+            cfg.shadow_size_active = thm.window[1u64].shadow_size
+            cfg.shadow_size_inactive = thm.window[0u64].shadow_size
+            cfg.titlebar_height = titlebar_height_of(th.clone(), thm.window_button_height + 2 * thm.window_titlebar_padding_height + 2 * thm.border_width)
+        }
+
         if wlood.compositor.json.has(th.clone(), "cornerRadius") {
             cfg.corner_radius = wlood.compositor.json.as_i64(wlood.compositor.json.get(th.clone(), "cornerRadius"))
         }
@@ -1305,6 +1351,9 @@ test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when 
     assert wi >= 0 && cfg.keybinds[wi.to_u64()].actions[0].arg_num == 1
     assert cfg.mousebinds.len() == 1 && cfg.mousebinds[0].context == "TitleBar" && cfg.mousebinds[0].actions[0].kind is ActionKind.Move
     assert cfg.window_rules.len() == 2 && cfg.window_rules[0].server_decoration == wlood.examples.labwc.src.window_rules.LAB_PROP_FALSE && cfg.window_rules[1].match_once && cfg.window_rules[1].server_decoration == wlood.examples.labwc.src.window_rules.LAB_PROP_UNSET
+    let tm_text = b"{\"theme\":{\"themerc\":\"border.width: 3\\nwindow.active.title.bg.color: #112233\\nwindow.button.width: 30\\n\"}}"
+    let (tmcfg, _te, tok2) = parse_config_json(tm_text)
+    assert tok2 && tmcfg.border_width == 3 && tmcfg.button_width == 30 && tmcfg.titlebar_active_bg == 0x112233
     assert cfg.rules.len() == 1 && cfg.rules[0].has_desktop && !cfg.rules[0].decorations
     let (cfgd, _e, okd) = parse_config_json(b"{}")
     assert okd && cfgd.titlebar_active_bg == 0xe1dedb && cfgd.keybinds.len() > 0

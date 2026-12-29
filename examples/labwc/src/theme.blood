@@ -1,0 +1,676 @@
+/// Ported line-by-line from labwc src/theme.c (parse and
+/// post-processing parts; file-by-file mirror). (f64, f64, f64, f64)s are
+/// float RGBA tuples (premultiplied, as parse_hexstr does);
+/// the sentinel FLT_MIN for "unset" is the EMPTY sentinel
+/// (None) on color fields converted via *_opt helpers.
+namespace wlood.examples.labwc.src.theme
+
+pub const LAB_GRADIENT_NONE: i64 = 0
+pub const LAB_GRADIENT_VERTICAL: i64 = 1
+pub const LAB_GRADIENT_SPLITVERTICAL: i64 = 2
+
+pub const JUSTIFY_LEFT: i64 = 0
+pub const JUSTIFY_CENTER: i64 = 1
+pub const JUSTIFY_RIGHT: i64 = 2
+
+pub const SSD_INACTIVE: i64 = 0
+pub const SSD_ACTIVE: i64 = 1
+
+
+pub fn hex_to_dec(c: u8) -> i64 {
+    if c >= 48 && c <= 57 {
+        return (c - 48).to_i64()
+    }
+    if c >= 97 && c <= 102 {
+        return (c - 97 + 10).to_i64()
+    }
+    if c >= 65 && c <= 70 {
+        return (c - 65 + 10).to_i64()
+    }
+    0
+}
+
+fn byte_at(bytes: Vec<u8>, i: u64) -> u8 {
+    if i < bytes.len() {
+        return bytes[i]
+    }
+    0u8
+}
+
+/// parse_hexstr equivalent. Returns (ok, color); alpha from
+/// #rrggbbaa, deprecated "#rrggbb NN" (percent), shorthand
+/// #rgb (nibble*16/255 — labwc quirk), premultiplied.
+pub fn parse_hexstr(hex: str) -> (bool, (f64, f64, f64, f64)) {
+    let bytes: [u8] = hex
+    if bytes.len() == 0 || bytes[0] != 35 {
+        return (false, (0.0, 0.0, 0.0, 0.0))
+    }
+    let len = bytes.len().to_i64()
+    let r = 0.0
+    let g = 0.0
+    let b = 0.0
+    let a = 1.0
+    if len == 4 {
+        r = hex_to_dec(bytes[1]).to_f64() * 16.0 / 255.0
+        g = hex_to_dec(bytes[2]).to_f64() * 16.0 / 255.0
+        b = hex_to_dec(bytes[3]).to_f64() * 16.0 / 255.0
+    } else if len >= 7 {
+        r = (hex_to_dec(bytes[1]) * 16 + hex_to_dec(bytes[2])).to_f64() / 255.0
+        g = (hex_to_dec(bytes[3]) * 16 + hex_to_dec(bytes[4])).to_f64() / 255.0
+        b = (hex_to_dec(bytes[5]) * 16 + hex_to_dec(bytes[6])).to_f64() / 255.0
+    } else {
+        return (false, (0.0, 0.0, 0.0, 0.0))
+    }
+    if len >= 9 && bytes[7] == 32 {
+        let anum = atoi_from(str.from_utf8_lossy(bytes[8 ..]))
+        a = anum.to_f64() / 100.0
+    } else if len == 9 {
+        a = (hex_to_dec(bytes[7]) * 16 + hex_to_dec(bytes[8])).to_f64() / 255.0
+    }
+    (true, (r * a, g * a, b * a, a))
+}
+
+fn atoi_from(s: str) -> i64 {
+    let bytes: [u8] = s
+    let v = 0i64
+    let i = 0u64
+    let neg = false
+    while i < bytes.len() && bytes[i] == 32 {
+        i = i + 1
+    }
+    if i < bytes.len() && bytes[i] == 45 {
+        neg = true
+        i = i + 1
+    }
+    while i < bytes.len() && bytes[i] >= 48 && bytes[i] <= 57 {
+        v = v * 10 + (bytes[i] - 48).to_i64()
+        i = i + 1
+    }
+    if neg { -v } else { v }
+}
+
+pub fn named_color(name: str) -> (bool, (f64, f64, f64, f64)) {
+    let table: Vec<(str, u32)> = std.Vec.new()
+    table.push(("black".clone(), 0x000000u32))
+    table.push(("white".clone(), 0xFFFFFFu32))
+    table.push(("red".clone(), 0xFF0000u32))
+    table.push(("green".clone(), 0x008000u32))
+    table.push(("blue".clone(), 0x0000FFu32))
+    table.push(("gray".clone(), 0x808080u32))
+    table.push(("grey".clone(), 0x808080u32))
+    table.push(("yellow".clone(), 0xFFFF00u32))
+    table.push(("cyan".clone(), 0x00FFFFu32))
+    table.push(("magenta".clone(), 0xFF00FFu32))
+    table.push(("orange".clone(), 0xFFA500u32))
+    table.push(("purple".clone(), 0x800080u32))
+    table.push(("pink".clone(), 0xFFC0CBu32))
+    table.push(("brown".clone(), 0xA52A2Au32))
+    table.push(("silver".clone(), 0xC0C0C0u32))
+    table.push(("maroon".clone(), 0x800000u32))
+    table.push(("olive".clone(), 0x808000u32))
+    table.push(("lime".clone(), 0x00FF00u32))
+    table.push(("aqua".clone(), 0x00FFFFu32))
+    table.push(("teal".clone(), 0x008080u32))
+    table.push(("navy".clone(), 0x000080u32))
+    table.push(("fuchsia".clone(), 0xFF00FFu32))
+    table.push(("transparent".clone(), 0x000000u32))
+    for (n, argb) in table.view_of() {
+        if wlodash_eq_ci(n.clone(), name.clone()) {
+            if n == "transparent" {
+                return (true, (0.0, 0.0, 0.0, 0.0))
+            }
+            let r = ((argb >> 16) & 0xFF).to_f64() / 255.0
+            let g = ((argb >> 8) & 0xFF).to_f64() / 255.0
+            let b = (argb & 0xFF).to_f64() / 255.0
+            return (true, (r, g, b, 1.0))
+        }
+    }
+    (false, (0.0, 0.0, 0.0, 0.0))
+}
+
+fn wlodash_eq_ci(a: str, b: str) -> bool {
+    wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(a.clone(), b.clone())
+}
+
+/// parse_color equivalent: #hex, rgb:R/G/B, rgb:RR/GG/BB,
+/// or a named color. Returns (ok, color).
+pub fn parse_color(text: str) -> (bool, (f64, f64, f64, f64)) {
+    let bytes: [u8] = text
+    if bytes.len() > 0 && bytes[0] == 35 {
+        return parse_hexstr(text.clone())
+    }
+    if text.starts_with("rgb:") {
+        let len = bytes.len().to_i64()
+        if len == 9 && bytes[5] == 47 && bytes[7] == 47 {
+            let r = hex_to_dec(bytes[4]).to_f64() * 16.0 / 255.0
+            let g = hex_to_dec(bytes[6]).to_f64() * 16.0 / 255.0
+            let b = hex_to_dec(bytes[8]).to_f64() * 16.0 / 255.0
+            return (true, (r, g, b, 1.0))
+        }
+        if len == 12 && bytes[6] == 47 && bytes[9] == 47 {
+            let r = (hex_to_dec(bytes[4]) * 16 + hex_to_dec(bytes[5])).to_f64() / 255.0
+            let g = (hex_to_dec(bytes[7]) * 16 + hex_to_dec(bytes[8])).to_f64() / 255.0
+            let b = (hex_to_dec(bytes[10]) * 16 + hex_to_dec(bytes[11])).to_f64() / 255.0
+            return (true, (r, g, b, 1.0))
+        }
+        return (false, (0.0, 0.0, 0.0, 0.0))
+    }
+    named_color(text.clone())
+}
+
+/// parse_hexstrs equivalent: up to 3 comma-separated colors.
+pub fn parse_hexstrs(text: str) -> Vec<(f64, f64, f64, f64)> {
+    let out: Vec<(f64, f64, f64, f64)> = std.Vec.new()
+    let parts: Vec<str> = std.Vec.new()
+    let bytes: [u8] = text
+    let start = 0u64
+    let i = 0u64
+    while i <= bytes.len() {
+        if i == bytes.len() || bytes[i] == 44 {
+            parts.push(str.from_utf8_lossy(bytes[start .. i]))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    for part in parts.view_of() {
+        if out.len() >= 3 {
+            break
+        }
+        let (ok, c) = parse_hexstr(part.clone())
+        if ok {
+            out.push(c)
+        }
+    }
+    out.clone()
+}
+
+pub fn parse_gradient(text: str) -> i64 {
+    let lower = lower_ascii(text.clone())
+    if lower.contains("gradient") {
+        if lower.contains("splitvertical") {
+            return LAB_GRADIENT_SPLITVERTICAL
+        }
+        if lower.contains("vertical") {
+            return LAB_GRADIENT_VERTICAL
+        }
+    }
+    LAB_GRADIENT_NONE
+}
+
+fn lower_ascii(s: str) -> str {
+    let bytes: [u8] = s
+    let out: Vec<u8> = std.Vec.new()
+    let i = 0u64
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c >= 65 && c <= 90 {
+            c = c + 32
+        }
+        out.push(c)
+        i = i + 1
+    }
+    str.from_utf8_lossy(out.view_of())
+}
+
+pub fn parse_justification(text: str) -> i64 {
+    if wlodash_eq_ci(text.clone(), "Center".clone()) {
+        return JUSTIFY_CENTER
+    }
+    if wlodash_eq_ci(text.clone(), "Right".clone()) {
+        return JUSTIFY_RIGHT
+    }
+    JUSTIFY_LEFT
+}
+
+/// get_int_if_positive equivalent (clamps negatives to 0).
+pub fn get_int_if_positive(content: str) -> i64 {
+    let v = atoi_from(content.clone())
+    if v < 0 { 0 } else { v }
+}
+
+/// blend_color_with_bg equivalent (premultiplied fg at
+/// `factor` alpha over bg).
+pub fn blend_color_with_bg(fg: (f64, f64, f64, f64), factor: f64, bg: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+    let a = fg.3 * factor
+    let r = fg.0 + bg.0 * (1.0 - a)
+    let g = fg.1 + bg.1 * (1.0 - a)
+    let b = fg.2 + bg.2 * (1.0 - a)
+    let aa = a + bg.3 * (1.0 - a)
+    (r, g, b, aa)
+}
+
+pub struct TitleBg {
+    pub gradient: i64,
+    pub color: (f64, f64, f64, f64),
+    pub color_split_to: Option<(f64, f64, f64, f64)>,
+    pub color_to: Option<(f64, f64, f64, f64)>,
+    pub color_to_split_to: Option<(f64, f64, f64, f64)>,
+}
+
+pub struct WindowTheme {
+    pub title_bg: TitleBg,
+    pub border_color: (f64, f64, f64, f64),
+    pub label_text_color: (f64, f64, f64, f64),
+    pub shadow_size: i64,
+    pub shadow_color: (f64, f64, f64, f64),
+    pub button_unpressed: (f64, f64, f64, f64),
+}
+
+pub struct Theme {
+    pub border_width: i64,
+    pub titlebar_height: i64,
+    pub window_titlebar_padding_width: i64,
+    pub window_titlebar_padding_height: i64,
+    pub window_toggled_keybinds_color: (f64, f64, f64, f64),
+    pub window_label_text_justify: i64,
+    pub window_button_width: i64,
+    pub window_button_height: i64,
+    pub window_button_spacing: i64,
+    pub window_button_hover_bg_color: (f64, f64, f64, f64),
+    pub window_button_hover_bg_corner_radius: i64,
+    pub window: Vec<WindowTheme>,
+    pub menu_overlap_x: i64,
+    pub menu_overlap_y: i64,
+    pub menu_min_width: i64,
+    pub menu_max_width: i64,
+    pub menu_border_width: i64,
+    pub menu_border_color: Option<(f64, f64, f64, f64)>,
+    pub menu_items_padding_x: i64,
+    pub menu_items_padding_y: i64,
+    pub menu_items_bg_color: (f64, f64, f64, f64),
+    pub menu_items_text_color: (f64, f64, f64, f64),
+    pub menu_items_active_bg_color: (f64, f64, f64, f64),
+    pub menu_items_active_text_color: (f64, f64, f64, f64),
+    pub menu_separator_line_thickness: i64,
+    pub menu_separator_padding_width: i64,
+    pub menu_separator_padding_height: i64,
+    pub menu_separator_color: (f64, f64, f64, f64),
+    pub menu_title_bg_color: (f64, f64, f64, f64),
+    pub menu_title_text_justify: i64,
+    pub menu_title_text_color: (f64, f64, f64, f64),
+    pub menu_item_height: i64,
+    pub menu_header_height: i64,
+    pub osd_bg_color: Option<(f64, f64, f64, f64)>,
+    pub osd_border_width: i64,
+    pub osd_border_color: Option<(f64, f64, f64, f64)>,
+    pub osd_label_text_color: Option<(f64, f64, f64, f64)>,
+    pub snapping_overlay_region_bg: (f64, f64, f64, f64),
+    pub snapping_overlay_edge_bg: (f64, f64, f64, f64),
+    pub snapping_overlay_region_bg_enabled: bool,
+    pub snapping_overlay_edge_bg_enabled: bool,
+    pub snapping_overlay_region_border_enabled: bool,
+    pub snapping_overlay_edge_border_enabled: bool,
+}
+
+fn col(hex: str) -> (f64, f64, f64, f64) {
+    let (_ok, c) = parse_hexstr(hex.clone())
+    c
+}
+
+
+fn some_col(c: (f64, f64, f64, f64)) -> Option<(f64, f64, f64, f64)> {
+    .Some(c)
+}
+
+fn mk_window(bg_hex: str, shadow: i64, shadow_hex: str) -> WindowTheme {
+    WindowTheme {
+        title_bg: TitleBg { gradient: LAB_GRADIENT_NONE, color: col(bg_hex.clone()), color_split_to: .None, color_to: .None, color_to_split_to: .None },
+        border_color: col("#aaaaaa".clone()),
+        label_text_color: col("#000000".clone()),
+        shadow_size: shadow,
+        shadow_color: col(shadow_hex.clone()),
+        button_unpressed: col("#000000".clone()),
+    }
+}
+
+pub fn theme_builtin() -> Theme {
+    let window: Vec<WindowTheme> = std.Vec.new()
+    window.push(mk_window("#f6f5f4".clone(), 40, "#00000040".clone()))
+    window.push(mk_window("#e1dedb".clone(), 60, "#00000060".clone()))
+    Theme {
+        border_width: 1,
+        titlebar_height: 0,
+        window_titlebar_padding_width: 0,
+        window_titlebar_padding_height: 0,
+        window_toggled_keybinds_color: col("#ff0000".clone()),
+        window_label_text_justify: JUSTIFY_CENTER,
+        window_button_width: 26,
+        window_button_height: 26,
+        window_button_spacing: 0,
+        window_button_hover_bg_color: col("#80808020".clone()),
+        window_button_hover_bg_corner_radius: 0,
+        window: window.clone(),
+        menu_overlap_x: 0,
+        menu_overlap_y: 0,
+        menu_min_width: 20,
+        menu_max_width: 200,
+        menu_border_width: -2147483648,
+        menu_border_color: .None,
+        menu_items_padding_x: 7,
+        menu_items_padding_y: 4,
+        menu_items_bg_color: col("#fcfbfa".clone()),
+        menu_items_text_color: col("#000000".clone()),
+        menu_items_active_bg_color: col("#e1dedb".clone()),
+        menu_items_active_text_color: col("#000000".clone()),
+        menu_separator_line_thickness: 1,
+        menu_separator_padding_width: 6,
+        menu_separator_padding_height: 3,
+        menu_separator_color: col("#888888".clone()),
+        menu_title_bg_color: col("#589bda".clone()),
+        menu_title_text_justify: JUSTIFY_CENTER,
+        menu_title_text_color: col("#ffffff".clone()),
+        menu_item_height: 0,
+        menu_header_height: 0,
+        osd_bg_color: .None,
+        osd_border_width: -2147483648,
+        osd_border_color: .None,
+        osd_label_text_color: .None,
+        snapping_overlay_region_bg: col("#8080b380".clone()),
+        snapping_overlay_edge_bg: col("#8080b380".clone()),
+        snapping_overlay_region_bg_enabled: true,
+        snapping_overlay_edge_bg_enabled: true,
+        snapping_overlay_region_border_enabled: false,
+        snapping_overlay_edge_border_enabled: false,
+    }
+}
+
+/// get_titlebar_height equivalent: button height + paddings.
+pub fn get_titlebar_height(theme: Theme) -> i64 {
+    let pad_h = theme.window_titlebar_padding_height
+    let btn_h = theme.window_button_height
+    btn_h + 2 * pad_h + 2 * theme.border_width
+}
+
+/// fill_background_colors equivalent: split colors default
+/// to the end color.
+pub fn fill_background_colors(bg_in: TitleBg) -> TitleBg {
+    let bg = bg_in.clone()
+    if bg.color_split_to.is_none() {
+        bg.color_split_to = bg.color_to.clone()
+    }
+    if bg.color_to.is_none() {
+        bg.color_to = some_col(bg.color.clone())
+    }
+    if bg.color_to_split_to.is_none() {
+        bg.color_to_split_to = bg.color_to.clone()
+    }
+    bg.clone()
+}
+
+/// theme_post_processing equivalent (pure part).
+pub fn post_processing(theme_in: Theme, font_heights: (i64, i64, i64), cfg: wlood.compositor.config.Config) -> Theme {
+    let theme = theme_in.clone()
+    let (menu_font_h, header_font_h, osd_font_h) = font_heights
+    theme.titlebar_height = get_titlebar_height(theme.clone())
+    let i = 0u64
+    while i < theme.window.len() {
+        let w = theme.window[i].clone()
+        w.title_bg = fill_background_colors(w.title_bg.clone())
+        theme.window[i] = w
+        i = i + 1
+    }
+    theme.menu_item_height = menu_font_h + 2 * theme.menu_items_padding_y
+    theme.menu_header_height = header_font_h + 2 * theme.menu_items_padding_y
+    if theme.menu_max_width < theme.menu_min_width {
+        theme.menu_max_width = theme.menu_min_width
+    }
+    if theme.menu_border_width == -2147483648 {
+        theme.menu_border_width = theme.border_width
+    }
+    if theme.menu_border_color.is_none() {
+        theme.menu_border_color = some_col(theme.window[1u64].border_color.clone())
+    }
+    if theme.osd_bg_color.is_none() {
+        theme.osd_bg_color = some_col(theme.window[1u64].title_bg.color.clone())
+    }
+    if theme.osd_border_width == -2147483648 {
+        theme.osd_border_width = theme.border_width
+    }
+    if theme.osd_label_text_color.is_none() {
+        theme.osd_label_text_color = some_col(theme.window[1u64].label_text_color.clone())
+    }
+    if theme.osd_border_color.is_none() {
+        theme.osd_border_color = theme.osd_label_text_color.clone()
+    }
+    // corner radius clamp lives in cfg (rc.corner_radius)
+    let _ = cfg
+    theme.clone()
+}
+
+/// entry() equivalent: one themerc key/value. Returns
+/// (theme, recognized). Unknown keys are ignored (C has
+/// no default arm).
+pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
+    let theme = theme_in.clone()
+    let recognized = true
+    if key == "border.width" {
+        theme.border_width = get_int_if_positive(value.clone())
+    } else if key == "window.titlebar.padding.width" {
+        theme.window_titlebar_padding_width = get_int_if_positive(value.clone())
+    } else if key == "window.titlebar.padding.height" {
+        theme.window_titlebar_padding_height = get_int_if_positive(value.clone())
+    } else if key == "window.active.border.color" {
+        theme.window[1u64].border_color = parse_color_or(value.clone(), theme.window[1u64].border_color.clone())
+    } else if key == "window.inactive.border.color" {
+        theme.window[0u64].border_color = parse_color_or(value.clone(), theme.window[0u64].border_color.clone())
+    } else if key == "border.color" {
+        let (ok, c) = parse_color(value.clone())
+        if ok {
+            theme.window[1u64].border_color = c.clone()
+            theme.window[0u64].border_color = c.clone()
+        }
+    } else if key == "window.active.indicator.toggled-keybind.color" {
+        theme.window_toggled_keybinds_color = parse_color_or(value.clone(), theme.window_toggled_keybinds_color.clone())
+    } else if key == "window.active.title.bg" {
+        theme.window[1u64].title_bg.gradient = parse_gradient(value.clone())
+    } else if key == "window.inactive.title.bg" {
+        theme.window[0u64].title_bg.gradient = parse_gradient(value.clone())
+    } else if key == "window.active.title.bg.color" {
+        theme.window[1u64].title_bg.color = parse_color_or(value.clone(), theme.window[1u64].title_bg.color.clone())
+    } else if key == "window.inactive.title.bg.color" {
+        theme.window[0u64].title_bg.color = parse_color_or(value.clone(), theme.window[0u64].title_bg.color.clone())
+    } else if key == "window.active.title.bg.color.splitTo" {
+        theme.window[1u64].title_bg.color_split_to = opt_parse_color(value.clone())
+    } else if key == "window.inactive.title.bg.color.splitTo" {
+        theme.window[0u64].title_bg.color_split_to = opt_parse_color(value.clone())
+    } else if key == "window.active.title.bg.colorTo" {
+        theme.window[1u64].title_bg.color_to = opt_parse_color(value.clone())
+    } else if key == "window.inactive.title.bg.colorTo" {
+        theme.window[0u64].title_bg.color_to = opt_parse_color(value.clone())
+    } else if key == "window.active.title.bg.colorTo.splitTo" {
+        theme.window[1u64].title_bg.color_to_split_to = opt_parse_color(value.clone())
+    } else if key == "window.inactive.title.bg.colorTo.splitTo" {
+        theme.window[0u64].title_bg.color_to_split_to = opt_parse_color(value.clone())
+    } else if key == "window.active.label.text.color" {
+        theme.window[1u64].label_text_color = parse_color_or(value.clone(), theme.window[1u64].label_text_color.clone())
+    } else if key == "window.inactive.label.text.color" {
+        theme.window[0u64].label_text_color = parse_color_or(value.clone(), theme.window[0u64].label_text_color.clone())
+    } else if key == "window.label.text.justify" {
+        theme.window_label_text_justify = parse_justification(value.clone())
+    } else if key == "window.button.width" {
+        let v = atoi_from(value.clone())
+        if v > 0 {
+            theme.window_button_width = v
+        }
+    } else if key == "window.button.height" {
+        let v = atoi_from(value.clone())
+        if v > 0 {
+            theme.window_button_height = v
+        }
+    } else if key == "window.button.spacing" {
+        theme.window_button_spacing = get_int_if_positive(value.clone())
+    } else if key == "window.button.hover.bg.color" {
+        theme.window_button_hover_bg_color = parse_color_or(value.clone(), theme.window_button_hover_bg_color.clone())
+    } else if key == "window.button.hover.bg.corner-radius" {
+        theme.window_button_hover_bg_corner_radius = get_int_if_positive(value.clone())
+    } else if key == "window.active.shadow.size" {
+        theme.window[1u64].shadow_size = get_int_if_positive(value.clone())
+    } else if key == "window.inactive.shadow.size" {
+        theme.window[0u64].shadow_size = get_int_if_positive(value.clone())
+    } else if key == "window.active.shadow.color" {
+        theme.window[1u64].shadow_color = parse_color_or(value.clone(), theme.window[1u64].shadow_color.clone())
+    } else if key == "window.inactive.shadow.color" {
+        theme.window[0u64].shadow_color = parse_color_or(value.clone(), theme.window[0u64].shadow_color.clone())
+    } else if key == "menu.overlap.x" {
+        theme.menu_overlap_x = atoi_from(value.clone())
+    } else if key == "menu.overlap.y" {
+        theme.menu_overlap_y = atoi_from(value.clone())
+    } else if key == "menu.width.min" {
+        theme.menu_min_width = get_int_if_positive(value.clone())
+    } else if key == "menu.width.max" {
+        theme.menu_max_width = get_int_if_positive(value.clone())
+    } else if key == "menu.border.width" {
+        theme.menu_border_width = get_int_if_positive(value.clone())
+    } else if key == "menu.border.color" {
+        theme.menu_border_color = opt_parse_color(value.clone())
+    } else if key == "menu.items.padding.x" {
+        theme.menu_items_padding_x = get_int_if_positive(value.clone())
+    } else if key == "menu.items.padding.y" {
+        theme.menu_items_padding_y = get_int_if_positive(value.clone())
+    } else if key == "menu.items.bg.color" {
+        theme.menu_items_bg_color = parse_color_or(value.clone(), theme.menu_items_bg_color.clone())
+    } else if key == "menu.items.text.color" {
+        theme.menu_items_text_color = parse_color_or(value.clone(), theme.menu_items_text_color.clone())
+    } else if key == "menu.items.active.bg.color" {
+        theme.menu_items_active_bg_color = parse_color_or(value.clone(), theme.menu_items_active_bg_color.clone())
+    } else if key == "menu.items.active.text.color" {
+        theme.menu_items_active_text_color = parse_color_or(value.clone(), theme.menu_items_active_text_color.clone())
+    } else if key == "menu.separator.width" {
+        theme.menu_separator_line_thickness = get_int_if_positive(value.clone())
+    } else if key == "menu.separator.padding.width" {
+        theme.menu_separator_padding_width = get_int_if_positive(value.clone())
+    } else if key == "menu.separator.padding.height" {
+        theme.menu_separator_padding_height = get_int_if_positive(value.clone())
+    } else if key == "menu.separator.color" {
+        theme.menu_separator_color = parse_color_or(value.clone(), theme.menu_separator_color.clone())
+    } else if key == "menu.title.bg.color" {
+        theme.menu_title_bg_color = parse_color_or(value.clone(), theme.menu_title_bg_color.clone())
+    } else if key == "menu.title.text.color" {
+        theme.menu_title_text_color = parse_color_or(value.clone(), theme.menu_title_text_color.clone())
+    } else {
+        recognized = false
+    }
+    (theme.clone(), recognized)
+}
+
+fn parse_color_or(text: str, fallback: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+    let (ok, c) = parse_color(text.clone())
+    if ok {
+        return c
+    }
+    fallback.clone()
+}
+
+fn opt_parse_color(text: str) -> Option<(f64, f64, f64, f64)> {
+    let (ok, c) = parse_color(text.clone())
+    if ok {
+        return .Some(c)
+    }
+    .None
+}
+
+/// parse theme file content (key: value lines, # comments).
+pub fn theme_parse_content(theme_in: Theme, content: str) -> Theme {
+    let theme = theme_in.clone()
+    for raw_line in content.split("\n") {
+        let line = strip_ws(raw_line.clone())
+        if line.len() == 0 || line.starts_with("#") {
+            continue
+        }
+        let bytes: [u8] = line
+        let colon: i64 = -1
+        let i = 0u64
+        while i < bytes.len() {
+            if bytes[i] == 58 {
+                colon = i.to_i64()
+                break
+            }
+            i = i + 1
+        }
+        if colon < 0 {
+            continue
+        }
+        let key = strip_ws(str.from_utf8_lossy(bytes[0 .. colon.to_u64()]))
+        let value = strip_ws(str.from_utf8_lossy(bytes[(colon + 1).to_u64() ..]))
+        let (next, _rec) = theme_entry(theme.clone(), key.clone(), value.clone())
+        theme = next
+    }
+    theme.clone()
+}
+
+fn strip_ws(s: str) -> str {
+    let bytes: [u8] = s
+    let start = 0u64
+    let end = bytes.len()
+    while start < end && (bytes[start] == 32 || bytes[start] == 9 || bytes[start] == 13) {
+        start = start + 1
+    }
+    while end > start && (bytes[end - 1] == 32 || bytes[end - 1] == 9 || bytes[end - 1] == 13) {
+        end = end - 1
+    }
+    str.from_utf8_lossy(bytes[start .. end])
+}
+
+pub fn theme_init(cfg: wlood.compositor.config.Config, font_heights: (i64, i64, i64)) -> Theme {
+    post_processing(theme_builtin(), font_heights, cfg.clone())
+}
+
+test "labwc theme: hex parse incl shorthand/alpha/premultiply, named+rgb, gradient, builtin+entry+post" {
+    let (ok1, c1) = parse_hexstr("#e1dedb".clone())
+    assert ok1 && (c1.0 - 225.0 / 255.0).abs() < 0.001 && c1.3 == 1.0
+    let (ok2, c2) = parse_hexstr("#80808020".clone())
+    assert ok2 && (c2.3 - 32.0 / 255.0).abs() < 0.001
+    // premultiplied: r == 128/255 * 32/255
+    assert (c2.0 - (128.0 / 255.0) * (32.0 / 255.0)).abs() < 0.0001
+    let (ok3, c3) = parse_hexstr("#fff".clone())
+    assert ok3 && (c3.0 - 240.0 / 255.0).abs() < 0.001
+    let (ok4, _c4) = parse_hexstr("nope".clone())
+    assert !ok4
+    let (ok5, _c5) = parse_hexstr("#12".clone())
+    assert !ok5
+    let (okd, cd) = parse_hexstr("#ff0000 50".clone())
+    assert okd && (cd.3 - 0.5).abs() < 0.001
+    let (ok6, c6) = parse_color("rgb:FF/00/80".clone())
+    assert ok6 && (c6.2 - 128.0 / 255.0).abs() < 0.001
+    let (ok7, c7) = parse_color("red".clone())
+    assert ok7 && c7.0 == 1.0
+    let (ok8, _c8) = parse_color("notacolor".clone())
+    assert !ok8
+    assert parse_gradient("Gradient Vertical".clone()) == LAB_GRADIENT_VERTICAL
+    assert parse_gradient("gradient splitvertical".clone()) == LAB_GRADIENT_SPLITVERTICAL
+    assert parse_gradient("solid".clone()) == LAB_GRADIENT_NONE
+    assert parse_justification("Right".clone()) == JUSTIFY_RIGHT
+    assert parse_justification("bogus".clone()) == JUSTIFY_LEFT
+    assert get_int_if_positive("-5".clone()) == 0
+    assert get_int_if_positive("7".clone()) == 7
+    let th = theme_builtin()
+    assert th.border_width == 1 && th.window_button_width == 26
+    assert th.window[1u64].shadow_size == 60
+    // theme bg #e1dedb
+    assert (th.window[1u64].title_bg.color.0 - 225.0 / 255.0).abs() < 0.001
+    // entry overrides
+    let (th2, rec) = theme_entry(th.clone(), "border.width".clone(), "3".clone())
+    assert rec && th2.border_width == 3
+    let (th3, rec3) = theme_entry(th2.clone(), "window.active.border.color".clone(), "#112233".clone())
+    assert rec3 && (th3.window[1u64].border_color.0 - 17.0 / 255.0).abs() < 0.001
+    let (_th4, rec4) = theme_entry(th3.clone(), "bogus.key".clone(), "x".clone())
+    assert !rec4
+    // post-processing inherits
+    let cfg = wlodash_make_cfg()
+    let post = post_processing(th.clone(), (16, 18, 20), cfg.clone())
+    assert post.titlebar_height == 26 + 2
+    assert post.menu_item_height == 16 + 8
+    assert post.osd_border_width == 1
+    assert post.osd_bg_color.is_some()
+    assert get_titlebar_height(th.clone()) == 28
+    let parsed = theme_parse_content(th.clone(), "# comment\nborder.width: 5\nwindow.button.width: 30\n".clone())
+    assert parsed.border_width == 5 && parsed.window_button_width == 30
+    let hexes = parse_hexstrs("#ff0000,#00ff00,#0000ff".clone())
+    assert hexes.len() == 3
+    let blended = blend_color_with_bg((0.5, 0.5, 0.5, 0.5), 1.0, (0.0, 0.0, 0.0, 1.0))
+    assert (blended.0 - 0.5).abs() < 0.001
+}
+
+fn wlodash_make_cfg() -> wlood.compositor.config.Config {
+    wlood.compositor.config.default_config()
+}
