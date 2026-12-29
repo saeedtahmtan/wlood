@@ -188,6 +188,39 @@ pub fn key_state_indicator_lines(state: KeyState, all_modifiers: u32) -> Vec<str
     lines.clone()
 }
 
+pub struct IndicatorState {
+    pub initialized: bool,
+    pub show: bool,
+}
+
+/// init_indicator equivalent (scene tree creation in C).
+pub fn init_indicator() -> IndicatorState {
+    IndicatorState { initialized: true, show: false }
+}
+
+/// update_key_indicator_callback equivalent: renders the
+/// four indicator lines for the current sets.
+pub fn update_key_indicator_callback(state: KeyState, all_modifiers: u32) -> Vec<str> {
+    let shown = state.clone()
+    shown.show_debug_indicator = true
+    key_state_indicator_lines(shown.clone(), all_modifiers)
+}
+
+/// report equivalent: "msg<code>,..." debug print form,
+/// empty when LABWC_DEBUG_KEY_STATE-style reporting is off.
+pub fn report(set: wlood.examples.labwc.src.common.set.LabSet, msg: str, enabled: bool) -> str {
+    if !enabled {
+        return "".clone()
+    }
+    let mut out = msg.clone()
+    for kc in set.values.view_of() {
+        out = cat(out.clone(), itoa(kc.to_i64()))
+        out = cat(out.clone(), ",".clone())
+    }
+    out = cat(out.clone(), "\n".clone())
+    out.clone()
+}
+
 pub fn key_state_indicator_update(state: KeyState) -> bool {
     state.show_debug_indicator
 }
