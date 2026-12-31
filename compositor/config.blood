@@ -75,6 +75,21 @@ pub enum ActionKind {
     ShowMenu,
     Execute,
     Exit,
+    ToggleSnapToRegion,
+    SnapToRegion,
+    FocusOutput,
+    MoveToOutput,
+    ToggleTearing,
+    VirtualOutputAdd,
+    VirtualOutputRemove,
+    EnableScrollWheelEmulation,
+    DisableScrollWheelEmulation,
+    ToggleScrollWheelEmulation,
+    EnableTabletMouseEmulation,
+    DisableTabletMouseEmulation,
+    ToggleTabletMouseEmulation,
+    If,
+    ForEach,
     None,
 }
 
@@ -83,6 +98,11 @@ pub struct ActionCall {
     pub kind: ActionKind,
     pub arg_num: i64,
     pub arg_str: str,
+    pub queries: Vec<wlood.examples.labwc.src.window_rules.WindowQuery>,
+    pub then_actions: Vec<ActionCall>,
+    pub else_actions: Vec<ActionCall>,
+    pub nested_actions: Vec<ActionCall>,
+    pub prompt: str,
 }
 
 pub struct Keybind {
@@ -240,7 +260,7 @@ pub struct Config {
 
 pub fn single_action(kind: ActionKind, arg_num: i64, arg_str: str) -> Vec<ActionCall> {
     let v: Vec<ActionCall> = std.Vec.new()
-    v.push(ActionCall { kind, arg_num, arg_str: arg_str.clone() })
+    v.push(ActionCall { kind, arg_num, arg_str: arg_str.clone(), queries: std.Vec.new(), then_actions: std.Vec.new(), else_actions: std.Vec.new(), nested_actions: std.Vec.new(), prompt: "".clone() })
     v
 }
 
@@ -457,6 +477,21 @@ fn action_from_name(name: str) -> ActionKind {
         "ShowMenu" => ActionKind.ShowMenu,
         "Execute" => ActionKind.Execute,
         "Exit" => ActionKind.Exit,
+        "ToggleSnapToRegion" => ActionKind.ToggleSnapToRegion,
+        "SnapToRegion" => ActionKind.SnapToRegion,
+        "FocusOutput" => ActionKind.FocusOutput,
+        "MoveToOutput" => ActionKind.MoveToOutput,
+        "ToggleTearing" => ActionKind.ToggleTearing,
+        "VirtualOutputAdd" => ActionKind.VirtualOutputAdd,
+        "VirtualOutputRemove" => ActionKind.VirtualOutputRemove,
+        "EnableScrollWheelEmulation" => ActionKind.EnableScrollWheelEmulation,
+        "DisableScrollWheelEmulation" => ActionKind.DisableScrollWheelEmulation,
+        "ToggleScrollWheelEmulation" => ActionKind.ToggleScrollWheelEmulation,
+        "EnableTabletMouseEmulation" => ActionKind.EnableTabletMouseEmulation,
+        "DisableTabletMouseEmulation" => ActionKind.DisableTabletMouseEmulation,
+        "ToggleTabletMouseEmulation" => ActionKind.ToggleTabletMouseEmulation,
+        "If" => ActionKind.If,
+        "ForEach" => ActionKind.ForEach,
         _ => ActionKind.None,
     }
 }
@@ -736,6 +771,18 @@ fn hex_color(text: str) -> (bool, u32) {
     (true, v)
 }
 
+fn wlodash_has(v: wlood.compositor.json.Value, key: str) -> bool {
+    wlood.compositor.json.has(v.clone(), key.clone())
+}
+
+fn wlodash_region_str(v: wlood.compositor.json.Value) -> str {
+    wlood.compositor.json.as_str(v.clone())
+}
+
+fn wlodash_out_str(v: wlood.compositor.json.Value) -> str {
+    wlood.compositor.json.as_str(v.clone())
+}
+
 fn actions_from_json(v: wlood.compositor.json.Value) -> Vec<ActionCall> {
     let out: Vec<ActionCall> = std.Vec.new()
     if v.kind != wlood.compositor.json.KIND_ARR {
@@ -779,10 +826,102 @@ fn actions_from_json(v: wlood.compositor.json.Value) -> Vec<ActionCall> {
             let dh = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "h"))
             arg_str = "${dw},${dh}"
         }
+        if wlodash_has(item.clone(), "direction") {
+            arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "direction"))
+        }
+        if wlodash_has(item.clone(), "region") {
+            arg_str = wlodash_region_str(wlood.compositor.json.get(item.clone(), "region"))
+        }
+        if wlodash_has(item.clone(), "output_name") {
+            arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "output_name"))
+        }
+        if wlodash_has(item.clone(), "output") {
+            arg_str = wlodash_out_str(wlood.compositor.json.get(item.clone(), "output"))
+        }
+        if wlodash_has(item.clone(), "policy") {
+            arg_str = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "policy"))
+        }
+        if wlodash_has(item.clone(), "wrap") {
+            arg_num = if wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "wrap")) { 1 } else { 0 }
+        }
         if wlood.compositor.json.has(item.clone(), "decorations") {
             arg_num = if wlood.compositor.json.as_bool(wlood.compositor.json.get(item.clone(), "decorations")) { 1 } else { 0 }
         }
-        out.push(ActionCall { kind, arg_num, arg_str })
+        let call = ActionCall { kind, arg_num, arg_str, queries: std.Vec.new(), then_actions: std.Vec.new(), else_actions: std.Vec.new(), nested_actions: std.Vec.new(), prompt: "".clone() }
+        if wlood.compositor.json.has(item.clone(), "query") {
+            let qv = wlood.compositor.json.get(item.clone(), "query")
+            let qlist: Vec<wlood.examples.labwc.src.window_rules.WindowQuery> = std.Vec.new()
+            let qarr: Vec<wlood.compositor.json.Value> = std.Vec.new()
+            if qv.kind == wlood.compositor.json.KIND_ARR {
+                for qv0 in qv.arr.view_of() {
+                    qarr.push(qv0.clone())
+                }
+            } else {
+                qarr.push(qv.clone())
+            }
+            for qitem in qarr.view_of() {
+                let q = wlood.examples.labwc.src.window_rules.new_query()
+                if wlood.compositor.json.has(qitem.clone(), "identifier") {
+                    q.identifier = wlood.compositor.json.as_str(wlood.compositor.json.get(qitem.clone(), "identifier"))
+                    q.has_identifier = true
+                }
+                if wlood.compositor.json.has(qitem.clone(), "title") {
+                    q.title = wlood.compositor.json.as_str(wlood.compositor.json.get(qitem.clone(), "title"))
+                    q.has_title = true
+                }
+                if wlood.compositor.json.has(qitem.clone(), "type") {
+                    let tstr = wlood.compositor.json.as_str(wlood.compositor.json.get(qitem.clone(), "type"))
+                    q.window_type = if tstr == "xdg-shell" { 15 } else if tstr == "xwayland" { 16 } else { -1 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "shaded") {
+                    q.shaded = if wlood.compositor.json.as_bool(wlood.compositor.json.get(qitem.clone(), "shaded")) { 1 } else { 2 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "iconified") {
+                    q.iconified = if wlood.compositor.json.as_bool(wlood.compositor.json.get(qitem.clone(), "iconified")) { 1 } else { 2 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "focused") {
+                    q.focused = if wlood.compositor.json.as_bool(wlood.compositor.json.get(qitem.clone(), "focused")) { 1 } else { 2 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "omnipresent") {
+                    q.omnipresent = if wlood.compositor.json.as_bool(wlood.compositor.json.get(qitem.clone(), "omnipresent")) { 1 } else { 2 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "fullscreen") {
+                    q.fullscreen = if wlood.compositor.json.as_bool(wlood.compositor.json.get(qitem.clone(), "fullscreen")) { 1 } else { 2 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "maximized") {
+                    q.maximized = if wlood.compositor.json.as_bool(wlood.compositor.json.get(qitem.clone(), "maximized")) { 3 } else { 0 }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "desktop") {
+                    let dv = wlood.compositor.json.get(qitem.clone(), "desktop")
+                    if dv.kind == wlood.compositor.json.KIND_STR {
+                        q.desktop = wlood.compositor.json.as_str(dv.clone())
+                        q.has_desktop = true
+                    } else {
+                        q.desktop = "${wlood.compositor.json.as_i64(dv.clone()) + 1}".clone()
+                        q.has_desktop = true
+                    }
+                }
+                if wlood.compositor.json.has(qitem.clone(), "tiled") {
+                    let tv = wlood.compositor.json.as_str(wlood.compositor.json.get(qitem.clone(), "tiled"))
+                    q.tiled = if tv == "any" { 32 } else { 0 }
+                }
+                qlist.push(q.clone())
+            }
+            call.queries = qlist.clone()
+        }
+        if wlodash_has(item.clone(), "actions") {
+            call.nested_actions = actions_from_json(wlood.compositor.json.get(item.clone(), "actions"))
+        }
+        if wlood.compositor.json.has(item.clone(), "then") {
+            call.then_actions = actions_from_json(wlood.compositor.json.get(item.clone(), "then"))
+        }
+        if wlood.compositor.json.has(item.clone(), "else") {
+            call.else_actions = actions_from_json(wlood.compositor.json.get(item.clone(), "else"))
+        }
+        if wlodash_has(item.clone(), "message.prompt") {
+            call.prompt = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "message.prompt"))
+        }
+        out.push(call.clone())
     }
     out
 }

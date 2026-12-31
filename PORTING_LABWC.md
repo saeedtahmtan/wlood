@@ -19,7 +19,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 
 | labwc C file | Blood port (examples/) | lines | status |
 |---|---|---|---|
-| src/action.c | examples/labwc/src/action.blood | 1698 | pending |
+| src/action.c | examples/labwc/src/action.blood | 1698 | ported |
 | src/buffer.c | examples/labwc/src/buffer.blood | 223 | ported |
 | src/common/box.c | examples/labwc/src/common/box.blood | 92 | ported |
 | src/common/buf.c | examples/labwc/src/common/buf.blood | 246 | ported |

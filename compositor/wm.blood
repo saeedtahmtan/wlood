@@ -101,6 +101,9 @@ pub struct Wm {
     pub debug_dump_requested: bool,
     pub session_locked: bool,
     pub pending_release_bind: i64,
+    pub scroll_wheel_emulation: bool,
+    pub tablet_mouse_emulation: bool,
+    pub virtual_outputs: Vec<wlood.examples.labwc.src.output_virtual.VirtualOutput>,
     pub ks: wlood.examples.labwc.src.input.key_state.KeyState,
     pub now_ms: i64,
     pub mag: wlood.examples.labwc.src.magnifier.Magnifier,
@@ -125,7 +128,7 @@ pub fn create_wm(cfg: wlood.compositor.config.Config, area_w: i64, area_h: i64) 
         grab_edges: 0, grab_geo: Rect { x: 0, y: 0, w: 0, h: 0 },
         close_requests: std.Vec.new(), kill_requests: std.Vec.new(), menu_requests: std.Vec.new(), spawn_cmds: std.Vec.new(), exit_requested: false,
         cascade_next_x: gap + cfg.border_width, cascade_next_y: gap + cfg.border_width + cfg.titlebar_height,
-        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, debug_dump_requested: false, session_locked: false, pending_release_bind: -1, ks: wlood.examples.labwc.src.input.key_state.new_key_state(), now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0, switcher_top_row: 0, pending_auto_raise_id: 0, pending_auto_raise_at_ms: 0,
+        sd_state: wlood.examples.labwc.src.show_desktop.new_state(), snap_state: wlood.examples.labwc.src.snap_constraints.new_state(), keybinds_disabled: false, cursor_hidden: false, held_mods: 0, debug_dump_requested: false, session_locked: false, pending_release_bind: -1, scroll_wheel_emulation: false, tablet_mouse_emulation: false, virtual_outputs: std.Vec.new(), ks: wlood.examples.labwc.src.input.key_state.new_key_state(), now_ms: 0, mag: wlood.examples.labwc.src.magnifier.new_magnifier(), overlay: wlood.examples.labwc.src.overlay.new_overlay(), cursor_x: 0.0, cursor_y: 0.0, reconfigure_requested: false, switcher_on: false, switcher_id: 0, switcher_top_row: 0, pending_auto_raise_id: 0, pending_auto_raise_at_ms: 0,
     }
 }
 
@@ -1391,7 +1394,19 @@ pub fn end_grab(mut wm: Wm) {
 // -- action/keybind dispatch --
 
 /// Dispatch one action (from a keybind or other source).
+fn wlodash_tearing_allowance(t: Window) -> bool {
+    wlood.examples.labwc.src.output.output_get_tearing_allowance(0, true, t.tearing_hint, t.tearing_hint == 1, t.fullscreen)
+}
+
 pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, arg_num: i64, arg_str: str) {
+    let call = wlood.compositor.config.ActionCall { kind: action, arg_num, arg_str: arg_str.clone(), queries: std.Vec.new(), then_actions: std.Vec.new(), else_actions: std.Vec.new(), nested_actions: std.Vec.new(), prompt: "".clone() }
+    dispatch_call(mut wm, call.clone())
+}
+
+pub fn dispatch_call(mut wm: Wm, call: wlood.compositor.config.ActionCall) {
+    let action = call.kind
+    let arg_num = call.arg_num
+    let arg_str = call.arg_str.clone()
     let fid = wm.focused_id
     match action {
         wlood.compositor.config.ActionKind.CloseWindow => {
@@ -1693,6 +1708,126 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
         wlood.compositor.config.ActionKind.Debug => {
             wm.debug_dump_requested = true
         }
+        wlood.compositor.config.ActionKind.ToggleSnapToRegion => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                if !t.maximized && !t.fullscreen && (t.snapped_edge != 0 || t.tiled_region_name.len() > 0) && t.tiled_region_name == arg_str {
+                    wm.windows[idx.to_u64()].tiled_region_name = "".clone()
+                    unsnap(mut wm, fid)
+                } else {
+                    let regions = wlood.examples.labwc.src.regions.output_regions(wm.clone())
+                    let (found, reg) = wlood.examples.labwc.src.regions.regions_from_name(regions.clone(), arg_str.clone())
+                    if found {
+                        wlood.examples.labwc.src.regions.regions_snap_window(mut wm, fid, reg.clone())
+                    }
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.SnapToRegion => {
+            let regions = wlood.examples.labwc.src.regions.output_regions(wm.clone())
+            let (found, reg) = wlood.examples.labwc.src.regions.regions_from_name(regions.clone(), arg_str.clone())
+            if found && fid != 0 {
+                wlood.examples.labwc.src.regions.regions_snap_window(mut wm, fid, reg.clone())
+            }
+        }
+        wlood.compositor.config.ActionKind.FocusOutput => {
+            let idx = window_index(wm.windows.clone(), fid)
+            let cur_edge = if idx >= 0 { wm.windows[idx.to_u64()].snapped_edge } else { 0 }
+            let _ = cur_edge
+            let _ = arg_str
+            // single output: focus topmost view here
+            focus_top_mru(mut wm)
+        }
+        wlood.compositor.config.ActionKind.MoveToOutput => {
+            // single output: nothing to move to
+            let _ = fid
+        }
+        wlood.compositor.config.ActionKind.ToggleTearing => {
+            let idx = window_index(wm.windows.clone(), fid)
+            if idx >= 0 {
+                let t = clone_window(wm.windows[idx.to_u64()])
+                let cur_allow = wlodash_tearing_allowance(t.clone())
+                // labwc ToggleTearing: UNSPEC -> opposite of
+                // current allowance, then flip ENABLED/DISABLED
+                let next = if t.tearing_hint == 0 {
+                    if cur_allow { 2 } else { 1 }
+                } else if t.tearing_hint == 2 {
+                    1
+                } else {
+                    2
+                }
+                wm.windows[idx.to_u64()].tearing_hint = next
+            }
+        }
+        wlood.compositor.config.ActionKind.VirtualOutputAdd => {
+            let (next, _added) = wlood.examples.labwc.src.output_virtual.output_virtual_add(wm.virtual_outputs.clone(), arg_str.clone())
+            wm.virtual_outputs = next
+        }
+        wlood.compositor.config.ActionKind.VirtualOutputRemove => {
+            let (next, _removed) = wlood.examples.labwc.src.output_virtual.output_virtual_remove(wm.virtual_outputs.clone(), arg_str.clone())
+            wm.virtual_outputs = next
+        }
+        wlood.compositor.config.ActionKind.EnableScrollWheelEmulation => {
+            wm.scroll_wheel_emulation = true
+        }
+        wlood.compositor.config.ActionKind.DisableScrollWheelEmulation => {
+            wm.scroll_wheel_emulation = false
+        }
+        wlood.compositor.config.ActionKind.ToggleScrollWheelEmulation => {
+            wm.scroll_wheel_emulation = !wm.scroll_wheel_emulation
+        }
+        wlood.compositor.config.ActionKind.EnableTabletMouseEmulation => {
+            wm.tablet_mouse_emulation = true
+        }
+        wlood.compositor.config.ActionKind.DisableTabletMouseEmulation => {
+            wm.tablet_mouse_emulation = false
+        }
+        wlood.compositor.config.ActionKind.ToggleTabletMouseEmulation => {
+            wm.tablet_mouse_emulation = !wm.tablet_mouse_emulation
+        }
+        wlood.compositor.config.ActionKind.If => {
+            if fid != 0 && call.prompt.len() == 0 {
+                let idx = window_index(wm.windows.clone(), fid)
+                if idx >= 0 {
+                    let t = clone_window(wm.windows[idx.to_u64()])
+                    let matched = true
+                    if call.queries.len() > 0 {
+                        matched = false
+                        for q in call.queries.view_of() {
+                            if wlood.examples.labwc.src.window_rules.view_matches_query(wm.clone(), t.clone(), q.clone()) {
+                                matched = true
+                            }
+                        }
+                    }
+                    let branch = if matched { call.then_actions.clone() } else { call.else_actions.clone() }
+                    actions_run(mut wm, branch.clone())
+                }
+            }
+        }
+        wlood.compositor.config.ActionKind.ForEach => {
+            if fid != 0 {
+                let idx = window_index(wm.windows.clone(), fid)
+                if idx >= 0 {
+                    let t = clone_window(wm.windows[idx.to_u64()])
+                    let matched = true
+                    if call.queries.len() > 0 {
+                        matched = false
+                        for q in call.queries.view_of() {
+                            if wlood.examples.labwc.src.window_rules.view_matches_query(wm.clone(), t.clone(), q.clone()) {
+                                matched = true
+                            }
+                        }
+                    }
+                    if matched {
+                        let saved_focus = wm.focused_id
+                        wm.focused_id = t.id
+                        actions_run(mut wm, call.nested_actions.clone())
+                        wm.focused_id = saved_focus
+                    }
+                }
+            }
+        }
         wlood.compositor.config.ActionKind.ToggleMagnify => {
             wm.mag = wlood.examples.labwc.src.magnifier.magnifier_toggle(wm.mag.clone())
         }
@@ -1729,6 +1864,12 @@ pub fn dispatch_action(mut wm: Wm, action: wlood.compositor.config.ActionKind, a
 }
 
 /// Alt release commits the window switcher (labwc model).
+pub fn actions_run(mut wm: Wm, calls: Vec<wlood.compositor.config.ActionCall>) {
+    for c in calls.view_of() {
+        dispatch_call(mut wm, c.clone())
+    }
+}
+
 pub fn handle_key_release(mut wm: Wm, key: str) {
     if wm.pending_release_bind >= 0 {
         let bi = wm.pending_release_bind
@@ -1782,7 +1923,7 @@ pub fn handle_key(mut wm: Wm, mods: u32, key: str) -> bool {
     }
     let acts = wm.cfg.keybinds[bi.to_u64()].actions.clone()
     for a in acts.view_of() {
-        dispatch_action(mut wm, a.kind, a.arg_num, a.arg_str.clone())
+        dispatch_call(mut wm, a.clone())
     }
     true
 }
