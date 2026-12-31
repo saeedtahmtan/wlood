@@ -60,7 +60,7 @@ pub struct Event {
 fn blank(kind: i64) -> Event {
     Event {
         kind, client_id: 0, group_id: 0, workspace_id: 0, output_id: 0,
-        caps: 0, state: 0, name: "".clone(), ext_id: "".clone(), coordinates: std.Vec.new(),
+        caps: 0, state: 0, name: "", ext_id: "", coordinates: std.Vec.new(),
     }
 }
 
@@ -326,7 +326,7 @@ pub fn create_workspace(mut mgr: Manager, group_id: u64, ext_id: str, has_ext_id
     let id = mgr.next_id
     mgr.next_id = id + 1
     mgr.workspaces.push(Workspace {
-        id, group_id, caps, state: 0, name: "".clone(), has_name: false,
+        id, group_id, caps, state: 0, name: "", has_name: false,
         ext_id: ext_id.clone(), has_ext_id, coordinates: std.Vec.new(), destroyed: false,
     })
     schedule_done(mut mgr)
@@ -592,7 +592,7 @@ pub fn request_activate(mut mgr: Manager, client_id: u64, workspace_id: u64) -> 
     if find_workspace(mgr, workspace_id) < 0 {
         return false
     }
-    queue(mut mgr, client_id, REQ_ACTIVATE, workspace_id, 0, "".clone())
+    queue(mut mgr, client_id, REQ_ACTIVATE, workspace_id, 0, "")
     true
 }
 
@@ -600,7 +600,7 @@ pub fn request_deactivate(mut mgr: Manager, client_id: u64, workspace_id: u64) -
     if find_workspace(mgr, workspace_id) < 0 {
         return false
     }
-    queue(mut mgr, client_id, REQ_DEACTIVATE, workspace_id, 0, "".clone())
+    queue(mut mgr, client_id, REQ_DEACTIVATE, workspace_id, 0, "")
     true
 }
 
@@ -608,7 +608,7 @@ pub fn request_remove(mut mgr: Manager, client_id: u64, workspace_id: u64) -> bo
     if find_workspace(mgr, workspace_id) < 0 {
         return false
     }
-    queue(mut mgr, client_id, REQ_REMOVE, workspace_id, 0, "".clone())
+    queue(mut mgr, client_id, REQ_REMOVE, workspace_id, 0, "")
     true
 }
 
@@ -616,7 +616,7 @@ pub fn request_assign(mut mgr: Manager, client_id: u64, workspace_id: u64, group
     if find_workspace(mgr, workspace_id) < 0 || find_group(mgr, group_id) < 0 {
         return false
     }
-    queue(mut mgr, client_id, REQ_ASSIGN, workspace_id, group_id, "".clone())
+    queue(mut mgr, client_id, REQ_ASSIGN, workspace_id, group_id, "")
     true
 }
 
@@ -662,11 +662,11 @@ pub fn destroy_manager(mut mgr: Manager) -> Vec<Event> {
 test "ext workspace: groups/workspaces, change-only setters, requests, nullify" {
     let mgr = new_manager()
     let (g1, _) = create_group(mut mgr, GROUP_CAP_CREATE_WORKSPACE)
-    let (w1, _) = create_workspace(mut mgr, g1, "id-1".clone(), true, CAP_ACTIVATE)
-    let (_, _) = create_workspace(mut mgr, 0, "".clone(), false, 0)
+    let (w1, _) = create_workspace(mut mgr, g1, "id-1", true, CAP_ACTIVATE)
+    let (_, _) = create_workspace(mut mgr, 0, "", false, 0)
     assert g1 == 1 && w1 == 2
-    assert set_name(mut mgr, w1, "term".clone()).len() == 1
-    assert set_name(mut mgr, w1, "term".clone()).len() == 0
+    assert set_name(mut mgr, w1, "term").len() == 1
+    assert set_name(mut mgr, w1, "term").len() == 0
     let coords: Vec<u32> = std.Vec.new()
     coords.push(1)
     coords.push(2)
@@ -684,7 +684,7 @@ test "ext workspace: groups/workspaces, change-only setters, requests, nullify" 
     assert flush_done(mut mgr).len() == 0
     // requests queue per client until commit
     assert request_activate(mut mgr, 50, w1)
-    assert request_create_workspace(mut mgr, 50, g1, "new".clone())
+    assert request_create_workspace(mut mgr, 50, g1, "new")
     assert request_assign(mut mgr, 50, w1, g1)
     assert !request_activate(mut mgr, 50, 999)
     // destroying the workspace nullifies its queued references
@@ -692,7 +692,7 @@ test "ext workspace: groups/workspaces, change-only setters, requests, nullify" 
     assert devs.len() >= 1
     let reqs = commit_requests(mut mgr, 50)
     assert reqs.len() == 3 && reqs[0].workspace_id == 0 && reqs[2].workspace_id == 0
-    assert reqs[1].kind == REQ_CREATE_WORKSPACE && reqs[1].name == "new".clone()
+    assert reqs[1].kind == REQ_CREATE_WORKSPACE && reqs[1].name == "new"
     assert commit_requests(mut mgr, 50).len() == 0
     // move second workspace into group then destroy group
     let g2s = get_group(mgr, g1)

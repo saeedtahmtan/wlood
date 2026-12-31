@@ -116,13 +116,13 @@ pub fn handle_request_close(st: WlrForeign) -> i64 {
 pub fn handle_handle_destroy(st_in: WlrForeign) -> WlrForeign {
     let st = st_in.clone()
     st.has_handle = false
-    st.clone()
+    st
 }
 
 pub fn foreign_toplevel_create(st_in: WlrForeign) -> WlrForeign {
     let st = st_in.clone()
     st.has_handle = true
-    st.clone()
+    st
 }
 
 pub fn foreign_toplevel_destroy(st_in: WlrForeign) -> WlrForeign {
@@ -195,7 +195,7 @@ pub fn wlr_foreign_toplevel_finish(st_in: WlrForeign) -> WlrForeign {
 test "labwc wlr_foreign: sync flags, requests, parent, destroy" {
     let wm = make_wm()
     let win = wm.windows[0].clone()
-    let st = new_wlr_foreign(1, "Old".clone(), "old".clone(), false, false, true, false, 0)
+    let st = new_wlr_foreign(1, "Old", "old", false, false, true, false, 0)
     let (st2, flags) = sync_from_window(st.clone(), win.clone(), 1, 0)
     // title+app changed, activated stays true
     assert (flags & 1) != 0 && (flags & 2) != 0 && (flags & 16) == 0
@@ -220,8 +220,8 @@ test "labwc wlr_foreign: sync flags, requests, parent, destroy" {
 fn make_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "New".clone(), "new".clone(), 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "New", "new", 0, 0, 400, 300)
     let _ = wm
     let out = wm.clone()
-    out.clone()
+    out
 }

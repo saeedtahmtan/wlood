@@ -102,7 +102,7 @@ pub fn xdg_deco_destroy(state_in: XdgDeco) -> XdgDeco {
 /// Effective decorations bool from a preference + rule
 /// property (view_set_ssd_mode FULL/NONE result).
 pub fn decorations_wanted(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, preference: i64) -> bool {
-    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "serverDecoration".clone())
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "serverDecoration")
     view_wants_decorations(prop, preference, wm.cfg.xdg_shell_server_side_deco)
 }
 

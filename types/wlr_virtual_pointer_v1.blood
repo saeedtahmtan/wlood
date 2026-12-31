@@ -131,7 +131,7 @@ pub fn create_virtual_pointer(mut mgr: Manager, seat_id: u64, output_id: u64) ->
     let axes: Vec<AxisSlot> = std.Vec.new()
     axes.push(empty_slot())
     axes.push(empty_slot())
-    mgr.pointers.push(VirtualPointer { id, seat_id, output_id, name: "wlr_virtual_pointer_v1".clone(), axes })
+    mgr.pointers.push(VirtualPointer { id, seat_id, output_id, name: "wlr_virtual_pointer_v1", axes })
     let ev = blank(EventKind.NewPointer, id)
     ev.seat_id = seat_id
     ev.output_id = output_id

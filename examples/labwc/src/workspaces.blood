@@ -137,22 +137,22 @@ pub fn workspaces_find(wm: wlood.compositor.wm.Wm, anchor: i64, name: str, wrap:
     if name == "" {
         return -1
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "current".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "current") {
         return anchor
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "last".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "last") {
         return wm.desktop_last
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "left".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "left") {
         return get_prev(anchor, count, wrap)
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "right".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "right") {
         return get_next(anchor, count, wrap)
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "left-occupied".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "left-occupied") {
         return get_prev_occupied(wm.clone(), anchor, wrap)
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "right-occupied".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "right-occupied") {
         return get_next_occupied(wm.clone(), anchor, wrap)
     }
     let (found, idx) = workspace_find_by_name(wm.cfg.desktops.clone(), name.clone())
@@ -339,15 +339,15 @@ pub fn handle_ext_workspace_activate(mut wm: wlood.compositor.wm.Wm, target: i64
 
 test "labwc workspaces: parse/find, prev/next wrap, occupied, switch+last, reconfigure shrink" {
     let wm = make_ws_wm()
-    assert parse_workspace_index("3".clone()) == 3
-    assert parse_workspace_index("3x".clone()) == 0
-    assert parse_workspace_index("-1".clone()) == 0
-    assert parse_workspace_index("ws".clone()) == 0
-    let (f1, i1) = workspace_find_by_name(wm.cfg.desktops.clone(), "2".clone())
+    assert parse_workspace_index("3") == 3
+    assert parse_workspace_index("3x") == 0
+    assert parse_workspace_index("-1") == 0
+    assert parse_workspace_index("ws") == 0
+    let (f1, i1) = workspace_find_by_name(wm.cfg.desktops.clone(), "2")
     assert f1 && i1 == 1
-    let (f2, i2) = workspace_find_by_name(wm.cfg.desktops.clone(), "gamma".clone())
+    let (f2, i2) = workspace_find_by_name(wm.cfg.desktops.clone(), "gamma")
     assert f2 && i2 == 2
-    let (f3, _i3) = workspace_find_by_name(wm.cfg.desktops.clone(), "nope".clone())
+    let (f3, _i3) = workspace_find_by_name(wm.cfg.desktops.clone(), "nope")
     assert !f3
     assert get_next(2, 4, true) == 3
     assert get_next(3, 4, true) == 0
@@ -359,10 +359,10 @@ test "labwc workspaces: parse/find, prev/next wrap, occupied, switch+last, recon
     assert get_prev_occupied(wm.clone(), 0, true) == 2
     assert get_next_occupied(wm.clone(), 0, false) == 2
     assert get_next_occupied(wm.clone(), 2, false) == -1
-    assert workspaces_find(wm.clone(), 0, "current".clone(), true) == 0
-    assert workspaces_find(wm.clone(), 0, "right-occupied".clone(), true) == 2
+    assert workspaces_find(wm.clone(), 0, "current", true) == 0
+    assert workspaces_find(wm.clone(), 0, "right-occupied", true) == 2
     // numeric names are indices first (1-based): "2" -> second workspace
-    assert workspaces_find(wm.clone(), 1, "2".clone(), true) == 1
+    assert workspaces_find(wm.clone(), 1, "2", true) == 1
     // switch_to: last tracked, focus follows to topmost non-omni
     let wm2 = wm.clone()
     wm2.now_ms = 0
@@ -377,8 +377,8 @@ test "labwc workspaces: parse/find, prev/next wrap, occupied, switch+last, recon
     let wm3 = wm.clone()
     wm3.desktop = 3
     wm3.cfg.desktops = std.Vec.new()
-    wm3.cfg.desktops.push("a".clone())
-    wm3.cfg.desktops.push("b".clone())
+    wm3.cfg.desktops.push("a")
+    wm3.cfg.desktops.push("b")
     workspaces_reconfigure(mut wm3)
     assert wm3.desktop == 0
     let i3 = wlood.compositor.wm.window_index(wm3.windows.clone(), 2)
@@ -388,20 +388,20 @@ test "labwc workspaces: parse/find, prev/next wrap, occupied, switch+last, recon
     assert w == 220 && bx == (220 - 86) / 2 && ty == 40
     assert h == 30 + 20 + 16
     let _ = suspend_all_views_on_current_workspace(wm.clone(), true)
-    assert workspaces_init(wm.clone(), "gamma".clone()) == 2
-    assert workspaces_init(wm.clone(), "nope".clone()) == 0
+    assert workspaces_init(wm.clone(), "gamma") == 2
+    assert workspaces_init(wm.clone(), "nope") == 0
 }
 
 fn make_ws_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     cfg.desktops = std.Vec.new()
-    cfg.desktops.push("alpha".clone())
-    cfg.desktops.push("beta".clone())
-    cfg.desktops.push("gamma".clone())
-    cfg.desktops.push("delta".clone())
+    cfg.desktops.push("alpha")
+    cfg.desktops.push("beta")
+    cfg.desktops.push("gamma")
+    cfg.desktops.push("delta")
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 500, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two", "two", 500, 0, 400, 300)
     let i2 = wlood.compositor.wm.window_index(wm.windows.clone(), 2)
     wm.windows[i2.to_u64()].desktop = 2
     wm.clone()

@@ -466,7 +466,7 @@ pub fn destroy_pad(mut pad: TabletPadV2) {
 }
 
 test "tablet v2 pad: enter, strip/ring, mode and feedback" {
-    let device = wlood.types.wlr_tablet_pad.init_tablet_pad(3, "Pad".clone(), 4, 1, 1)
+    let device = wlood.types.wlr_tablet_pad.init_tablet_pad(3, "Pad", 4, 1, 1)
     let buttons: Vec<u32> = std.Vec.new()
     buttons.push(0)
     buttons.push(1)
@@ -475,7 +475,7 @@ test "tablet v2 pad: enter, strip/ring, mode and feedback" {
     let rings: Vec<u32> = std.Vec.new()
     rings.push(0)
     wlood.types.wlr_tablet_pad.add_group(mut device, wlood.types.wlr_tablet_pad.new_group(move buttons, move strips, move rings, 2))
-    wlood.types.wlr_tablet_pad.add_path(mut device, "/dev/input/pad".clone())
+    wlood.types.wlr_tablet_pad.add_path(mut device, "/dev/input/pad")
     let pad = create_pad(1, 10, device)
     let padv2 = pad
     let ci = add_pad_client(mut padv2, 100, 7)
@@ -499,8 +499,8 @@ test "tablet v2 pad: enter, strip/ring, mode and feedback" {
     assert padv2.clients[0].events[4].kind == EV_STRIP && padv2.clients[0].events[4].stopped
     assert padv2.clients[0].events[5].kind == EV_RING && padv2.clients[0].events[5].position == 90.0
     assert padv2.clients[0].events[6].kind == EV_MODE_SWITCH && padv2.clients[0].events[6].mode == 1
-    button_feedback(mut padv2, 0, "zoom".clone(), 20)
-    ring_feedback(mut padv2, 0, "rotate".clone(), 21)
+    button_feedback(mut padv2, 0, "zoom", 20)
+    ring_feedback(mut padv2, 0, "rotate", 21)
     assert padv2.feedback_events.len() == 2
     assert send_leave(mut padv2, 500, 8, 30) == 0
     assert send_leave(mut padv2, 500, 7, 31) == 31

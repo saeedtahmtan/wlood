@@ -202,22 +202,22 @@ pub fn apply_mgpu_init(mut b: DrmBackend, renderer_ok: bool, texture_formats_ok:
 }
 
 test "drm backend: create caps, lifecycle, session active, dev change, mgpu sanitize" {
-    let b = create_backend(3, "/dev/dri/card0".clone(), "i915".clone(), false, "".clone())
+    let b = create_backend(3, "/dev/dri/card0", "i915", false, "")
     assert is_drm(b)
     assert get_drm_fd(b) == 3
     assert b.core.buffer_caps == 2
     assert b.driver_name == "i915"
     assert !can_commit(b)
-    let b2 = create_backend(4, "/dev/dri/card1".clone(), "amdgpu".clone(), true, "card0".clone())
+    let b2 = create_backend(4, "/dev/dri/card1", "amdgpu", true, "card0")
     assert get_parent_name(b2) == "card0"
-    let b3 = create_backend(5, "/dev/dri/card2".clone(), "nouveau".clone(), false, "".clone())
+    let b3 = create_backend(5, "/dev/dri/card2", "nouveau", false, "")
     start_backend(mut b3)
     assert b3.started
     // session pause disconnects connected connectors
-    let c1 = wlood.backend.drm.drm.new_connector(11, "HDMI-A-1".clone())
+    let c1 = wlood.backend.drm.drm.new_connector(11, "HDMI-A-1")
     c1.status = wlood.backend.drm.drm.CONN_CONNECTED
     c1.has_output = true
-    let c2 = wlood.backend.drm.drm.new_connector(12, "DP-1".clone())
+    let c2 = wlood.backend.drm.drm.new_connector(12, "DP-1")
     b3.connectors.push(c1)
     b3.connectors.push(c2)
     let gone = handle_session_active(mut b3, false)
@@ -241,7 +241,7 @@ test "drm backend: create caps, lifecycle, session active, dev change, mgpu sani
     assert !wlood.render.drm_format_set.set_has(clean, wlood.render.drm_fourcc.XRGB8888, wlood.backend.drm.fb.MOD_INVALID)
     assert wlood.render.drm_format_set.set_has(clean, wlood.render.drm_fourcc.XRGB8888, 0)
     // mgpu fallback sanitizes planes and stays single-GPU
-    let b4 = create_backend(6, "/dev/dri/card1".clone(), "amdgpu".clone(), true, "card0".clone())
+    let b4 = create_backend(6, "/dev/dri/card1", "amdgpu", true, "card0")
     let pl = wlood.backend.drm.drm.new_plane()
     pl.formats = wlood.render.drm_format_set.new_set()
     wlood.render.drm_format_set.set_add(mut pl.formats, wlood.render.drm_fourcc.XRGB8888, wlood.backend.drm.fb.MOD_INVALID)

@@ -109,9 +109,9 @@ pub struct UdevRecord {
 
 pub fn new_udev_record() -> UdevRecord {
     UdevRecord {
-        sysname: "".clone(), devnode: "".clone(), action: "".clone(),
-        seat: "".clone(), devnum: 0,
-        hotplug: "".clone(), lease: "".clone(), connector: "".clone(), property: "".clone(),
+        sysname: "", devnode: "", action: "",
+        seat: "", devnum: 0,
+        hotplug: "", lease: "", connector: "", property: "",
     }
 }
 
@@ -160,7 +160,7 @@ pub fn handle_udev_record(s: Session, rec: UdevRecord) -> (i64, i64, i64, u64, u
     if !is_drm_card(rec.sysname) || rec.action.len() == 0 || rec.devnode.len() == 0 {
         return skip
     }
-    let seat = if rec.seat.len() > 0 { rec.seat.clone() } else { "seat0".clone() }
+    let seat = if rec.seat.len() > 0 { rec.seat.clone() } else { "seat0" }
     if s.seat.len() > 0 && s.seat != seat {
         return skip
     }
@@ -244,14 +244,14 @@ pub fn split_colon(s: str) -> Vec<str> {
     while i < bytes.len() {
         let c = bytes[i]
         if c == 58 {
-            out.push(try { std.text.from_utf8_slice(cur.view_of())? } catch { _ => "".clone() })
+            out.push(try { std.text.from_utf8_slice(cur.view_of())? } catch { _ => "" })
             cur.clear()
         } else {
             cur.push(c)
         }
         i = i + 1
     }
-    out.push(try { std.text.from_utf8_slice(cur.view_of())? } catch { _ => "".clone() })
+    out.push(try { std.text.from_utf8_slice(cur.view_of())? } catch { _ => "" })
     out
 }
 
@@ -334,7 +334,7 @@ pub fn active_vt_hardware(fd: i32) -> (bool, i64) needs { wlood.util.drm.DrmShim
 }
 
 test "session: is_drm_card, udev dispatch, change events, find-gpus records" {
-    let s = new_session("seat0".clone())
+    let s = new_session("seat0")
     assert is_drm_card("card0")
     assert is_drm_card("card12")
     assert !is_drm_card("card")
@@ -347,63 +347,63 @@ test "session: is_drm_card, udev dispatch, change events, find-gpus records" {
     let (act, dis) = seat_disabled(mut s)
     assert !act && dis && !s.active
     // register + duplicate add skipped
-    register_device(mut s, 7, 70, 1001, "/dev/dri/card0".clone())
+    register_device(mut s, 7, 70, 1001, "/dev/dri/card0")
     assert s.devices.len() == 1
     let rec = new_udev_record()
-    rec.sysname = "card0".clone()
-    rec.devnode = "/dev/dri/card0".clone()
-    rec.action = "add".clone()
+    rec.sysname = "card0"
+    rec.devnode = "/dev/dri/card0"
+    rec.action = "add"
     rec.devnum = 1001
     let (a1, _, _, _, _) = handle_udev_record(s, rec)
     assert a1 == ACTION_SKIP
     let rec2 = new_udev_record()
-    rec2.sysname = "card1".clone()
-    rec2.devnode = "/dev/dri/card1".clone()
-    rec2.action = "add".clone()
+    rec2.sysname = "card1"
+    rec2.devnode = "/dev/dri/card1"
+    rec2.action = "add"
     rec2.devnum = 1002
     let (a2, _, _, _, _) = handle_udev_record(s, rec2)
     assert a2 == ACTION_ADD_CARD
     // seat mismatch and non-drm skipped
     let rec3 = new_udev_record()
-    rec3.sysname = "card1".clone()
-    rec3.devnode = "/dev/dri/card1".clone()
-    rec3.action = "add".clone()
-    rec3.seat = "seat1".clone()
+    rec3.sysname = "card1"
+    rec3.devnode = "/dev/dri/card1"
+    rec3.action = "add"
+    rec3.seat = "seat1"
     rec3.devnum = 1003
     let (a3, _, _, _, _) = handle_udev_record(s, rec3)
     assert a3 == ACTION_SKIP
     // change with hotplug ids
     let rec4 = new_udev_record()
-    rec4.sysname = "card0".clone()
-    rec4.devnode = "/dev/dri/card0".clone()
-    rec4.action = "change".clone()
+    rec4.sysname = "card0"
+    rec4.devnode = "/dev/dri/card0"
+    rec4.action = "change"
     rec4.devnum = 1001
-    rec4.hotplug = "1".clone()
-    rec4.connector = "42".clone()
-    rec4.property = "7".clone()
+    rec4.hotplug = "1"
+    rec4.connector = "42"
+    rec4.property = "7"
     let (a4, idx4, t4, conn4, prop4) = handle_udev_record(s, rec4)
     assert a4 == ACTION_DEVICE_CHANGE && idx4 == 0 && t4 == DEV_CHANGE_HOTPLUG && conn4 == 42 && prop4 == 7
     // lease change
     let rec5 = new_udev_record()
-    rec5.sysname = "card0".clone()
-    rec5.devnode = "/dev/dri/card0".clone()
-    rec5.action = "change".clone()
+    rec5.sysname = "card0"
+    rec5.devnode = "/dev/dri/card0"
+    rec5.action = "change"
     rec5.devnum = 1001
-    rec5.lease = "1".clone()
+    rec5.lease = "1"
     let (a5, _, t5, _, _) = handle_udev_record(s, rec5)
     assert a5 == ACTION_DEVICE_CHANGE && t5 == DEV_CHANGE_LEASE
     // remove unknown device skipped; known removed
     let rec6 = new_udev_record()
-    rec6.sysname = "card9".clone()
-    rec6.devnode = "/dev/dri/card9".clone()
-    rec6.action = "remove".clone()
+    rec6.sysname = "card9"
+    rec6.devnode = "/dev/dri/card9"
+    rec6.action = "remove"
     rec6.devnum = 9999
     let (a6, _, _, _, _) = handle_udev_record(s, rec6)
     assert a6 == ACTION_SKIP
     let rec7 = new_udev_record()
-    rec7.sysname = "card0".clone()
-    rec7.devnode = "/dev/dri/card0".clone()
-    rec7.action = "remove".clone()
+    rec7.sysname = "card0"
+    rec7.devnode = "/dev/dri/card0"
+    rec7.action = "remove"
     rec7.devnum = 1001
     let (a7, idx7, _, _, _) = handle_udev_record(s, rec7)
     assert a7 == ACTION_DEVICE_REMOVE && idx7 == 0
@@ -413,7 +413,7 @@ test "session: is_drm_card, udev dispatch, change events, find-gpus records" {
     let (closed2, _) = close_device(mut s, 70)
     assert !closed2
     // explicit GPU list
-    let parts = split_colon("/dev/dri/card0:/dev/dri/card1".clone())
+    let parts = split_colon("/dev/dri/card0:/dev/dri/card1")
     assert parts.len() == 2 && parts[1] == "/dev/dri/card1"
     let oks: Vec<bool> = std.Vec.new()
     oks.push(true)
@@ -422,8 +422,8 @@ test "session: is_drm_card, udev dispatch, change events, find-gpus records" {
     assert found.len() == 1 && found[0] == "/dev/dri/card0"
     // boot-first ordering swaps primary to slot 0
     let paths: Vec<str> = std.Vec.new()
-    paths.push("/dev/dri/card0".clone())
-    paths.push("/dev/dri/card1".clone())
+    paths.push("/dev/dri/card0")
+    paths.push("/dev/dri/card1")
     let boot: Vec<bool> = std.Vec.new()
     boot.push(false)
     boot.push(true)
@@ -434,6 +434,6 @@ test "session: is_drm_card, udev dispatch, change events, find-gpus records" {
     assert wait_remaining_ms(1000, 11000) == 0
     assert wait_remaining_ms(1000, 99999) == 0
     // destroy closes all devices
-    register_device(mut s, 8, 80, 1002, "/dev/dri/card1".clone())
+    register_device(mut s, 8, 80, 1002, "/dev/dri/card1")
     assert destroy_session(mut s) == 1 && s.destroyed && s.devices.len() == 0
 }

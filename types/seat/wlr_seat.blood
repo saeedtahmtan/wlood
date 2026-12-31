@@ -246,7 +246,7 @@ pub fn new_event(kind: EventKind, client_id: u64, surface_id: u64, serial: u32) 
         depressed: 0, latched: 0, locked: 0, group: 0,
         rate: 0, delay: 0, keymap_format: 0, keymap_fd: -1, keymap_size: 0,
         grab_impl: 0, hotspot_x: 0, hotspot_y: 0, old_surface_id: 0,
-        keycodes: std.Vec.new(), name: "".clone(),
+        keycodes: std.Vec.new(), name: "",
     }
 }
 
@@ -729,8 +729,8 @@ test "seat: client bind/release, serial ringset, capabilities" {
 
 test "seat: devices imply capabilities; focus adopts bound client" {
     let seat = create_seat(1, "s")
-    add_device(mut seat, InputDevice { id: 1, kind: InputDeviceKind.Keyboard, name: "kb".clone(), vendor: 1, product: 2 })
-    add_device(mut seat, InputDevice { id: 2, kind: InputDeviceKind.Pointer, name: "mouse".clone(), vendor: 0, product: 0 })
+    add_device(mut seat, InputDevice { id: 1, kind: InputDeviceKind.Keyboard, name: "kb", vendor: 1, product: 2 })
+    add_device(mut seat, InputDevice { id: 2, kind: InputDeviceKind.Pointer, name: "mouse", vendor: 0, product: 0 })
     assert capabilities_for_devices(seat) == (CAP_KEYBOARD | CAP_POINTER)
     remove_device(mut seat, 1)
     assert capabilities_for_devices(seat) == CAP_POINTER

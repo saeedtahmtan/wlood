@@ -25,7 +25,7 @@ pub struct Value {
 }
 
 fn bare(kind: i64) -> Value {
-    Value { kind, b: false, n: 0.0, s: "".clone(), arr: std.Vec.new(), keys: std.Vec.new(), vals: std.Vec.new() }
+    Value { kind, b: false, n: 0.0, s: "", arr: std.Vec.new(), keys: std.Vec.new(), vals: std.Vec.new() }
 }
 
 fn skip_ws(data: [u8], pos0: u64) -> u64 {
@@ -60,7 +60,7 @@ fn parse_string(data: Vec<u8>, pos0: u64) -> (u64, str, bool) {
         }
         if c == 92 {
             if pos >= data.len() {
-                return (pos, "".clone(), false)
+                return (pos, "", false)
             }
             let e = data[pos]
             pos = pos + 1
@@ -89,13 +89,13 @@ fn parse_string(data: Vec<u8>, pos0: u64) -> (u64, str, bool) {
                         out.push(63)
                     }
                 }
-                _ => return (pos, "".clone(), false),
+                _ => return (pos, "", false),
             }
         } else {
             out.push(c)
         }
     }
-    (pos, "".clone(), false)
+    (pos, "", false)
 }
 
 fn parse_number(data: Vec<u8>, pos0: u64) -> (u64, Value, bool) {
@@ -258,7 +258,7 @@ pub fn as_str(v: Value) -> str {
     if v.kind == KIND_STR {
         v.s.clone()
     } else {
-        "".clone()
+        ""
     }
 }
 

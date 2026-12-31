@@ -89,10 +89,10 @@ pub fn resistance_move_apply(wm: wlood.compositor.wm.Wm, view_id: u64, x_in: i64
     let origin = wlood.compositor.wm.Rect { x: view.x, y: view.y, w: view.w, h: view.h }
     let next_edges = wlood.examples.labwc.src.edges.edges_initialize()
     if wm.cfg.screen_edge_strength != 0 {
-        next_edges = wlood.examples.labwc.src.edges.edges_find_outputs(wm.clone(), view_id, origin.clone(), target.clone(), wm.cfg.screen_edge_strength, next_edges.clone())
+        next_edges = wlood.examples.labwc.src.edges.edges_find_outputs(wm.clone(), view_id, origin, target, wm.cfg.screen_edge_strength, next_edges.clone())
     }
     if wm.cfg.window_edge_strength != 0 {
-        next_edges = wlood.examples.labwc.src.edges.edges_find_neighbors(wm.clone(), view_id, origin.clone(), target.clone(), wm.cfg.window_edge_strength, true, next_edges.clone())
+        next_edges = wlood.examples.labwc.src.edges.edges_find_neighbors(wm.clone(), view_id, origin, target, wm.cfg.window_edge_strength, true, next_edges.clone())
     }
     wlood.examples.labwc.src.edges.edges_adjust_move_coords(wm.clone(), view.clone(), next_edges.clone(), x_in, y_in)
 }
@@ -101,23 +101,23 @@ pub fn resistance_move_apply(wm: wlood.compositor.wm.Wm, view_id: u64, x_in: i64
 pub fn resistance_resize_apply(mut wm: wlood.compositor.wm.Wm, view_id: u64, resize_edges: i64, geom_in: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
     let wi = wlood.compositor.wm.window_index(wm.windows.clone(), view_id)
     if wi < 0 {
-        return geom_in.clone()
+        return geom_in
     }
     let view = wm.windows[wi.to_u64()].clone()
     if view.shaded || view.fullscreen {
-        return geom_in.clone()
+        return geom_in
     }
     let origin = wlood.examples.labwc.src.snap_constraints.snap_constraints_effective(wm.snap_state.clone(), wm.clone(), view_id, resize_edges)
     let next_edges = wlood.examples.labwc.src.edges.edges_initialize()
     if wm.cfg.screen_edge_strength != 0 {
-        next_edges = wlood.examples.labwc.src.edges.edges_find_outputs(wm.clone(), view_id, origin.clone(), geom_in.clone(), wm.cfg.screen_edge_strength, next_edges.clone())
+        next_edges = wlood.examples.labwc.src.edges.edges_find_outputs(wm.clone(), view_id, origin, geom_in, wm.cfg.screen_edge_strength, next_edges.clone())
     }
     if wm.cfg.window_edge_strength != 0 {
-        next_edges = wlood.examples.labwc.src.edges.edges_find_neighbors(wm.clone(), view_id, origin.clone(), geom_in.clone(), wm.cfg.window_edge_strength, true, next_edges.clone())
+        next_edges = wlood.examples.labwc.src.edges.edges_find_neighbors(wm.clone(), view_id, origin, geom_in, wm.cfg.window_edge_strength, true, next_edges.clone())
     }
-    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geom_in.clone())
-    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted.clone())
-    adjusted.clone()
+    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geom_in)
+    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted)
+    adjusted
 }
 
 test "labwc resistance: check_edge entry resistance + unsnap threshold" {

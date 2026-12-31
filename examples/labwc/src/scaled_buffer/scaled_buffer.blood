@@ -35,7 +35,7 @@ pub fn scaled_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u6
     ScaledBuffer {
         scene_node: node, cache: std.Vec.new(), active_scale: 0.0,
         width: 0, height: 0, drop_buffer, kind: kind.clone(),
-        img: wlood.examples.labwc.src.img.img.lab_img_copy(wlood.examples.labwc.src.img.img.lab_img_load(0, "".clone())),
+        img: wlood.examples.labwc.src.img.img.lab_img_copy(wlood.examples.labwc.src.img.img.lab_img_load(0, "")),
         img_w: 0, img_h: 0,
     }
 }
@@ -202,7 +202,7 @@ pub fn scaled_buffer_destroy(mut s: wlood.types.scene.wlr_scene.Scene, mut sb: S
 test "labwc scaled_buffer: cache hit, LRU, request_update clears" {
     provide { std.os.Libc, wlood.util.fdpass.FdPass } {
     let s = wlood.types.scene.wlr_scene.create_scene(0xff000000)
-    let sb = scaled_buffer_create(mut s, s.root, "img".clone(), true)
+    let sb = scaled_buffer_create(mut s, s.root, "img", true)
     // synthetic 2x2 red image
     sb.img = wlood.examples.labwc.src.img.img.LabImg {
         kind: wlood.examples.labwc.src.img.img.IMG_PNG, w: 2, h: 2,

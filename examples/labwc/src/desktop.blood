@@ -171,7 +171,7 @@ pub fn desktop_arrange_all_views(mut wm: wlood.compositor.wm.Wm) {
                 idx = idx + 1
                 continue
             }
-            wm.windows[idx].tiled_region_name = "".clone()
+            wm.windows[idx].tiled_region_name = ""
         }
         if t.maximized {
             let (ml, mt, mr, mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), t.clone())
@@ -364,8 +364,8 @@ test "labwc desktop: focus raise/delay, topmost, arrange snapped, cursor context
 fn make_desktop_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 600, 100, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 3, "Three".clone(), "three".clone(), 1000, 60, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two", "two", 600, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 3, "Three", "three", 1000, 60, 400, 300)
     wm.clone()
 }

@@ -120,7 +120,7 @@ pub struct CycleOsdClassicItem {
 pub fn create_fields_scene(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, layout: ClassicLayout, row_y: i64) -> Vec<(i64, i64, i64, i64, bool, str)> {
     let cfg = wm.cfg.clone()
     let fields = switcher_fields(wm.clone())
-    let cols = field_columns(layout.clone(), cfg.clone(), fields.clone())
+    let cols = field_columns(layout.clone(), cfg, fields.clone())
     let out: Vec<(i64, i64, i64, i64, bool, str)> = std.Vec.new()
     let fi = 0u64
     while fi < fields.len() {
@@ -128,7 +128,7 @@ pub fn create_fields_scene(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.
         let (fx, fw) = cols[fi]
         if field.content == wlood.examples.labwc.src.cycle.osd_field.LAB_FIELD_ICON {
             let icon_sz = if fw < layout.icon_size { fw } else { layout.icon_size }
-            out.push((fx, row_y + (layout.item_height - icon_sz) / 2, icon_sz, icon_sz, true, "".clone()))
+            out.push((fx, row_y + (layout.item_height - icon_sz) / 2, icon_sz, icon_sz, true, ""))
         } else {
             let text = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_get_content(field.clone(), wm.clone(), win.clone())
             if text.len() > 0 {
@@ -160,13 +160,13 @@ test "labwc osd_classic: box sizing, visible clamp, field columns, centered" {
     assert workspace_header_x(lay.clone(), 100) == 250
     let (sx, _sy, sw, _sh) = scrollbar_area(lay.clone())
     assert sx == 585 && sw == 10
-    assert cycle_osd_classic_update([5u64, 6, 7].clone(), 6) == 1
+    assert cycle_osd_classic_update([5u64, 6, 7], 6) == 1
     let _ = mini(1, 2)
 }
 
 fn make_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 0, 0, 400, 300)
     wm.clone()
 }

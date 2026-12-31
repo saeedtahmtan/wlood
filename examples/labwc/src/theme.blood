@@ -91,29 +91,29 @@ fn atoi_from(s: str) -> i64 {
 
 pub fn named_color(name: str) -> (bool, (f64, f64, f64, f64)) {
     let table: Vec<(str, u32)> = std.Vec.new()
-    table.push(("black".clone(), 0x000000u32))
-    table.push(("white".clone(), 0xFFFFFFu32))
-    table.push(("red".clone(), 0xFF0000u32))
-    table.push(("green".clone(), 0x008000u32))
-    table.push(("blue".clone(), 0x0000FFu32))
-    table.push(("gray".clone(), 0x808080u32))
-    table.push(("grey".clone(), 0x808080u32))
-    table.push(("yellow".clone(), 0xFFFF00u32))
-    table.push(("cyan".clone(), 0x00FFFFu32))
-    table.push(("magenta".clone(), 0xFF00FFu32))
-    table.push(("orange".clone(), 0xFFA500u32))
-    table.push(("purple".clone(), 0x800080u32))
-    table.push(("pink".clone(), 0xFFC0CBu32))
-    table.push(("brown".clone(), 0xA52A2Au32))
-    table.push(("silver".clone(), 0xC0C0C0u32))
-    table.push(("maroon".clone(), 0x800000u32))
-    table.push(("olive".clone(), 0x808000u32))
-    table.push(("lime".clone(), 0x00FF00u32))
-    table.push(("aqua".clone(), 0x00FFFFu32))
-    table.push(("teal".clone(), 0x008080u32))
-    table.push(("navy".clone(), 0x000080u32))
-    table.push(("fuchsia".clone(), 0xFF00FFu32))
-    table.push(("transparent".clone(), 0x000000u32))
+    table.push(("black", 0x000000u32))
+    table.push(("white", 0xFFFFFFu32))
+    table.push(("red", 0xFF0000u32))
+    table.push(("green", 0x008000u32))
+    table.push(("blue", 0x0000FFu32))
+    table.push(("gray", 0x808080u32))
+    table.push(("grey", 0x808080u32))
+    table.push(("yellow", 0xFFFF00u32))
+    table.push(("cyan", 0x00FFFFu32))
+    table.push(("magenta", 0xFF00FFu32))
+    table.push(("orange", 0xFFA500u32))
+    table.push(("purple", 0x800080u32))
+    table.push(("pink", 0xFFC0CBu32))
+    table.push(("brown", 0xA52A2Au32))
+    table.push(("silver", 0xC0C0C0u32))
+    table.push(("maroon", 0x800000u32))
+    table.push(("olive", 0x808000u32))
+    table.push(("lime", 0x00FF00u32))
+    table.push(("aqua", 0x00FFFFu32))
+    table.push(("teal", 0x008080u32))
+    table.push(("navy", 0x000080u32))
+    table.push(("fuchsia", 0xFF00FFu32))
+    table.push(("transparent", 0x000000u32))
     for (n, argb) in table.view_of() {
         if wlodash_eq_ci(n.clone(), name.clone()) {
             if n == "transparent" {
@@ -213,10 +213,10 @@ fn lower_ascii(s: str) -> str {
 }
 
 pub fn parse_justification(text: str) -> i64 {
-    if wlodash_eq_ci(text.clone(), "Center".clone()) {
+    if wlodash_eq_ci(text.clone(), "Center") {
         return JUSTIFY_CENTER
     }
-    if wlodash_eq_ci(text.clone(), "Right".clone()) {
+    if wlodash_eq_ci(text.clone(), "Right") {
         return JUSTIFY_RIGHT
     }
     JUSTIFY_LEFT
@@ -315,29 +315,29 @@ fn some_col(c: (f64, f64, f64, f64)) -> Option<(f64, f64, f64, f64)> {
 fn mk_window(bg_hex: str, shadow: i64, shadow_hex: str) -> WindowTheme {
     WindowTheme {
         title_bg: TitleBg { gradient: LAB_GRADIENT_NONE, color: col(bg_hex.clone()), color_split_to: .None, color_to: .None, color_to_split_to: .None },
-        border_color: col("#aaaaaa".clone()),
-        label_text_color: col("#000000".clone()),
+        border_color: col("#aaaaaa"),
+        label_text_color: col("#000000"),
         shadow_size: shadow,
         shadow_color: col(shadow_hex.clone()),
-        button_unpressed: col("#000000".clone()),
+        button_unpressed: col("#000000"),
     }
 }
 
 pub fn theme_builtin() -> Theme {
     let window: Vec<WindowTheme> = std.Vec.new()
-    window.push(mk_window("#f6f5f4".clone(), 40, "#00000040".clone()))
-    window.push(mk_window("#e1dedb".clone(), 60, "#00000060".clone()))
+    window.push(mk_window("#f6f5f4", 40, "#00000040"))
+    window.push(mk_window("#e1dedb", 60, "#00000060"))
     Theme {
         border_width: 1,
         titlebar_height: 0,
         window_titlebar_padding_width: 0,
         window_titlebar_padding_height: 0,
-        window_toggled_keybinds_color: col("#ff0000".clone()),
+        window_toggled_keybinds_color: col("#ff0000"),
         window_label_text_justify: JUSTIFY_CENTER,
         window_button_width: 26,
         window_button_height: 26,
         window_button_spacing: 0,
-        window_button_hover_bg_color: col("#80808020".clone()),
+        window_button_hover_bg_color: col("#80808020"),
         window_button_hover_bg_corner_radius: 0,
         window: window.clone(),
         menu_overlap_x: 0,
@@ -348,25 +348,25 @@ pub fn theme_builtin() -> Theme {
         menu_border_color: .None,
         menu_items_padding_x: 7,
         menu_items_padding_y: 4,
-        menu_items_bg_color: col("#fcfbfa".clone()),
-        menu_items_text_color: col("#000000".clone()),
-        menu_items_active_bg_color: col("#e1dedb".clone()),
-        menu_items_active_text_color: col("#000000".clone()),
+        menu_items_bg_color: col("#fcfbfa"),
+        menu_items_text_color: col("#000000"),
+        menu_items_active_bg_color: col("#e1dedb"),
+        menu_items_active_text_color: col("#000000"),
         menu_separator_line_thickness: 1,
         menu_separator_padding_width: 6,
         menu_separator_padding_height: 3,
-        menu_separator_color: col("#888888".clone()),
-        menu_title_bg_color: col("#589bda".clone()),
+        menu_separator_color: col("#888888"),
+        menu_title_bg_color: col("#589bda"),
         menu_title_text_justify: JUSTIFY_CENTER,
-        menu_title_text_color: col("#ffffff".clone()),
+        menu_title_text_color: col("#ffffff"),
         menu_item_height: 0,
         menu_header_height: 0,
         osd_bg_color: .None,
         osd_border_width: -2147483648,
         osd_border_color: .None,
         osd_label_text_color: .None,
-        snapping_overlay_region_bg: col("#8080b380".clone()),
-        snapping_overlay_edge_bg: col("#8080b380".clone()),
+        snapping_overlay_region_bg: col("#8080b380"),
+        snapping_overlay_edge_bg: col("#8080b380"),
         snapping_overlay_region_bg_enabled: true,
         snapping_overlay_edge_bg_enabled: true,
         snapping_overlay_region_border_enabled: false,
@@ -386,13 +386,13 @@ pub fn get_titlebar_height(theme: Theme) -> i64 {
 pub fn fill_background_colors(bg_in: TitleBg) -> TitleBg {
     let bg = bg_in.clone()
     if bg.color_split_to.is_none() {
-        bg.color_split_to = bg.color_to.clone()
+        bg.color_split_to = bg.color_to
     }
     if bg.color_to.is_none() {
-        bg.color_to = some_col(bg.color.clone())
+        bg.color_to = some_col(bg.color)
     }
     if bg.color_to_split_to.is_none() {
-        bg.color_to_split_to = bg.color_to.clone()
+        bg.color_to_split_to = bg.color_to
     }
     bg.clone()
 }
@@ -418,19 +418,19 @@ pub fn post_processing(theme_in: Theme, font_heights: (i64, i64, i64), cfg: wloo
         theme.menu_border_width = theme.border_width
     }
     if theme.menu_border_color.is_none() {
-        theme.menu_border_color = some_col(theme.window[1u64].border_color.clone())
+        theme.menu_border_color = some_col(theme.window[1u64].border_color)
     }
     if theme.osd_bg_color.is_none() {
-        theme.osd_bg_color = some_col(theme.window[1u64].title_bg.color.clone())
+        theme.osd_bg_color = some_col(theme.window[1u64].title_bg.color)
     }
     if theme.osd_border_width == -2147483648 {
         theme.osd_border_width = theme.border_width
     }
     if theme.osd_label_text_color.is_none() {
-        theme.osd_label_text_color = some_col(theme.window[1u64].label_text_color.clone())
+        theme.osd_label_text_color = some_col(theme.window[1u64].label_text_color)
     }
     if theme.osd_border_color.is_none() {
-        theme.osd_border_color = theme.osd_label_text_color.clone()
+        theme.osd_border_color = theme.osd_label_text_color
     }
     // corner radius clamp lives in cfg (rc.corner_radius)
     let _ = cfg
@@ -450,25 +450,25 @@ pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
     } else if key == "window.titlebar.padding.height" {
         theme.window_titlebar_padding_height = get_int_if_positive(value.clone())
     } else if key == "window.active.border.color" {
-        theme.window[1u64].border_color = parse_color_or(value.clone(), theme.window[1u64].border_color.clone())
+        theme.window[1u64].border_color = parse_color_or(value.clone(), theme.window[1u64].border_color)
     } else if key == "window.inactive.border.color" {
-        theme.window[0u64].border_color = parse_color_or(value.clone(), theme.window[0u64].border_color.clone())
+        theme.window[0u64].border_color = parse_color_or(value.clone(), theme.window[0u64].border_color)
     } else if key == "border.color" {
         let (ok, c) = parse_color(value.clone())
         if ok {
-            theme.window[1u64].border_color = c.clone()
-            theme.window[0u64].border_color = c.clone()
+            theme.window[1u64].border_color = c
+            theme.window[0u64].border_color = c
         }
     } else if key == "window.active.indicator.toggled-keybind.color" {
-        theme.window_toggled_keybinds_color = parse_color_or(value.clone(), theme.window_toggled_keybinds_color.clone())
+        theme.window_toggled_keybinds_color = parse_color_or(value.clone(), theme.window_toggled_keybinds_color)
     } else if key == "window.active.title.bg" {
         theme.window[1u64].title_bg.gradient = parse_gradient(value.clone())
     } else if key == "window.inactive.title.bg" {
         theme.window[0u64].title_bg.gradient = parse_gradient(value.clone())
     } else if key == "window.active.title.bg.color" {
-        theme.window[1u64].title_bg.color = parse_color_or(value.clone(), theme.window[1u64].title_bg.color.clone())
+        theme.window[1u64].title_bg.color = parse_color_or(value.clone(), theme.window[1u64].title_bg.color)
     } else if key == "window.inactive.title.bg.color" {
-        theme.window[0u64].title_bg.color = parse_color_or(value.clone(), theme.window[0u64].title_bg.color.clone())
+        theme.window[0u64].title_bg.color = parse_color_or(value.clone(), theme.window[0u64].title_bg.color)
     } else if key == "window.active.title.bg.color.splitTo" {
         theme.window[1u64].title_bg.color_split_to = opt_parse_color(value.clone())
     } else if key == "window.inactive.title.bg.color.splitTo" {
@@ -482,9 +482,9 @@ pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
     } else if key == "window.inactive.title.bg.colorTo.splitTo" {
         theme.window[0u64].title_bg.color_to_split_to = opt_parse_color(value.clone())
     } else if key == "window.active.label.text.color" {
-        theme.window[1u64].label_text_color = parse_color_or(value.clone(), theme.window[1u64].label_text_color.clone())
+        theme.window[1u64].label_text_color = parse_color_or(value.clone(), theme.window[1u64].label_text_color)
     } else if key == "window.inactive.label.text.color" {
-        theme.window[0u64].label_text_color = parse_color_or(value.clone(), theme.window[0u64].label_text_color.clone())
+        theme.window[0u64].label_text_color = parse_color_or(value.clone(), theme.window[0u64].label_text_color)
     } else if key == "window.label.text.justify" {
         theme.window_label_text_justify = parse_justification(value.clone())
     } else if key == "window.button.width" {
@@ -500,7 +500,7 @@ pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
     } else if key == "window.button.spacing" {
         theme.window_button_spacing = get_int_if_positive(value.clone())
     } else if key == "window.button.hover.bg.color" {
-        theme.window_button_hover_bg_color = parse_color_or(value.clone(), theme.window_button_hover_bg_color.clone())
+        theme.window_button_hover_bg_color = parse_color_or(value.clone(), theme.window_button_hover_bg_color)
     } else if key == "window.button.hover.bg.corner-radius" {
         theme.window_button_hover_bg_corner_radius = get_int_if_positive(value.clone())
     } else if key == "window.active.shadow.size" {
@@ -508,9 +508,9 @@ pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
     } else if key == "window.inactive.shadow.size" {
         theme.window[0u64].shadow_size = get_int_if_positive(value.clone())
     } else if key == "window.active.shadow.color" {
-        theme.window[1u64].shadow_color = parse_color_or(value.clone(), theme.window[1u64].shadow_color.clone())
+        theme.window[1u64].shadow_color = parse_color_or(value.clone(), theme.window[1u64].shadow_color)
     } else if key == "window.inactive.shadow.color" {
-        theme.window[0u64].shadow_color = parse_color_or(value.clone(), theme.window[0u64].shadow_color.clone())
+        theme.window[0u64].shadow_color = parse_color_or(value.clone(), theme.window[0u64].shadow_color)
     } else if key == "menu.overlap.x" {
         theme.menu_overlap_x = atoi_from(value.clone())
     } else if key == "menu.overlap.y" {
@@ -528,13 +528,13 @@ pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
     } else if key == "menu.items.padding.y" {
         theme.menu_items_padding_y = get_int_if_positive(value.clone())
     } else if key == "menu.items.bg.color" {
-        theme.menu_items_bg_color = parse_color_or(value.clone(), theme.menu_items_bg_color.clone())
+        theme.menu_items_bg_color = parse_color_or(value.clone(), theme.menu_items_bg_color)
     } else if key == "menu.items.text.color" {
-        theme.menu_items_text_color = parse_color_or(value.clone(), theme.menu_items_text_color.clone())
+        theme.menu_items_text_color = parse_color_or(value.clone(), theme.menu_items_text_color)
     } else if key == "menu.items.active.bg.color" {
-        theme.menu_items_active_bg_color = parse_color_or(value.clone(), theme.menu_items_active_bg_color.clone())
+        theme.menu_items_active_bg_color = parse_color_or(value.clone(), theme.menu_items_active_bg_color)
     } else if key == "menu.items.active.text.color" {
-        theme.menu_items_active_text_color = parse_color_or(value.clone(), theme.menu_items_active_text_color.clone())
+        theme.menu_items_active_text_color = parse_color_or(value.clone(), theme.menu_items_active_text_color)
     } else if key == "menu.separator.width" {
         theme.menu_separator_line_thickness = get_int_if_positive(value.clone())
     } else if key == "menu.separator.padding.width" {
@@ -542,11 +542,11 @@ pub fn theme_entry(theme_in: Theme, key: str, value: str) -> (Theme, bool) {
     } else if key == "menu.separator.padding.height" {
         theme.menu_separator_padding_height = get_int_if_positive(value.clone())
     } else if key == "menu.separator.color" {
-        theme.menu_separator_color = parse_color_or(value.clone(), theme.menu_separator_color.clone())
+        theme.menu_separator_color = parse_color_or(value.clone(), theme.menu_separator_color)
     } else if key == "menu.title.bg.color" {
-        theme.menu_title_bg_color = parse_color_or(value.clone(), theme.menu_title_bg_color.clone())
+        theme.menu_title_bg_color = parse_color_or(value.clone(), theme.menu_title_bg_color)
     } else if key == "menu.title.text.color" {
-        theme.menu_title_text_color = parse_color_or(value.clone(), theme.menu_title_text_color.clone())
+        theme.menu_title_text_color = parse_color_or(value.clone(), theme.menu_title_text_color)
     } else {
         recognized = false
     }
@@ -558,7 +558,7 @@ fn parse_color_or(text: str, fallback: (f64, f64, f64, f64)) -> (f64, f64, f64, 
     if ok {
         return c
     }
-    fallback.clone()
+    fallback
 }
 
 fn opt_parse_color(text: str) -> Option<(f64, f64, f64, f64)> {
@@ -672,7 +672,7 @@ pub fn parse_config_line(line: str) -> (str, str) {
         i = i + 1
     }
     if colon < 0 {
-        return (strip_ws(line.clone()), "".clone())
+        return (strip_ws(line.clone()), "")
     }
     (strip_ws(str.from_utf8_lossy(bytes[0 .. colon.to_u64()])), strip_ws(str.from_utf8_lossy(bytes[(colon + 1).to_u64() ..])))
 }
@@ -746,44 +746,44 @@ pub fn theme_finish() -> bool {
 }
 
 test "labwc theme: hex parse incl shorthand/alpha/premultiply, named+rgb, gradient, builtin+entry+post" {
-    let (ok1, c1) = parse_hexstr("#e1dedb".clone())
+    let (ok1, c1) = parse_hexstr("#e1dedb")
     assert ok1 && (c1.0 - 225.0 / 255.0).abs() < 0.001 && c1.3 == 1.0
-    let (ok2, c2) = parse_hexstr("#80808020".clone())
+    let (ok2, c2) = parse_hexstr("#80808020")
     assert ok2 && (c2.3 - 32.0 / 255.0).abs() < 0.001
     // premultiplied: r == 128/255 * 32/255
     assert (c2.0 - (128.0 / 255.0) * (32.0 / 255.0)).abs() < 0.0001
-    let (ok3, c3) = parse_hexstr("#fff".clone())
+    let (ok3, c3) = parse_hexstr("#fff")
     assert ok3 && (c3.0 - 240.0 / 255.0).abs() < 0.001
-    let (ok4, _c4) = parse_hexstr("nope".clone())
+    let (ok4, _c4) = parse_hexstr("nope")
     assert !ok4
-    let (ok5, _c5) = parse_hexstr("#12".clone())
+    let (ok5, _c5) = parse_hexstr("#12")
     assert !ok5
-    let (okd, cd) = parse_hexstr("#ff0000 50".clone())
+    let (okd, cd) = parse_hexstr("#ff0000 50")
     assert okd && (cd.3 - 0.5).abs() < 0.001
-    let (ok6, c6) = parse_color("rgb:FF/00/80".clone())
+    let (ok6, c6) = parse_color("rgb:FF/00/80")
     assert ok6 && (c6.2 - 128.0 / 255.0).abs() < 0.001
-    let (ok7, c7) = parse_color("red".clone())
+    let (ok7, c7) = parse_color("red")
     assert ok7 && c7.0 == 1.0
-    let (ok8, _c8) = parse_color("notacolor".clone())
+    let (ok8, _c8) = parse_color("notacolor")
     assert !ok8
-    assert parse_gradient("Gradient Vertical".clone()) == LAB_GRADIENT_VERTICAL
-    assert parse_gradient("gradient splitvertical".clone()) == LAB_GRADIENT_SPLITVERTICAL
-    assert parse_gradient("solid".clone()) == LAB_GRADIENT_NONE
-    assert parse_justification("Right".clone()) == JUSTIFY_RIGHT
-    assert parse_justification("bogus".clone()) == JUSTIFY_LEFT
-    assert get_int_if_positive("-5".clone()) == 0
-    assert get_int_if_positive("7".clone()) == 7
+    assert parse_gradient("Gradient Vertical") == LAB_GRADIENT_VERTICAL
+    assert parse_gradient("gradient splitvertical") == LAB_GRADIENT_SPLITVERTICAL
+    assert parse_gradient("solid") == LAB_GRADIENT_NONE
+    assert parse_justification("Right") == JUSTIFY_RIGHT
+    assert parse_justification("bogus") == JUSTIFY_LEFT
+    assert get_int_if_positive("-5") == 0
+    assert get_int_if_positive("7") == 7
     let th = theme_builtin()
     assert th.border_width == 1 && th.window_button_width == 26
     assert th.window[1u64].shadow_size == 60
     // theme bg #e1dedb
     assert (th.window[1u64].title_bg.color.0 - 225.0 / 255.0).abs() < 0.001
     // entry overrides
-    let (th2, rec) = theme_entry(th.clone(), "border.width".clone(), "3".clone())
+    let (th2, rec) = theme_entry(th.clone(), "border.width", "3")
     assert rec && th2.border_width == 3
-    let (th3, rec3) = theme_entry(th2.clone(), "window.active.border.color".clone(), "#112233".clone())
+    let (th3, rec3) = theme_entry(th2.clone(), "window.active.border.color", "#112233")
     assert rec3 && (th3.window[1u64].border_color.0 - 17.0 / 255.0).abs() < 0.001
-    let (_th4, rec4) = theme_entry(th3.clone(), "bogus.key".clone(), "x".clone())
+    let (_th4, rec4) = theme_entry(th3.clone(), "bogus.key", "x")
     assert !rec4
     // post-processing inherits
     let cfg = wlodash_make_cfg()
@@ -793,9 +793,9 @@ test "labwc theme: hex parse incl shorthand/alpha/premultiply, named+rgb, gradie
     assert post.osd_border_width == 1
     assert post.osd_bg_color.is_some()
     assert get_titlebar_height(th.clone()) == 28
-    let parsed = theme_parse_content(th.clone(), "# comment\nborder.width: 5\nwindow.button.width: 30\n".clone())
+    let parsed = theme_parse_content(th.clone(), "# comment\nborder.width: 5\nwindow.button.width: 30\n")
     assert parsed.border_width == 5 && parsed.window_button_width == 30
-    let hexes = parse_hexstrs("#ff0000,#00ff00,#0000ff".clone())
+    let hexes = parse_hexstrs("#ff0000,#00ff00,#0000ff")
     assert hexes.len() == 3
     let blended = blend_color_with_bg((0.5, 0.5, 0.5, 0.5), 1.0, (0.0, 0.0, 0.0, 1.0))
     assert (blended.0 - 0.5).abs() < 0.001

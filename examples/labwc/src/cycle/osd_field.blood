@@ -28,7 +28,7 @@ pub struct OsdField {
 }
 
 pub fn new_field(content: i64, width: i64) -> OsdField {
-    OsdField { content, width, format: "".clone() }
+    OsdField { content, width, format: "" }
 }
 
 /// Default fields (rcxml load_default_window_switcher_fields
@@ -64,16 +64,16 @@ pub fn get_desktop_name(app_id: str) -> str {
 
 pub fn get_type(short_form: bool) -> str {
     if short_form {
-        return "[W]".clone()
+        return "[W]"
     }
-    "[xdg-shell]".clone()
+    "[xdg-shell]"
 }
 
 /// get_title_if_different equivalent.
 pub fn get_title_if_different(win: wlood.compositor.wm.Window) -> (bool, str) {
     let identifier = get_identifier(win.app_id.clone(), false)
     if identifier == win.title {
-        return (false, "".clone())
+        return (false, "")
     }
     (true, win.title.clone())
 }
@@ -82,7 +82,7 @@ fn workspace_name(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -
     if win.desktop >= 0 && win.desktop.to_u64() < wm.cfg.desktops.len() {
         return wm.cfg.desktops[win.desktop.to_u64()].clone()
     }
-    "".clone()
+    ""
 }
 
 /// Field content for one window (icon handled by caller).
@@ -111,7 +111,7 @@ pub fn cycle_osd_field_get_content(field: OsdField, wm: wlood.compositor.wm.Wm, 
         if has {
             return t
         }
-        return "".clone()
+        return ""
     }
     if c == LAB_FIELD_WORKSPACE {
         return workspace_name(wm.clone(), win.clone())
@@ -120,41 +120,41 @@ pub fn cycle_osd_field_get_content(field: OsdField, wm: wlood.compositor.wm.Wm, 
         if wm.cfg.desktops.len() > 1 {
             return workspace_name(wm.clone(), win.clone())
         }
-        return "".clone()
+        return ""
     }
     if c == LAB_FIELD_WIN_STATE {
         if win.minimized {
-            return "m".clone()
+            return "m"
         }
         if win.shaded {
-            return "s".clone()
+            return "s"
         }
         if win.maximized {
-            return "M".clone()
+            return "M"
         }
         if win.fullscreen {
-            return "F".clone()
+            return "F"
         }
-        return " ".clone()
+        return " "
     }
     if c == LAB_FIELD_WIN_STATE_ALL {
-        let out = "".clone()
-        out = cat(out.clone(), if win.minimized { "m".clone() } else { " ".clone() })
-        out = cat(out.clone(), if win.shaded { "s".clone() } else { " ".clone() })
-        out = cat(out.clone(), if win.maximized { "M".clone() } else { " ".clone() })
-        out = cat(out.clone(), if win.fullscreen { "F".clone() } else { " ".clone() })
+        let out = ""
+        out = cat(out.clone(), if win.minimized { "m" } else { " " })
+        out = cat(out.clone(), if win.shaded { "s" } else { " " })
+        out = cat(out.clone(), if win.maximized { "M" } else { " " })
+        out = cat(out.clone(), if win.fullscreen { "F" } else { " " })
         return out
     }
     if c == LAB_FIELD_OUTPUT {
-        return "WL-1".clone()
+        return "WL-1"
     }
     if c == LAB_FIELD_OUTPUT_SHORT {
-        return "".clone()
+        return ""
     }
     if c == LAB_FIELD_CUSTOM {
         return cycle_osd_field_set_custom(field.format.clone(), wm.clone(), win.clone())
     }
-    "".clone()
+    ""
 }
 
 fn cat(a: str, b: str) -> str {
@@ -223,8 +223,8 @@ fn converter_for(ch: u8) -> i64 {
 /// are dropped (C logs an error). fmt max length 8.
 pub fn cycle_osd_field_set_custom(format: str, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
     let bytes: [u8] = format
-    let out = "".clone()
-    let fmt = "".clone()
+    let out = ""
+    let fmt = ""
     let in_fmt = false
     let i = 0u64
     while i < bytes.len() {
@@ -232,7 +232,7 @@ pub fn cycle_osd_field_set_custom(format: str, wm: wlood.compositor.wm.Wm, win: 
         if !in_fmt {
             if c == 37 {
                 in_fmt = true
-                fmt = "%".clone()
+                fmt = "%"
             } else {
                 out = cat(out.clone(), str.from_utf8_lossy([c]))
             }
@@ -255,7 +255,7 @@ pub fn cycle_osd_field_set_custom(format: str, wm: wlood.compositor.wm.Wm, win: 
             out = cat(out.clone(), snprintf_pad(fmt.clone(), value.clone()))
         }
         in_fmt = false
-        fmt = "".clone()
+        fmt = ""
         i = i + 1
     }
     out.clone()
@@ -377,9 +377,9 @@ pub fn cycle_osd_field_is_valid(field: OsdField) -> bool {
 
 pub fn cycle_osd_field_free(field: OsdField) -> OsdField {
     let out = field.clone()
-    out.format = "".clone()
+    out.format = ""
     out.content = LAB_FIELD_NONE
-    out.clone()
+    out
 }
 
 pub struct FieldConverter {
@@ -452,10 +452,10 @@ pub fn field_set_title_short(wm: wlood.compositor.wm.Wm, win: wlood.compositor.w
 test "labwc osd_field: identifier trim, content getters, custom format padding, xml args" {
     let wm = make_wm()
     let win = wm.windows[0].clone()
-    assert get_identifier("org.kde.dolphin".clone(), true) == "dolphin"
-    assert get_identifier("org.kde.dolphin".clone(), false) == "org.kde.dolphin"
-    assert get_identifier("foot".clone(), true) == "foot"
-    assert get_identifier("org.foo".clone(), true) == "org.foo"
+    assert get_identifier("org.kde.dolphin", true) == "dolphin"
+    assert get_identifier("org.kde.dolphin", false) == "org.kde.dolphin"
+    assert get_identifier("foot", true) == "foot"
+    assert get_identifier("org.foo", true) == "org.foo"
     let f = new_field(LAB_FIELD_TRIMMED_IDENTIFIER, 10)
     assert cycle_osd_field_get_content(f.clone(), wm.clone(), win.clone()) == "dolphin"
     let ft = new_field(LAB_FIELD_TITLE_SHORT, 10)
@@ -463,15 +463,15 @@ test "labwc osd_field: identifier trim, content getters, custom format padding, 
     let fs = new_field(LAB_FIELD_WIN_STATE_ALL, 10)
     assert cycle_osd_field_get_content(fs.clone(), wm.clone(), win.clone()) == "    "
     let fc = new_field(LAB_FIELD_CUSTOM, 10)
-    fc.format = "%B %-20i|".clone()
+    fc.format = "%B %-20i|"
     let txt = cycle_osd_field_get_content(fc.clone(), wm.clone(), win.clone())
-    assert txt == "[xdg-shell] dolphin             |".clone()
+    assert txt == "[xdg-shell] dolphin             |"
     assert txt.contains("|")
-    let (f2, ok2) = cycle_osd_field_arg_from_xml_node(new_field(LAB_FIELD_NONE, 0), "content".clone(), "title".clone())
+    let (f2, ok2) = cycle_osd_field_arg_from_xml_node(new_field(LAB_FIELD_NONE, 0), "content", "title")
     assert ok2 && f2.content == LAB_FIELD_TITLE
-    let (f3, ok3) = cycle_osd_field_arg_from_xml_node(f2.clone(), "width".clone(), "25%".clone())
+    let (f3, ok3) = cycle_osd_field_arg_from_xml_node(f2.clone(), "width", "25%")
     assert ok3 && f3.width == 25
-    let (_f4, ok4) = cycle_osd_field_arg_from_xml_node(f3.clone(), "width".clone(), "25".clone())
+    let (_f4, ok4) = cycle_osd_field_arg_from_xml_node(f3.clone(), "width", "25")
     assert !ok4
     assert !cycle_osd_field_is_valid(new_field(LAB_FIELD_NONE, 10))
     assert !cycle_osd_field_is_valid(new_field(LAB_FIELD_CUSTOM, 10))
@@ -484,6 +484,6 @@ test "labwc osd_field: identifier trim, content getters, custom format padding, 
 fn make_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "My Title".clone(), "org.kde.dolphin".clone(), 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "My Title", "org.kde.dolphin", 0, 0, 400, 300)
     wm.clone()
 }

@@ -72,7 +72,7 @@ ported (faithful port + tests) / wired (blooditor uses it).
 | src/img/img-xbm.c | examples/labwc/src/img/img_xbm.blood | 291 | ported |
 | src/img/img-xpm.c | examples/labwc/src/img/img_xpm.blood | 400 | ported |
 | src/img/img.c | examples/labwc/src/img/img.blood | 191 | ported |
-| src/input/cursor.c | examples/labwc/src/input/cursor.blood | 1740 | pending |
+| src/input/cursor.c | examples/labwc/src/input/cursor.blood | 1740 | ported |
 | src/input/gestures.c | examples/labwc/src/input/gestures.blood | 140 | pending |
 | src/input/ime.c | examples/labwc/src/input/ime.blood | 640 | pending |
 | src/input/input.c | examples/labwc/src/input/input.blood | 18 | ported |

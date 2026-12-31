@@ -8,10 +8,10 @@ pub enum Tristate {
 }
 
 pub fn parse_tristate(text: str) -> Tristate {
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "yes".clone()) || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "true".clone()) || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "on".clone()) || text == "1" {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "yes") || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "true") || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "on") || text == "1" {
         return Tristate.Enabled
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "no".clone()) || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "false".clone()) || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "off".clone()) || text == "0" {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "no") || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "false") || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(text.clone(), "off") || text == "0" {
         return Tristate.Disabled
     }
     Tristate.Unspecified

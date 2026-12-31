@@ -7,7 +7,7 @@ namespace wlood.examples.labwc.src.common.nodename
 
 pub fn nodename(path: Vec<str>, max_len: i64) -> str {
     if path.len() == 0 || max_len <= 0 {
-        return "".clone()
+        return ""
     }
     let end = path.len()
     // Ignore superfluous 'text.' in node name: if the leaf is
@@ -40,13 +40,13 @@ pub fn nodename(path: Vec<str>, max_len: i64) -> str {
 
 test "labwc nodename: dotted lowercase path, text elision, truncation" {
     let p: Vec<str> = std.Vec.new()
-    p.push("labwc_config".clone())
-    p.push("Theme".clone())
-    p.push("Window".clone())
+    p.push("labwc_config")
+    p.push("Theme")
+    p.push("Window")
     assert nodename(p.clone(), 64) == "window.theme.labwc_config"
     let p2: Vec<str> = std.Vec.new()
-    p2.push("a".clone())
-    p2.push("text".clone())
+    p2.push("a")
+    p2.push("text")
     assert nodename(p2.clone(), 64) == "a"
     assert nodename(p.clone(), 6) == "windo"
     assert nodename(std.Vec.new(), 64) == ""

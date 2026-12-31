@@ -14,7 +14,7 @@ pub struct OutputStateRec {
 pub fn output_state_init(current_mode: wlood.types.output.output.Mode, enabled: bool, scale: f64, transform: i64) -> OutputStateRec {
     let pending = wlood.types.output.state.init_state()
     pending.mode_type = wlood.types.output.state.MODE_FIXED
-    pending.mode = current_mode.clone()
+    pending.mode = current_mode
     pending.enabled = enabled
     pending.scale = scale
     pending.transform = transform
@@ -35,7 +35,7 @@ pub fn output_state_commit(rec: OutputStateRec, backend_ok: bool) -> (bool, Outp
 
 test "labwc output_state: init seeds pending, commit resets on success" {
     let mode = wlood.types.output.output.Mode { width: 1920, height: 1080, refresh_mhz: 60000, picture_aspect: 0, preferred: true }
-    let rec = output_state_init(mode.clone(), true, 1.0, 0)
+    let rec = output_state_init(mode, true, 1.0, 0)
     assert rec.pending.enabled && rec.pending.mode.width == 1920
     assert (rec.pending.committed & wlood.types.output.state.ST_MODE) != 0
     let (ok, rec2) = output_state_commit(rec.clone(), true)

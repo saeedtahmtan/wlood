@@ -219,10 +219,10 @@ pub fn mime_to_atom(mut mgr: XwmSelections, mime_type: str) -> u32 {
 /// Returns (found, mime).
 pub fn mime_from_atom(mgr: XwmSelections, atom: u32) -> (bool, str) {
     if atom == atom_value(ATOM_UTF8_STRING) {
-        return (true, "text/plain;charset=utf-8".clone())
+        return (true, "text/plain;charset=utf-8")
     }
     if atom == atom_value(ATOM_TEXT) {
-        return (true, "text/plain".clone())
+        return (true, "text/plain")
     }
     let i = 0u64
     while i < mgr.interned_values.len() {
@@ -231,7 +231,7 @@ pub fn mime_from_atom(mgr: XwmSelections, atom: u32) -> (bool, str) {
         }
         i = i + 1
     }
-    (false, "".clone())
+    (false, "")
 }
 
 pub fn transfer_remove_event_source(mut t: Transfer) {

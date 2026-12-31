@@ -95,12 +95,12 @@ pub fn match_glob(pattern: str, text: str) -> bool {
 }
 
 test "labwc match: glob casefold, star, class, negation" {
-    assert match_glob("*.txt".clone(), "foo.TXT".clone())
-    assert match_glob("a?c".clone(), "abc".clone())
-    assert !match_glob("a?c".clone(), "ac".clone())
-    assert match_glob("[a-c]x".clone(), "BX".clone())
-    assert !match_glob("[!a-c]x".clone(), "bx".clone())
-    assert match_glob("*".clone(), "".clone())
-    assert match_glob("kitty*".clone(), "kitty".clone())
-    assert !match_glob("kitty".clone(), "Kitty2".clone())
+    assert match_glob("*.txt", "foo.TXT")
+    assert match_glob("a?c", "abc")
+    assert !match_glob("a?c", "ac")
+    assert match_glob("[a-c]x", "BX")
+    assert !match_glob("[!a-c]x", "bx")
+    assert match_glob("*", "")
+    assert match_glob("kitty*", "kitty")
+    assert !match_glob("kitty", "Kitty2")
 }

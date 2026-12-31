@@ -16,25 +16,25 @@ pub struct Global {
 
 pub fn globals() -> Vec<Global> {
     let gs: Vec<Global> = std.Vec.new()
-    gs.push(Global { name: 1, iface: "wl_compositor".clone(), version: 5 })
-    gs.push(Global { name: 2, iface: "wl_seat".clone(), version: 7 })
-    gs.push(Global { name: 3, iface: "xdg_wm_base".clone(), version: 3 })
-    gs.push(Global { name: 4, iface: "wl_output".clone(), version: 4 })
-    gs.push(Global { name: 5, iface: "wl_shm".clone(), version: 1 })
-    gs.push(Global { name: 6, iface: "wp_viewporter".clone(), version: 1 })
-    gs.push(Global { name: 7, iface: "wp_fractional_scale_manager_v1".clone(), version: 1 })
-    gs.push(Global { name: 8, iface: "wp_cursor_shape_manager_v1".clone(), version: 1 })
-    gs.push(Global { name: 9, iface: "wp_single_pixel_buffer_manager_v1".clone(), version: 1 })
-    gs.push(Global { name: 10, iface: "wl_subcompositor".clone(), version: 1 })
-    gs.push(Global { name: 11, iface: "zxdg_decoration_manager_v1".clone(), version: 1 })
-    gs.push(Global { name: 12, iface: "xdg_activation_v1".clone(), version: 1 })
-    gs.push(Global { name: 13, iface: "org_kde_server_decoration".clone(), version: 2 })
-    gs.push(Global { name: 14, iface: "ext_idle_notifier_v1".clone(), version: 2 })
-    gs.push(Global { name: 15, iface: "zwlr_idle_inhibit_manager_v1".clone(), version: 1 })
-    gs.push(Global { name: 16, iface: "wlr_foreign_toplevel_management_v1".clone(), version: 3 })
-    gs.push(Global { name: 17, iface: "ext_foreign_toplevel_list_v1".clone(), version: 1 })
-    gs.push(Global { name: 18, iface: "zwlr_layer_shell_v1".clone(), version: 4 })
-    gs.push(Global { name: 19, iface: "ext_session_lock_manager_v1".clone(), version: 1 })
+    gs.push(Global { name: 1, iface: "wl_compositor", version: 5 })
+    gs.push(Global { name: 2, iface: "wl_seat", version: 7 })
+    gs.push(Global { name: 3, iface: "xdg_wm_base", version: 3 })
+    gs.push(Global { name: 4, iface: "wl_output", version: 4 })
+    gs.push(Global { name: 5, iface: "wl_shm", version: 1 })
+    gs.push(Global { name: 6, iface: "wp_viewporter", version: 1 })
+    gs.push(Global { name: 7, iface: "wp_fractional_scale_manager_v1", version: 1 })
+    gs.push(Global { name: 8, iface: "wp_cursor_shape_manager_v1", version: 1 })
+    gs.push(Global { name: 9, iface: "wp_single_pixel_buffer_manager_v1", version: 1 })
+    gs.push(Global { name: 10, iface: "wl_subcompositor", version: 1 })
+    gs.push(Global { name: 11, iface: "zxdg_decoration_manager_v1", version: 1 })
+    gs.push(Global { name: 12, iface: "xdg_activation_v1", version: 1 })
+    gs.push(Global { name: 13, iface: "org_kde_server_decoration", version: 2 })
+    gs.push(Global { name: 14, iface: "ext_idle_notifier_v1", version: 2 })
+    gs.push(Global { name: 15, iface: "zwlr_idle_inhibit_manager_v1", version: 1 })
+    gs.push(Global { name: 16, iface: "wlr_foreign_toplevel_management_v1", version: 3 })
+    gs.push(Global { name: 17, iface: "ext_foreign_toplevel_list_v1", version: 1 })
+    gs.push(Global { name: 18, iface: "zwlr_layer_shell_v1", version: 4 })
+    gs.push(Global { name: 19, iface: "ext_session_lock_manager_v1", version: 1 })
     gs
 }
 
@@ -201,7 +201,7 @@ pub struct Server {
 
 pub fn create_server(move wm: wlood.compositor.wm.Wm) -> Server {
     Server {
-        wm, listen_fd: -1, socket_path: "".clone(), clients: std.Vec.new(),
+        wm, listen_fd: -1, socket_path: "", clients: std.Vec.new(),
         running: false, accepted: 0, messages: 0, syncs: 0, registries: 0,
         unhandled: 0, sync_serial: 0, cfg_serial: 0, session_pid: -1,
         surfaces: std.Vec.new(), pools: std.Vec.new(), buffers: std.Vec.new(),
@@ -329,7 +329,7 @@ pub fn dispatch_client(mut srv: Server, ci: u64) -> u64 needs { wlood.util.fdpas
                     // wl_display.get_registry(new_id)
                     let registry = wlood.util.wire.read_u32_at(msg.view_of(), 8)
                     srv.registries = srv.registries + 1
-                    srv.clients[ci].objs.push((registry, "wl_registry".clone()))
+                    srv.clients[ci].objs.push((registry, "wl_registry"))
                     reply_registry(fd, registry)
                 } else if h.opcode == 0 && obj_iface(mut srv, ci, h.object) == "wl_registry" {
                     // wl_registry.bind(name, interface, version, new_id)
@@ -499,7 +499,7 @@ pub fn accept_pending(mut srv: Server) -> bool needs { std.os.Libc, wlood.util.f
     if fd < 0 {
         return false
     }
-    srv.clients.push(Client { fd, pending: std.Vec.new(), binds: 0, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 })
+    srv.clients.push(Client { fd, pending: std.Vec.new(), binds: 0, last_bound_iface: "", disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 })
     srv.accepted = srv.accepted + 1
     true
 }
@@ -529,7 +529,7 @@ fn drain_spawn_cmds(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
     for c in cmds.view_of() {
         // labwc Execute: spawn_async_no_shell (glib shell-parse
         // argv + execvp, no shell); unparseable commands drop
-        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell(c.clone(), "WAYLAND_DISPLAY".clone(), socket_name(srv.socket_path.clone()))
+        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell(c.clone(), "WAYLAND_DISPLAY", socket_name(srv.socket_path.clone()))
     }
 }
 
@@ -691,7 +691,7 @@ fn ft_alloc_handle(mut srv: Server, ci: u64, internal_id: u64, wm_id: u64, kind:
     srv.ft_next_obj = srv.ft_next_obj + 1
     let obj = srv.ft_next_obj
     srv.ft_handles.push(FtHandleRec { client: ci, obj, kind, internal_id, wm_id })
-    let iname = if kind == 0 { "wlr_foreign_toplevel_handle_v1".clone() } else { "ext_foreign_toplevel_handle_v1".clone() }
+    let iname = if kind == 0 { "wlr_foreign_toplevel_handle_v1" } else { "ext_foreign_toplevel_handle_v1" }
     srv.clients[ci].objs.push((obj, iname))
     obj
 }
@@ -708,7 +708,7 @@ fn ft_remove_handle(mut srv: Server, ci: u64, internal_id: u64, kind: i64) {
 
 fn ft_itoa(v: u64) -> str {
     if v == 0 {
-        return "0".clone()
+        return "0"
     }
     let digits: Vec<u8> = std.Vec.new()
     let n = v
@@ -733,7 +733,7 @@ fn ft_send_wlr_events(mut srv: Server, events: Vec<wlood.types.wlr_foreign_tople
         }
         match ev.kind {
             wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Toplevel => {
-                let mgr_obj = ft_manager_obj(srv.clone(), ci, "wlr_foreign_toplevel_management_v1".clone())
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "wlr_foreign_toplevel_management_v1")
                 if mgr_obj != 0 {
                     let hobj = ft_alloc_handle(mut srv, ci, ev.toplevel_id, ev.surface_id, 0)
                     let out: Vec<u8> = std.Vec.new()
@@ -833,7 +833,7 @@ fn ft_send_wlr_events(mut srv: Server, events: Vec<wlood.types.wlr_foreign_tople
                 }
             },
             wlood.types.wlr_foreign_toplevel_management_v1.EventKind.Finished => {
-                let mgr_obj = ft_manager_obj(srv.clone(), ci, "wlr_foreign_toplevel_management_v1".clone())
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "wlr_foreign_toplevel_management_v1")
                 if mgr_obj != 0 {
                     let out: Vec<u8> = std.Vec.new()
                     let a = wlood.util.wire.begin_msg(mut out, mgr_obj, 1)
@@ -854,7 +854,7 @@ fn ft_send_ext_events(mut srv: Server, events: Vec<wlood.types.wlr_ext_foreign_t
         }
         match ev.kind {
             wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Toplevel => {
-                let mgr_obj = ft_manager_obj(srv.clone(), ci, "ext_foreign_toplevel_list_v1".clone())
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "ext_foreign_toplevel_list_v1")
                 if mgr_obj != 0 {
                     let hobj = ft_alloc_handle(mut srv, ci, ev.toplevel_id, ev.toplevel_id, 1)
                     let out: Vec<u8> = std.Vec.new()
@@ -915,7 +915,7 @@ fn ft_send_ext_events(mut srv: Server, events: Vec<wlood.types.wlr_ext_foreign_t
                 }
             },
             wlood.types.wlr_ext_foreign_toplevel_list_v1.EventKind.Finished => {
-                let mgr_obj = ft_manager_obj(srv.clone(), ci, "ext_foreign_toplevel_list_v1".clone())
+                let mgr_obj = ft_manager_obj(srv.clone(), ci, "ext_foreign_toplevel_list_v1")
                 if mgr_obj != 0 {
                     let out: Vec<u8> = std.Vec.new()
                     let a = wlood.util.wire.begin_msg(mut out, mgr_obj, 1)
@@ -947,7 +947,7 @@ fn ft_ext_internal(srv: Server, wm_id: u64) -> i64 {
 }
 
 fn ft_skip_taskbar(srv: Server, win: wlood.compositor.wm.Window) -> bool {
-    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(srv.wm.clone(), win.clone(), "skipTaskbar".clone())
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(srv.wm.clone(), win.clone(), "skipTaskbar")
     prop == wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE
 }
 
@@ -1036,7 +1036,7 @@ fn ft_sync(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
         let einternal = ft_ext_internal(srv.clone(), win.id)
         if einternal < 0 {
             let state = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: win.title.clone(), has_title: true, app_id: win.app_id.clone(), has_app_id: true }
-            let (new_id, evs) = wlood.types.wlr_ext_foreign_toplevel_list_v1.create_toplevel_with_identifier(mut srv.ft_list, win.id, "blooditor-${win.id}".clone(), state.clone())
+            let (new_id, evs) = wlood.types.wlr_ext_foreign_toplevel_list_v1.create_toplevel_with_identifier(mut srv.ft_list, win.id, "blooditor-${win.id}".clone(), state)
             einternal = new_id.to_i64()
             ft_send_ext_events(mut srv, evs.clone())
         } else {
@@ -1045,7 +1045,7 @@ fn ft_sync(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
                 .Some(rec2) => {
                     if rec2.title != win.title || rec2.app_id != win.app_id {
                         let state = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: win.title.clone(), has_title: true, app_id: win.app_id.clone(), has_app_id: true }
-                        let evs = wlood.types.wlr_ext_foreign_toplevel_list_v1.update_state(mut srv.ft_list, einternal.to_u64(), state.clone())
+                        let evs = wlood.types.wlr_ext_foreign_toplevel_list_v1.update_state(mut srv.ft_list, einternal.to_u64(), state)
                         ft_send_ext_events(mut srv, evs.clone())
                     }
                 },
@@ -1075,7 +1075,7 @@ fn layer_drain_events(mut srv: Server) {
 /// shrink the work area by exclusive zones.
 pub fn layer_arrange_send(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
     let full = wlood.util.box.Box { x: 0, y: 0, width: srv.full_w, height: srv.full_h }
-    let (mgr2, usable, arranged) = wlood.examples.labwc.src.layers.layers_arrange(srv.layer_mgr.clone(), full.clone())
+    let (mgr2, usable, arranged) = wlood.examples.labwc.src.layers.layers_arrange(srv.layer_mgr.clone(), full)
     srv.layer_mgr = mgr2
     srv.layer_mgr.events = std.Vec.new()
     for (idx, rect, needs_cfg, serial, _surf_id) in arranged.view_of() {
@@ -1113,7 +1113,7 @@ pub fn layer_arrange_send(mut srv: Server) needs { wlood.util.fdpass.FdPass } {
     // labwc apply_override: usable-area overrides by output name
     let usable_rect = wlood.compositor.wm.Rect { x: usable.x, y: usable.y, w: usable.width, h: usable.height }
     for ov in srv.wm.cfg.usable_area_overrides.clone().view_of() {
-        usable_rect = wlood.examples.labwc.src.output.apply_usable_override(usable_rect.clone(), "blooditor".clone(), ov.output.clone(), ov.left, ov.top, ov.right, ov.bottom)
+        usable_rect = wlood.examples.labwc.src.output.apply_usable_override(usable_rect, "blooditor", ov.output.clone(), ov.left, ov.top, ov.right, ov.bottom)
     }
     srv.wm.area_x = usable_rect.x
     srv.wm.area_y = usable_rect.y
@@ -1127,12 +1127,12 @@ pub fn layer_try_focus(mut srv: Server, idx: u64) {
     }
     let cand = srv.layer_mgr.surfaces[idx].clone()
     let focused_opt: Option<wlood.types.wlr_layer_shell_v1.State> = if srv.kb_layer_idx >= 0 && srv.kb_layer_idx.to_u64() < srv.layer_mgr.surfaces.len() {
-        .Some(srv.layer_mgr.surfaces[srv.kb_layer_idx.to_u64()].current.clone())
+        .Some(srv.layer_mgr.surfaces[srv.kb_layer_idx.to_u64()].current)
     } else {
         .None
     }
     let focused_idx = srv.kb_layer_idx
-    let decision = wlood.examples.labwc.src.layers.layer_try_set_focus(focused_opt, focused_idx, idx.to_i64(), cand.current.clone())
+    let decision = wlood.examples.labwc.src.layers.layer_try_set_focus(focused_opt, focused_idx, idx.to_i64(), cand.current)
     if decision == 1 {
         srv.kb_layer_idx = idx.to_i64()
     } else if decision == 2 {
@@ -1427,9 +1427,9 @@ pub fn popup_geometry(mut srv: Server, si: u64) -> (i64, i64, i64, i64) {
     rules.offset_y = sf.pop_offy
     rules.parent_width = win.w
     rules.parent_height = win.h
-    let local = wlood.types.xdg_shell.wlr_xdg_positioner.get_geometry(rules.clone())
+    let local = wlood.types.xdg_shell.wlr_xdg_positioner.get_geometry(rules)
     let constraint = wlood.examples.labwc.src.xdg_popup.popup_output_toplevel_box(srv.wm.area_x, srv.wm.area_y, srv.wm.area_w, srv.wm.area_h, win.x, win.y, 0, 0)
-    let out_box = wlood.examples.labwc.src.xdg_popup.popup_unconstrain(rules.clone(), constraint.clone(), local.clone())
+    let out_box = wlood.examples.labwc.src.xdg_popup.popup_unconstrain(rules, constraint, local)
     (out_box.x + pcx, out_box.y + pcy, out_box.width, out_box.height)
 }
 
@@ -1504,7 +1504,7 @@ fn obj_iface(mut srv: Server, ci: u64, object: u32) -> str {
             return iface.clone()
         }
     }
-    "".clone()
+    ""
 }
 
 fn surface_index(mut srv: Server, client: u64, id: u32) -> i64 {
@@ -1678,7 +1678,7 @@ fn do_commit(mut srv: Server, ci: u64, si: u64) needs { wlood.util.fdpass.FdPass
                 let edges = wlood.examples.labwc.src.view_impl_common.resizing_edge(srv.wm.clone(), wid2)
                 let resizing_left = (edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0
                 let resizing_top = (edges & wlood.examples.labwc.src.common.edge.EDGE_TOP) != 0
-                let geo = wlood.examples.labwc.src.view_impl_common.view_impl_apply_geometry(cur_rect.clone(), cur_rect.clone(), bw2, bh2, resizing_left, resizing_top)
+                let geo = wlood.examples.labwc.src.view_impl_common.view_impl_apply_geometry(cur_rect, cur_rect, bw2, bh2, resizing_left, resizing_top)
                 srv.wm.windows[wi2.to_u64()].x = geo.x
                 srv.wm.windows[wi2.to_u64()].y = geo.y
                 srv.wm.windows[wi2.to_u64()].w = geo.w
@@ -1815,10 +1815,10 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         srv.surfaces.push(SSurface {
             id: a0, client: ci, uid: new_uid, wm_id: 0, pending_buffer: 0, buffer: 0,
             pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
-            xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
+            xdg_surface: 0, toplevel: 0, title: "", app_id: "",
             frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, parent_surf: 0, req_fullscreen: false, req_maximized: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
         })
-        srv.clients[ci].objs.push((a0, "wl_surface".clone()))
+        srv.clients[ci].objs.push((a0, "wl_surface"))
         return true
     }
     if iface == "wl_surface" {
@@ -1879,7 +1879,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             srv.clients[ci].fds = rest
         }
         srv.pools.push(SPool { id: a0, client: ci, fd, size })
-        srv.clients[ci].objs.push((a0, "wl_shm_pool".clone()))
+        srv.clients[ci].objs.push((a0, "wl_shm_pool"))
         return true
     }
     if iface == "wl_shm_pool" {
@@ -1891,7 +1891,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             let stride = wlood.util.wire.read_i32_at(msg, 24).to_i64()
             let format = wlood.util.wire.read_u32_at(msg, 28)
             srv.buffers.push(SBuffer { id: a0, client: ci, pool_id: h.object, offset, w, h: hh, stride, format, has_single: false, single_color: 0 })
-            srv.clients[ci].objs.push((a0, "wl_buffer".clone()))
+            srv.clients[ci].objs.push((a0, "wl_buffer"))
             return true
         }
         if h.opcode == 2 {
@@ -1909,7 +1909,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         let si = surface_index(mut srv, ci, surf_id)
         if si >= 0 {
             srv.surfaces[si.to_u64()].sub_parent = parent_id
-            srv.clients[ci].objs.push((a0, "wl_subsurface".clone()))
+            srv.clients[ci].objs.push((a0, "wl_subsurface"))
             return true
         }
         return false
@@ -1930,13 +1930,13 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     if iface == "wl_seat" && h.opcode == 0 {
         // get_pointer(new_id)
         srv.clients[ci].ptr_obj = a0
-        srv.clients[ci].objs.push((a0, "wl_pointer".clone()))
+        srv.clients[ci].objs.push((a0, "wl_pointer"))
         return true
     }
     if iface == "wl_seat" && h.opcode == 1 {
             // get_keyboard(new_id): keymap + repeat_info + focus enter
         srv.clients[ci].kb_obj = a0
-        srv.clients[ci].objs.push((a0, "wl_keyboard".clone()))
+        srv.clients[ci].objs.push((a0, "wl_keyboard"))
         send_keymap(mut srv, ci, a0)
         if srv.clients[ci].seat_version >= 4 {
             let out: Vec<u8> = std.Vec.new()
@@ -1955,7 +1955,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         let si = surface_index(mut srv, ci, surf_id)
         if si >= 0 {
             srv.surfaces[si.to_u64()].xdg_surface = a0
-            srv.clients[ci].objs.push((a0, "xdg_surface".clone()))
+            srv.clients[ci].objs.push((a0, "xdg_surface"))
             return true
         }
         return false
@@ -1966,7 +1966,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         while i < srv.surfaces.len() {
             if srv.surfaces[i].client == ci && srv.surfaces[i].xdg_surface == h.object {
                 srv.surfaces[i].toplevel = a0
-                srv.clients[ci].objs.push((a0, "xdg_toplevel".clone()))
+                srv.clients[ci].objs.push((a0, "xdg_toplevel"))
                 return true
             }
             i = i + 1
@@ -1980,7 +1980,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         // get_single_pixel_buffer(new_id, rgba u32)
         let rgba = wlood.util.wire.read_u32_at(msg, 12)
         srv.buffers.push(SBuffer { id: a0, client: ci, pool_id: 0, offset: 0, w: 1, h: 1, stride: 4, format: 0, has_single: true, single_color: rgba })
-        srv.clients[ci].objs.push((a0, "wl_buffer".clone()))
+        srv.clients[ci].objs.push((a0, "wl_buffer"))
         return true
     }
     if iface == "wl_buffer" && h.opcode == 0 {
@@ -1995,12 +1995,12 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     }
     if iface == "wp_viewporter" && h.opcode == 1 {
         // get_viewport(new_id, surface): record silently
-        srv.clients[ci].objs.push((a0, "wp_viewport".clone()))
+        srv.clients[ci].objs.push((a0, "wp_viewport"))
         return true
     }
     if iface == "wp_fractional_scale_manager_v1" && h.opcode == 1 {
         // get_fractional_scale(new_id, surface): reply preferred_scale(120)
-        srv.clients[ci].objs.push((a0, "wp_fractional_scale_v1".clone()))
+        srv.clients[ci].objs.push((a0, "wp_fractional_scale_v1"))
         let fd = srv.clients[ci].fd
         let out: Vec<u8> = std.Vec.new()
         let a = wlood.util.wire.begin_msg(mut out, a0, 0)
@@ -2012,7 +2012,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     }
     if iface == "wp_cursor_shape_manager_v1" && h.opcode == 1 {
         // get_pointer(new_id, wl_pointer): record device
-        srv.clients[ci].objs.push((a0, "wp_cursor_shape_device_v1".clone()))
+        srv.clients[ci].objs.push((a0, "wp_cursor_shape_device_v1"))
         return true
     }
     if iface == "wp_cursor_shape_device_v1" {
@@ -2028,7 +2028,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     if iface == "zxdg_decoration_manager_v1" && h.opcode == 1 {
         // get_xdg_decoration(new_id, toplevel)
         let top_id = wlood.util.wire.read_u32_at(msg, 12)
-        srv.clients[ci].objs.push((a0, "zxdg_decoration_v1".clone()))
+        srv.clients[ci].objs.push((a0, "zxdg_decoration_v1"))
         let i = 0u64
         while i < srv.surfaces.len() {
             if srv.surfaces[i].client == ci && srv.surfaces[i].toplevel == top_id {
@@ -2083,7 +2083,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     if iface == "org_kde_server_decoration" && h.opcode == 0 {
         // get_decoration(new_id, surface): track + send default mode
         let surf_id = wlood.util.wire.read_u32_at(msg, 12)
-        srv.clients[ci].objs.push((a0, "kde_server_decoration".clone()))
+        srv.clients[ci].objs.push((a0, "kde_server_decoration"))
         let i = 0u64
         while i < srv.surfaces.len() {
             if srv.surfaces[i].client == ci && srv.surfaces[i].id == surf_id {
@@ -2126,7 +2126,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     if iface == "ext_idle_notifier_v1" && h.opcode == 0 {
         // get_idle_timeout(new_id, seat, timeout_ms)
         let timeout = wlood.util.wire.read_u32_at(msg, 16)
-        srv.clients[ci].objs.push((a0, "ext_idle_notification_v1".clone()))
+        srv.clients[ci].objs.push((a0, "ext_idle_notification_v1"))
         srv.idle = wlood.examples.labwc.src.idle.idle_add_timeout(srv.idle.clone(), ci, a0, timeout.to_i64())
         return true
     }
@@ -2137,7 +2137,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     }
     if iface == "zwlr_idle_inhibit_manager_v1" && h.opcode == 0 {
         // create_inhibitor(new_id, surface)
-        srv.clients[ci].objs.push((a0, "zwlr_idle_inhibitor_v1".clone()))
+        srv.clients[ci].objs.push((a0, "zwlr_idle_inhibitor_v1"))
         srv.idle = wlood.examples.labwc.src.idle.handle_idle_inhibitor_new(srv.idle.clone(), a0)
         return true
     }
@@ -2196,7 +2196,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         let ns_text = wlood.util.wire.read_string(mut wlood.util.wire.reader_at(msg, 24))
         let ns = match ns_text {
             .Some(b) => str.from_utf8_lossy(b.view_of()),
-            .None => "".clone(),
+            .None => "",
         }
         let sirm_uid = 0u64
         let has_role = false
@@ -2208,9 +2208,9 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             }
             i = i + 1
         }
-        srv.clients[ci].objs.push((a0, "zwlr_layer_surface_v1".clone()))
+        srv.clients[ci].objs.push((a0, "zwlr_layer_surface_v1"))
         if sirm_uid != 0 {
-            let (idx, _err) = wlood.types.wlr_layer_shell_v1.create_surface(mut srv.layer_mgr, sirm_uid, "".clone(), layer, ns.clone(), has_role)
+            let (idx, _err) = wlood.types.wlr_layer_shell_v1.create_surface(mut srv.layer_mgr, sirm_uid, "", layer, ns.clone(), has_role)
             if idx >= 0 {
                 srv.layer_recs.push(wlood.examples.labwc.src.layers.LayerRec { client: ci, obj: a0, idx: idx.to_u64(), surface_uid: sirm_uid, surf_obj: surf_obj, x: 0, y: 0, w: 0, h: 0, arranged: false })
             }
@@ -2268,7 +2268,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     if iface == "ext_session_lock_manager_v1" && h.opcode == 0 {
         // lock(new_id): handle_new_session_lock decisions
         let decision = wlood.examples.labwc.src.session_lock.handle_new_session_lock_decision(srv.lock_state.clone())
-        srv.clients[ci].objs.push((a0, "ext_session_lock_v1".clone()))
+        srv.clients[ci].objs.push((a0, "ext_session_lock_v1"))
         if decision == 0 {
             // already locked: destroy the new lock (finished)
             let idx = wlood.types.wlr_session_lock_v1.create_lock(mut srv.lock_mgr)
@@ -2339,9 +2339,9 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
             }
             i = i + 1
         }
-        srv.clients[ci].objs.push((a0, "ext_session_lock_surface_v1".clone()))
+        srv.clients[ci].objs.push((a0, "ext_session_lock_surface_v1"))
         if sirm_uid != 0 {
-            let (sidx, _err) = wlood.types.wlr_session_lock_v1.get_lock_surface(mut srv.lock_mgr, srv.lock_state.lock_idx, sirm_uid, "".clone(), true, has_buffer, has_role)
+            let (sidx, _err) = wlood.types.wlr_session_lock_v1.get_lock_surface(mut srv.lock_mgr, srv.lock_state.lock_idx, sirm_uid, "", true, has_buffer, has_role)
             if sidx >= 0 {
                 let rec = wlood.examples.labwc.src.session_lock.LockSurfaceRec { client: ci, obj: a0, surf_obj: surf_obj, uid: sirm_uid, surface_idx: sidx.to_u64() }
                 srv.lock_state = wlood.examples.labwc.src.session_lock.session_lock_output_create(srv.lock_state.clone(), rec.clone())
@@ -2391,7 +2391,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
         }
         if h.opcode == 4 {
             if wid_req != 0 {
-                srv.wm.menu_requests.push("window-menu".clone())
+                srv.wm.menu_requests.push("window-menu")
             }
             return true
         }
@@ -2506,7 +2506,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     }
     if iface == "xdg_activation_v1" && h.opcode == 1 {
         // get_activation_token(new_id)
-        srv.clients[ci].objs.push((a0, "xdg_activation_token_v1".clone()))
+        srv.clients[ci].objs.push((a0, "xdg_activation_token_v1"))
         return true
     }
     if iface == "xdg_activation_token_v1" && h.opcode == 3 {
@@ -2542,7 +2542,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
     if iface == "xdg_wm_base" && h.opcode == 1 {
         // create_positioner(new_id)
         srv.pos_list.push(PosRec { client: ci, obj: a0, w: 0, h: 0, ax: 0, ay: 0, aw: 0, ah: 0, anchor: 0, gravity: 0, offx: 0, offy: 0, constraint: 0 })
-        srv.clients[ci].objs.push((a0, "xdg_positioner".clone()))
+        srv.clients[ci].objs.push((a0, "xdg_positioner"))
         return true
     }
     if iface == "xdg_positioner" {
@@ -2606,7 +2606,7 @@ fn handle_protocol(mut srv: Server, ci: u64, h: wlood.util.wire.Header, msg: [u8
                     srv.surfaces[i].pop_offy = pr.offy
                     srv.surfaces[i].pop_constraint = pr.constraint
                 }
-                srv.clients[ci].objs.push((a0, "xdg_popup".clone()))
+                srv.clients[ci].objs.push((a0, "xdg_popup"))
                 return true
             }
             i = i + 1
@@ -2670,7 +2670,7 @@ fn send_keymap(mut srv: Server, ci: u64, kb_obj: u32) needs { wlood.util.fdpass.
         }
         i = i + 1
     }
-    let base = if slash >= 0 { str.from_utf8_lossy(bytes[0 .. slash.to_u64()]) } else { "/tmp".clone() }
+    let base = if slash >= 0 { str.from_utf8_lossy(bytes[0 .. slash.to_u64()]) } else { "/tmp" }
     let path = "${base}/blooditor-keymap"
     let fd = try { std.os.Libc.open(path.clone(), 0x242, 420u32)? } catch { _ => return }
     let _nw = wlood.util.fdpass.FdPass.pwrite(fd, srv.kb_data.view_of(), 0)
@@ -3259,7 +3259,7 @@ test "blooditor server: shm surface commit maps window with configure + frame do
         staged_fds.push(fd)
         srv.clients.push(Client {
             fd: -1, pending: craft_client_window(), binds: 0,
-            last_bound_iface: "".clone(), disconnected: false,
+            last_bound_iface: "", disconnected: false,
             fds: staged_fds, objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0,
         })
         dispatch_client(mut srv, 0)
@@ -3353,7 +3353,7 @@ test "blooditor server: xdg popup positioner, geometry, dismiss" {
         staged_fds.push(fd)
         srv.clients.push(Client {
             fd: -1, pending: pending.clone(), binds: 0,
-            last_bound_iface: "".clone(), disconnected: false,
+            last_bound_iface: "", disconnected: false,
             fds: staged_fds, objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0,
         })
         dispatch_client(mut srv, 0)
@@ -3421,7 +3421,7 @@ test "blooditor server seat: capabilities, output info, pointer enter/motion/but
         staged_fds.push(fd)
         srv.clients.push(Client {
             fd: -1, pending: pending.clone(), binds: 0,
-            last_bound_iface: "".clone(), disconnected: false,
+            last_bound_iface: "", disconnected: false,
             fds: staged_fds, objs: std.Vec.new(),
             seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0,
         })
@@ -3459,16 +3459,16 @@ test "blooditor server: foreign toplevel bind/sync/close request" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let srv = create_server(move wm)
     // client bound both foreign managers
-    let c = Client { fd: -1, pending: std.Vec.new(), binds: 2, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 20, comp_ver: 0 }
-    c.objs.push((30, "wlr_foreign_toplevel_management_v1".clone()))
-    c.objs.push((31, "ext_foreign_toplevel_list_v1".clone()))
+    let c = Client { fd: -1, pending: std.Vec.new(), binds: 2, last_bound_iface: "", disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 20, comp_ver: 0 }
+    c.objs.push((30, "wlr_foreign_toplevel_management_v1"))
+    c.objs.push((31, "ext_foreign_toplevel_list_v1"))
     srv.clients.push(c)
     let evs = wlood.types.wlr_foreign_toplevel_management_v1.bind_client(mut srv.ft_mgr, 0, 3)
     ft_send_wlr_events(mut srv, evs.clone())
     let evs2 = wlood.types.wlr_ext_foreign_toplevel_list_v1.bind_client(mut srv.ft_list, 0)
     ft_send_ext_events(mut srv, evs2.clone())
     // map a window directly in the navy WM, then sync
-    wlood.compositor.wm.add_window(mut srv.wm, 7, "Term".clone(), "foot".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut srv.wm, 7, "Term", "foot", 100, 100, 400, 300)
     ft_sync(mut srv)
     // wlr manager got a toplevel event on obj 30 opcode 0
     assert out_has(mut srv, 30, 0)
@@ -3504,14 +3504,14 @@ test "blooditor server: layer surface arrange + exclusive usable shrink" {
     let fd = try { std.os.Libc.open("/tmp/blooditor-layer-test", 66, 420u32)? } catch { _ => return }
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let srv = create_server(move wm)
-    let c = Client { fd: -1, pending: std.Vec.new(), binds: 1, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 }
+    let c = Client { fd: -1, pending: std.Vec.new(), binds: 1, last_bound_iface: "", disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 }
     srv.clients.push(c)
-    srv.clients[0].objs.push((20, "wl_surface".clone()))
-    srv.clients[0].objs.push((30, "zwlr_layer_shell_v1".clone()))
+    srv.clients[0].objs.push((20, "wl_surface"))
+    srv.clients[0].objs.push((30, "zwlr_layer_shell_v1"))
     srv.surfaces.push(SSurface {
         id: 20, client: 0, uid: 5, wm_id: 0, pending_buffer: 0, buffer: 0,
         pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
-        xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
+        xdg_surface: 0, toplevel: 0, title: "", app_id: "",
         frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, parent_surf: 0, req_fullscreen: false, req_maximized: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
     })
     srv.buffers.push(SBuffer { id: 40, client: 0, pool_id: 0, offset: 0, w: 100, h: 30, stride: 400, format: 0, has_single: false, single_color: 0 })
@@ -3522,7 +3522,7 @@ test "blooditor server: layer surface arrange + exclusive usable shrink" {
     wlood.util.wire.push_u32(mut msg, 20)
     wlood.util.wire.push_u32(mut msg, 0)
     wlood.util.wire.push_u32(mut msg, 2)
-    msg = wlood.util.wire.put_len_string(move msg, path_bytes("panel".clone()))
+    msg = wlood.util.wire.put_len_string(move msg, path_bytes("panel"))
     wlood.util.wire.finish_msg(mut msg, at, 30, 0)
     let hdr = wlood.util.wire.decode_header(msg.view_of(), 0)
     match hdr {
@@ -3583,15 +3583,15 @@ test "blooditor server: session lock/unlock cycle + keybind gate" {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let srv = create_server(move wm)
-    wlood.compositor.wm.add_window(mut srv.wm, 7, "Term".clone(), "foot".clone(), 100, 100, 400, 300)
-    let c = Client { fd: -1, pending: std.Vec.new(), binds: 1, last_bound_iface: "".clone(), disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 }
+    wlood.compositor.wm.add_window(mut srv.wm, 7, "Term", "foot", 100, 100, 400, 300)
+    let c = Client { fd: -1, pending: std.Vec.new(), binds: 1, last_bound_iface: "", disconnected: false, fds: std.Vec.new(), objs: std.Vec.new(), seat_version: 0, ptr_obj: 0, kb_obj: 0, ptr_surface: 0, kb_surface: 0, kb_keymap_sent: false, out_obj: 0, comp_ver: 0 }
     srv.clients.push(c)
-    srv.clients[0].objs.push((20, "wl_surface".clone()))
-    srv.clients[0].objs.push((30, "ext_session_lock_manager_v1".clone()))
+    srv.clients[0].objs.push((20, "wl_surface"))
+    srv.clients[0].objs.push((30, "ext_session_lock_manager_v1"))
     srv.surfaces.push(SSurface {
         id: 20, client: 0, uid: 5, wm_id: 0, pending_buffer: 0, buffer: 0,
         pixels: std.Vec.new(), buf_w: 0, buf_h: 0,
-        xdg_surface: 0, toplevel: 0, title: "".clone(), app_id: "".clone(),
+        xdg_surface: 0, toplevel: 0, title: "", app_id: "",
         frame_cb: 0, sub_parent: 0, deco_obj: 0, deco_mode: 0, kde_deco_obj: 0, kde_mode: 0, sub_x: 0, sub_y: 0, configured: false, destroyed: false, buf_single: false, commit_gen: 0, is_popup: false, popup_obj: 0, popup_parent: 0, pop_w: 0, pop_h: 0, pop_ax: 0, pop_ay: 0, pop_aw: 0, pop_ah: 0, pop_anchor: 0, pop_gravity: 0, pop_offx: 0, pop_offy: 0, pop_constraint: 0, parent_surf: 0, req_fullscreen: false, req_maximized: false, cfg_sent_w: -1, cfg_sent_h: -1, cfg_sent_states: -1,
     })
     srv.buffers.push(SBuffer { id: 40, client: 0, pool_id: 0, offset: 0, w: 1920, h: 1080, stride: 7680, format: 0, has_single: true, single_color: 0xFF000000 })
@@ -3609,7 +3609,7 @@ test "blooditor server: session lock/unlock cycle + keybind gate" {
     assert out_has(mut srv, 31, 0)
     // keybinds gated while locked (Alt-q close must not fire)
     let before = srv.wm.close_requests.len()
-    let consumed = wlood.compositor.wm.handle_key(mut srv.wm, wlood.compositor.config.MOD_ALT, "q".clone())
+    let consumed = wlood.compositor.wm.handle_key(mut srv.wm, wlood.compositor.config.MOD_ALT, "q")
     assert !consumed && srv.wm.close_requests.len() == before
     // get_lock_surface(new 32, surface 20, output 0) -> configure
     let m2: Vec<u8> = std.Vec.new()

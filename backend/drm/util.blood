@@ -117,36 +117,36 @@ pub fn picture_aspect(m: ModeInfo) -> i64 {
 
 pub fn connector_status_str(status: i64) -> str {
     match status {
-        1 => "connected".clone(),
-        2 => "disconnected".clone(),
-        3 => "unknown".clone(),
-        _ => "<unsupported>".clone(),
+        1 => "connected",
+        2 => "disconnected",
+        3 => "unknown",
+        _ => "<unsupported>",
     }
 }
 
 /// Connector type names (drmModeGetConnectorTypeName table).
 pub fn connector_type_name(conn_type: i64) -> str {
     match conn_type {
-        1 => "Unknown".clone(),
-        2 => "VGA".clone(),
-        3 => "DVI-I".clone(),
-        4 => "DVI-D".clone(),
-        5 => "DVI-A".clone(),
-        6 => "Composite".clone(),
-        7 => "S-video".clone(),
-        8 => "LVDS".clone(),
-        9 => "Component".clone(),
-        10 => "9-pin DIN".clone(),
-        11 => "DisplayPort".clone(),
-        12 => "HDMI-A".clone(),
-        13 => "HDMI-B".clone(),
-        14 => "TV".clone(),
-        15 => "eDP".clone(),
-        16 => "Virtual".clone(),
-        17 => "DSI".clone(),
-        18 => "DPI".clone(),
-        19 => "Writeback".clone(),
-        _ => "Unknown".clone(),
+        1 => "Unknown",
+        2 => "VGA",
+        3 => "DVI-I",
+        4 => "DVI-D",
+        5 => "DVI-A",
+        6 => "Composite",
+        7 => "S-video",
+        8 => "LVDS",
+        9 => "Component",
+        10 => "9-pin DIN",
+        11 => "DisplayPort",
+        12 => "HDMI-A",
+        13 => "HDMI-B",
+        14 => "TV",
+        15 => "eDP",
+        16 => "Virtual",
+        17 => "DSI",
+        18 => "DPI",
+        19 => "Writeback",
+        _ => "Unknown",
     }
 }
 
@@ -167,7 +167,7 @@ pub struct EdidInfo {
 }
 
 fn empty_edid() -> EdidInfo {
-    EdidInfo { make: "".clone(), model: "".clone(), serial: "".clone(), has_bt2020: false, has_hdr_pq: false, has_primaries: false, primaries: std.Vec.new() }
+    EdidInfo { make: "", model: "", serial: "", has_bt2020: false, has_hdr_pq: false, has_primaries: false, primaries: std.Vec.new() }
 }
 
 fn pnp_manufacturer(b0: u8, b1: u8, b2: u8) -> str {
@@ -181,18 +181,18 @@ fn pnp_manufacturer(b0: u8, b1: u8, b2: u8) -> str {
         s.push(64 + c0)
         s.push(64 + c1)
         s.push(64 + c2)
-        return try { std.text.from_utf8_slice(s.view_of())? } catch { _ => "".clone() }
+        return try { std.text.from_utf8_slice(s.view_of())? } catch { _ => "" }
     }
-    "".clone()
+    ""
 }
 
 fn edid_descriptor_text(data: Vec<u8>, base: u64) -> (u8, str) {
     if (base + 4) >= data.len() {
-        return (0, "".clone())
+        return (0, "")
     }
     let tag = data[base + 3]
     if tag != 0xfc && tag != 0xff && tag != 0xfd {
-        return (tag, "".clone())
+        return (tag, "")
     }
     let bytes: Vec<u8> = std.Vec.new()
     let i = 0u64
@@ -204,7 +204,7 @@ fn edid_descriptor_text(data: Vec<u8>, base: u64) -> (u8, str) {
         bytes.push(c)
         i = i + 1
     }
-    let text = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "".clone() }
+    let text = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "" }
     (tag, text)
 }
 

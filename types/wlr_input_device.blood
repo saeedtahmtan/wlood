@@ -96,7 +96,7 @@ pub fn finish(mut dev: InputDevice) -> bool {
         return false
     }
     dev.finished = true
-    dev.name = "".clone()
+    dev.name = ""
     true
 }
 

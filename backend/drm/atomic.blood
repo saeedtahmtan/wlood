@@ -35,22 +35,22 @@ pub const ENCODING_BT2020: i64 = 3
 
 /// atomic_commit_flags_str (C): "a | b" or "none".
 pub fn commit_flags_str(flags: u32) -> str {
-    let out = "".clone()
+    let out = ""
     let names: Vec<str> = std.Vec.new()
     if (flags & PAGE_FLIP_EVENT) != 0 {
-        names.push("PAGE_FLIP_EVENT".clone())
+        names.push("PAGE_FLIP_EVENT")
     }
     if (flags & PAGE_FLIP_ASYNC) != 0 {
-        names.push("PAGE_FLIP_ASYNC".clone())
+        names.push("PAGE_FLIP_ASYNC")
     }
     if (flags & ATOMIC_TEST_ONLY) != 0 {
-        names.push("ATOMIC_TEST_ONLY".clone())
+        names.push("ATOMIC_TEST_ONLY")
     }
     if (flags & ATOMIC_NONBLOCK) != 0 {
-        names.push("ATOMIC_NONBLOCK".clone())
+        names.push("ATOMIC_NONBLOCK")
     }
     if (flags & ATOMIC_ALLOW_MODESET) != 0 {
-        names.push("ATOMIC_ALLOW_MODESET".clone())
+        names.push("ATOMIC_ALLOW_MODESET")
     }
     let i = 0u64
     while i < names.len() {
@@ -61,7 +61,7 @@ pub fn commit_flags_str(flags: u32) -> str {
         i = i + 1
     }
     if out.len() == 0 {
-        out = "none".clone()
+        out = "none"
     }
     out
 }

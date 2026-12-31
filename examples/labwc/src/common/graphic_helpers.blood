@@ -119,11 +119,11 @@ test "labwc graphic_helpers: straight color, opacity, named colors, border" {
     assert zr == 0.0 && za == 0.0
     assert is_pattern_opaque(0.999) && !is_pattern_opaque(0.99)
     assert gradient_is_opaque([1.0f64, 0.999f64].to_vec()) && !gradient_is_opaque([1.0f64, 0.5f64].to_vec())
-    let (found, argb) = lookup_named_color("AliceBlue".clone())
+    let (found, argb) = lookup_named_color("AliceBlue")
     assert found && argb == 0xfff0f8ff
-    let (found2, argb2) = lookup_named_color("alice blue".clone())
+    let (found2, argb2) = lookup_named_color("alice blue")
     assert found2 && argb2 == argb
-    let (missing, _) = lookup_named_color("not-a-color-xyz".clone())
+    let (missing, _) = lookup_named_color("not-a-color-xyz")
     assert !missing
     let px = std.Vec.filled(100, 0u32)
     draw_cairo_border(mut px, 10, 10, 1.0, 1.0, 8.0, 8.0, 2.0, 0xffffffff)

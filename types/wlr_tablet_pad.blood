@@ -122,7 +122,7 @@ pub fn emit_strip(mut pad: TabletPad, ev: StripEvent) {
 }
 
 test "tablet pad: groups, attach and finish" {
-    let pad = init_tablet_pad(1, "Intuos Pad".clone(), 4, 1, 1)
+    let pad = init_tablet_pad(1, "Intuos Pad", 4, 1, 1)
     let mut_pad = pad
     let buttons: Vec<u32> = std.Vec.new()
     buttons.push(0)

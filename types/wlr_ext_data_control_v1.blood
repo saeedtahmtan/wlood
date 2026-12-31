@@ -37,7 +37,7 @@ pub struct Event {
 }
 
 fn blank(kind: i64) -> Event {
-    Event { kind, device_idx: 0, source_idx: -1, is_primary: false, has_offer: false, mime_type: "".clone() }
+    Event { kind, device_idx: 0, source_idx: -1, is_primary: false, has_offer: false, mime_type: "" }
 }
 
 pub struct ExtSource {

@@ -35,12 +35,12 @@ pub fn touch_find_config_for_device(entries: Vec<TouchConfigEntry>, device_name:
 
 test "labwc touch: exact match wins (reverse order), default fallback" {
     let entries: Vec<TouchConfigEntry> = std.Vec.new()
-    entries.push(TouchConfigEntry { device_name: "".clone() })
-    entries.push(TouchConfigEntry { device_name: "Synaptics".clone() })
-    entries.push(TouchConfigEntry { device_name: "synaptics".clone() })
-    assert touch_find_config_for_device(entries.clone(), "SYNAPTICS".clone()) == 2
-    assert touch_find_config_for_device(entries.clone(), "Other".clone()) == 0
+    entries.push(TouchConfigEntry { device_name: "" })
+    entries.push(TouchConfigEntry { device_name: "Synaptics" })
+    entries.push(TouchConfigEntry { device_name: "synaptics" })
+    assert touch_find_config_for_device(entries.clone(), "SYNAPTICS") == 2
+    assert touch_find_config_for_device(entries.clone(), "Other") == 0
     let nodefault: Vec<TouchConfigEntry> = std.Vec.new()
-    nodefault.push(TouchConfigEntry { device_name: "X".clone() })
-    assert touch_find_config_for_device(nodefault.clone(), "Y".clone()) == -1
+    nodefault.push(TouchConfigEntry { device_name: "X" })
+    assert touch_find_config_for_device(nodefault.clone(), "Y") == -1
 }

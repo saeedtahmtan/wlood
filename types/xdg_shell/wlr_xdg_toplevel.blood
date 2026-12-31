@@ -223,7 +223,7 @@ pub fn create_toplevel(mut mgr: Toplevels, surface_id: u64, shell_version: u64) 
         surface_id, parent_id: 0, has_parent: false, parent_mapped: false,
         current: new_state(), pending: new_state(), scheduled: new_configure(),
         requested: Requested { maximized: false, minimized: false, fullscreen: false, fullscreen_output_id: 0, has_fullscreen_output: false },
-        title: "".clone(), app_id: "".clone(), destroyed: false, close_sent: false,
+        title: "", app_id: "", destroyed: false, close_sent: false,
     }
     mgr.items.push(top)
     if shell_version >= 5 {
@@ -564,8 +564,8 @@ pub fn reset_toplevel(mut mgr: Toplevels, idx: u64) {
     mgr.items[idx].parent_id = 0
     mgr.items[idx].has_parent = false
     mgr.items[idx].parent_mapped = false
-    mgr.items[idx].title = "".clone()
-    mgr.items[idx].app_id = "".clone()
+    mgr.items[idx].title = ""
+    mgr.items[idx].app_id = ""
     mgr.items[idx].requested.fullscreen_output_id = 0
     mgr.items[idx].requested.has_fullscreen_output = false
     mgr.items[idx].requested.fullscreen = false
@@ -585,8 +585,8 @@ test "toplevel: state fields, requests, configure/ack flow" {
     let t = create_toplevel(mut mgr, 10, 6)
     // initial WM capabilities seeded for shell version >= 5
     assert mgr.items[t].scheduled.wm_capabilities == (WM_CAP_WINDOW_MENU | WM_CAP_MAXIMIZE | WM_CAP_FULLSCREEN | WM_CAP_MINIMIZE)
-    handle_set_title(mut mgr, t, "Hello".clone())
-    handle_set_app_id(mut mgr, t, "org.example".clone())
+    handle_set_title(mut mgr, t, "Hello")
+    handle_set_app_id(mut mgr, t, "org.example")
     handle_set_min_size(mut mgr, t, 100, 50)
     handle_set_max_size(mut mgr, t, 800, 600)
     assert mgr.items[t].title == "Hello" && mgr.items[t].app_id == "org.example"
@@ -670,7 +670,7 @@ test "toplevel: parent loop detection and unmap fallback" {
     handle_parent_unmapped(mut mgr, a)
     assert mgr.items[a].has_parent && mgr.items[a].parent_id == 3
     // reset clears parent/title/requested
-    handle_set_title(mut mgr, a, "X".clone())
+    handle_set_title(mut mgr, a, "X")
     reset_toplevel(mut mgr, a)
     assert !mgr.items[a].has_parent && mgr.items[a].title == ""
     destroy_toplevel(mut mgr, a)

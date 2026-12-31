@@ -110,7 +110,7 @@ pub fn kde_handle_mode(list_in: Vec<KdeDeco>, surface_id: u64, mode: u32) -> (Ve
 }
 
 pub fn decorations_wanted(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, preference: i64) -> bool {
-    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "serverDecoration".clone())
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "serverDecoration")
     wlood.examples.labwc.src.decorations.xdg_deco.view_wants_decorations(prop, preference, wm.cfg.xdg_shell_server_side_deco)
 }
 

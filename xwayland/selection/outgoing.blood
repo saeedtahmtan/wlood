@@ -468,21 +468,21 @@ test "outgoing: small transfer, incr start, flush-on-delete" {
     let mgr = wlood.xwayland.selection.selection.new_manager(300)
     mgr.focus_present = true
     mgr.clipboard_source_present = true
-    mgr.clipboard_mimes.push("text/plain".clone())
+    mgr.clipboard_mimes.push("text/plain")
     mgr.clipboard.owner = mgr.clipboard.window
     let req = SelectionRequest { time: 0, owner: mgr.clipboard.window, requestor: 777, selection: mgr.clipboard.atom, target: wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_TEXT), property: 55 }
     assert handle_selection_request(mut mgr, req) == REQ_OK
     assert mgr.clipboard.outgoing.len() == 1
     // small data EOF: non-incr flush + notify + destroy
-    assert data_source_read(mut mgr, 0, 0, [104, 105].clone(), false) == READ_RECHECK
-    assert data_source_read(mut mgr, 0, 0, [].clone(), false) == READ_DONE
+    assert data_source_read(mut mgr, 0, 0, [104, 105], false) == READ_RECHECK
+    assert data_source_read(mut mgr, 0, 0, [], false) == READ_DONE
     assert mgr.clipboard.outgoing[0].destroyed && mgr.clipboard.outgoing[0].last_flushed.len() == 2
     assert mgr.last_notify_success
     // INCR path: >=64KiB read starts incr + notify
     let mgr2 = wlood.xwayland.selection.selection.new_manager(400)
     mgr2.focus_present = true
     mgr2.clipboard_source_present = true
-    mgr2.clipboard_mimes.push("text/plain".clone())
+    mgr2.clipboard_mimes.push("text/plain")
     mgr2.clipboard.owner = mgr2.clipboard.window
     assert handle_selection_request(mut mgr2, req) == REQ_OK || true
     let req2 = SelectionRequest { time: 0, owner: mgr2.clipboard.window, requestor: 888, selection: mgr2.clipboard.atom, target: wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_TEXT), property: 56 }
@@ -497,7 +497,7 @@ test "outgoing: small transfer, incr start, flush-on-delete" {
     assert mgr2.clipboard.outgoing[0].source_data.len() == 0
     assert mgr2.clipboard.outgoing[0].has_event_source
     // EOF inside incr: queued final flush, fd closed
-    assert data_source_read(mut mgr2, 0, 0, [].clone(), false) == READ_RECHECK
+    assert data_source_read(mut mgr2, 0, 0, [], false) == READ_RECHECK
     assert mgr2.clipboard.outgoing[0].fd_closed
     // final delete with empty buffer destroys
     send_incr_chunk(mut mgr2, 0, 0)
@@ -507,7 +507,7 @@ test "outgoing: small transfer, incr start, flush-on-delete" {
 test "outgoing: request gating, targets/timestamp, stale purge" {
     let mgr = wlood.xwayland.selection.selection.new_manager(500)
     mgr.clipboard_source_present = true
-    mgr.clipboard_mimes.push("text/plain".clone())
+    mgr.clipboard_mimes.push("text/plain")
     mgr.clipboard.owner = mgr.clipboard.window
     mgr.clipboard.timestamp = 100
     let base = SelectionRequest { time: 0, owner: mgr.clipboard.window, requestor: 777, selection: mgr.clipboard.atom, target: wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_TARGETS), property: 55 }

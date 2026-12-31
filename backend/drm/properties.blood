@@ -149,19 +149,19 @@ pub fn plane_prop_index(name: str) -> i64 {
 /// Sorted-name invariant the C bsearch relies on (verified by test).
 pub fn connector_prop_names() -> Vec<str> {
     let v: Vec<str> = std.Vec.new()
-    v.push("CRTC_ID".clone())
-    v.push("Colorspace".clone())
-    v.push("DPMS".clone())
-    v.push("EDID".clone())
-    v.push("HDR_OUTPUT_METADATA".clone())
-    v.push("PATH".clone())
-    v.push("content type".clone())
-    v.push("link-status".clone())
-    v.push("max bpc".clone())
-    v.push("non-desktop".clone())
-    v.push("panel orientation".clone())
-    v.push("subconnector".clone())
-    v.push("vrr_capable".clone())
+    v.push("CRTC_ID")
+    v.push("Colorspace")
+    v.push("DPMS")
+    v.push("EDID")
+    v.push("HDR_OUTPUT_METADATA")
+    v.push("PATH")
+    v.push("content type")
+    v.push("link-status")
+    v.push("max bpc")
+    v.push("non-desktop")
+    v.push("panel orientation")
+    v.push("subconnector")
+    v.push("vrr_capable")
     v
 }
 
@@ -326,7 +326,7 @@ pub fn enum_name_of(values: Vec<u64>, names: Vec<str>, value: u64) -> (bool, str
         }
         i = i + 1
     }
-    (false, "".clone())
+    (false, "")
 }
 
 /// introspect range over record values: ok iff exactly a range
@@ -375,7 +375,7 @@ fn prop_names(fd: i32, ids: Vec<u32>) -> Vec<str> needs { wlood.util.drm.DrmShim
         if rc == 0 {
             names.push(utf8_slice(buf, out[0]))
         } else {
-            names.push("".clone())
+            names.push("")
         }
         i = i + 1
     }
@@ -426,7 +426,7 @@ pub fn get_prop_enum(fd: i32, obj: u32, prop: u32) -> (bool, str) needs { wlood.
     let len_out = filled_ids(1)
     let rc = wlood.util.drm.DrmShim.drm_property_enum_name(fd, obj, prop, mut buf.view_of_mut(), 128, mut len_out.view_of_mut())
     if rc != 0 {
-        return (false, "".clone())
+        return (false, "")
     }
     (true, utf8_slice(buf, len_out[0].to_u64()))
 }
@@ -454,9 +454,9 @@ test "properties: tables, scan fill, prop lookup, enum/range records" {
         assert plane_prop_index("type") == 19
         assert plane_prop_index("FB_ID") == 8
         let names: Vec<str> = std.Vec.new()
-        names.push("DPMS".clone())
-        names.push("unknown-thing".clone())
-        names.push("max bpc".clone())
+        names.push("DPMS")
+        names.push("unknown-thing")
+        names.push("max bpc")
         let ids: Vec<u32> = std.Vec.new()
         ids.push(101)
         ids.push(102)
@@ -472,12 +472,12 @@ test "properties: tables, scan fill, prop lookup, enum/range records" {
         let (found2, _) = prop_value_of(ids, vals, 999)
         assert !found2
         let enames: Vec<str> = std.Vec.new()
-        enames.push("a".clone())
-        enames.push("b".clone())
-        enames.push("c".clone())
+        enames.push("a")
+        enames.push("b")
+        enames.push("c")
         let (efound, ename) = enum_name_of(vals, enames, 7)
         assert efound && ename == "c"
-        let (okh, en) = (false, "".clone())
+        let (okh, en) = (false, "")
         assert !okh && en.len() == 0
         let (rok, lo, hi) = range_of(PROP_RANGE_FLAG, std.Vec.new())
         assert !rok && lo == 0 && hi == 0

@@ -55,14 +55,14 @@ pub fn set_double(text: str) -> (bool, f64) {
 }
 
 test "labwc parse_double: separators, multiple markers, garbage" {
-    let (ok1, v1) = set_double("1.5".clone())
+    let (ok1, v1) = set_double("1.5")
     assert ok1 && v1 == 1.5
-    let (ok2, v2) = set_double("1,25".clone())
+    let (ok2, v2) = set_double("1,25")
     assert ok2 && v2 == 1.25
-    let (ok3, _) = set_double("1.2.3".clone())
+    let (ok3, _) = set_double("1.2.3")
     assert !ok3
-    let (ok4, _) = set_double("1.5x".clone())
+    let (ok4, _) = set_double("1.5x")
     assert !ok4
-    let (ok5, v5) = set_double("-3".clone())
+    let (ok5, v5) = set_double("-3")
     assert ok5 && v5 == -3.0
 }

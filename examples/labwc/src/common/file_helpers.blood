@@ -12,7 +12,7 @@ pub fn file_exists(filename: str) -> bool needs { std.os.Libc } {
 
 test "labwc file_helpers: exists/missing" {
     provide { std.os.Libc } {
-        assert file_exists("/tmp".clone())
-        assert !file_exists("/definitely/not/here-12345".clone())
+        assert file_exists("/tmp")
+        assert !file_exists("/definitely/not/here-12345")
     }
 }

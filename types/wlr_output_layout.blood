@@ -175,7 +175,7 @@ pub fn output_at(l: OutputLayout, lx: f64, ly: f64) -> (bool, str) {
             return (true, e.output.name.clone())
         }
     }
-    (false, "".clone())
+    (false, "")
 }
 
 /// wlr_output_layout_output_coords: layout -> output-local.
@@ -239,7 +239,7 @@ pub fn get_box(l: OutputLayout, reference: str) -> wlood.util.box.Box {
 
 pub fn get_center_output(l: OutputLayout) -> (bool, str) {
     if l.outputs.len() == 0 {
-        return (false, "".clone())
+        return (false, "")
     }
     let ext = get_box(l, "")
     let cx = ext.width.to_f64() / 2.0 + ext.x.to_f64()
@@ -251,14 +251,14 @@ pub fn get_center_output(l: OutputLayout) -> (bool, str) {
 fn output_in_direction(l: OutputLayout, direction: i64, reference: str, ref_lx: f64, ref_ly: f64, nearest: bool) -> (bool, str) {
     let ref_box = get_box(l, reference)
     if wlood.util.box.is_empty(ref_box) {
-        return (false, "".clone())
+        return (false, "")
     }
     let best: f64 = 1.7976931348623157e308
     if !nearest {
         best = 0.0
     }
     let found = false
-    let found_name = "".clone()
+    let found_name = ""
     for e in l.outputs.view_of() {
         if e.output.name == reference {
             continue

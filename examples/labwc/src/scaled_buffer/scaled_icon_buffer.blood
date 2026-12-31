@@ -186,11 +186,11 @@ fn request_update(mut s: wlood.types.scene.wlr_scene.Scene, mut self_: ScaledIco
 }
 
 pub fn scaled_icon_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, width: i64, height: i64, fallback_icon: str) -> ScaledIconBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
-    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "icon".clone(), true)
+    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "icon", true)
     ScaledIconBuffer {
         scaled_buffer: sb, width, height,
-        icon_name: "".clone(), fallback_icon: fallback_icon.clone(),
-        view_id: 0, view_app_id: "".clone(), view_icon_name: "".clone(),
+        icon_name: "", fallback_icon: fallback_icon.clone(),
+        view_id: 0, view_app_id: "", view_icon_name: "",
         view_icon_buffers: std.Vec.new(), view_icon_prefer_client: false,
         on_view_gone: false,
     }
@@ -245,8 +245,8 @@ pub fn scaled_icon_buffer_set_view(mut s: wlood.types.scene.wlr_scene.Scene, mut
     }
     self_.view_id = view_id
     self_.on_view_gone = false
-    self_.view_app_id = "".clone()
-    self_.view_icon_name = "".clone()
+    self_.view_app_id = ""
+    self_.view_icon_name = ""
     self_.view_icon_buffers = std.Vec.new()
     self_.view_icon_prefer_client = false
     handle_view_set_icon(mut s, mut self_, sfdo.clone(), icon_name.clone(), buffers.clone())

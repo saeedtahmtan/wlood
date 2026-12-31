@@ -116,13 +116,13 @@ pub fn tokenize_xbm(buffer: [u8]) -> Vec<Token> {
             continue
         }
         if c == 123 {
-            tokens.push(Token { name: "{".clone(), value: 0, typ: TOKEN_SPECIAL })
+            tokens.push(Token { name: "{", value: 0, typ: TOKEN_SPECIAL })
             i = i + 1
             continue
         }
         i = i + 1
     }
-    tokens.push(Token { name: "".clone(), value: 0, typ: TOKEN_NONE })
+    tokens.push(Token { name: "", value: 0, typ: TOKEN_NONE })
     tokens
 }
 
@@ -206,10 +206,10 @@ pub fn parse_xbm_builtin(button: Vec<u8>, size: i64, color: u32) -> Pixmap {
     let tokens: Vec<Token> = std.Vec.new()
     let i = 0i64
     while i < size && i.to_u64() < button.len() {
-        tokens.push(Token { name: "".clone(), value: button[i.to_u64()].to_i64(), typ: TOKEN_INT })
+        tokens.push(Token { name: "", value: button[i.to_u64()].to_i64(), typ: TOKEN_INT })
         i = i + 1
     }
-    tokens.push(Token { name: "".clone(), value: 0, typ: TOKEN_NONE })
+    tokens.push(Token { name: "", value: 0, typ: TOKEN_NONE })
     process_bytes(pm.clone(), tokens.clone(), 0, color)
 }
 
@@ -258,7 +258,7 @@ pub fn img_xbm_load(path: str, rgba: (f64, f64, f64, f64)) -> wlood.examples.lab
 
 test "labwc img_xbm: tokenize + parse + builtin" {
     let text = "#define icon_width 8\n#define icon_height 2\nstatic unsigned char icon_bits[] = { 0xff, 0x0f, 0xaa };\n"
-    let toks = tokenize_xbm(text.clone())
+    let toks = tokenize_xbm(text)
     let pm = parse_xbm_tokens(toks.clone(), 0xffffffffu32)
     assert pm.width == 8 && pm.height == 2 && pm.data.len() == 16
     // row0: 0xff = all set; row1 first byte 0x0f = low nibble set

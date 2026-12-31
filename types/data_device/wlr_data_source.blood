@@ -38,7 +38,7 @@ pub fn init_source(id: u64) -> DataSource {
         id, mime_types: std.Vec.new(), actions: 4294967295u32,
         current_dnd_action: 0, accepted: false, destroyed: false,
         cancelled: false, send_requests: std.Vec.new(),
-        accepted_mime: "".clone(), dnd_actions_log: std.Vec.new(),
+        accepted_mime: "", dnd_actions_log: std.Vec.new(),
         dropped: false, finished: false,
     }
 }
@@ -55,7 +55,7 @@ pub fn set_actions(mut s: DataSource, actions: u32) {
 /// wlr_data_source_accept (serial unused: wire layer validates).
 pub fn accept(mut s: DataSource, mime_type: str, has_mime: bool) {
     s.accepted = has_mime
-    s.accepted_mime = if has_mime { mime_type.clone() } else { "".clone() }
+    s.accepted_mime = if has_mime { mime_type.clone() } else { "" }
 }
 
 /// wlr_data_source_send.

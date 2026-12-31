@@ -67,7 +67,7 @@ pub fn motion(mut d: Drag, surface_id: u64, client_id: u64, x: i32, y: i32, mime
             // C sends leave only (drop/cancel handled at button)
         }
         if d.focus_surface != 0 {
-            emit(mut d, DragEvent { kind: EV_LEAVE, surface_id: d.focus_surface, x: 0, y: 0, action: 0, mime_type: "".clone() })
+            emit(mut d, DragEvent { kind: EV_LEAVE, surface_id: d.focus_surface, x: 0, y: 0, action: 0, mime_type: "" })
         }
         d.focus_surface = surface_id
         d.focus_client = client_id
@@ -109,11 +109,11 @@ pub fn cancel(mut d: Drag) {
         return
     }
     if d.focus_surface != 0 {
-        emit(mut d, DragEvent { kind: EV_LEAVE, surface_id: d.focus_surface, x: 0, y: 0, action: 0, mime_type: "".clone() })
+        emit(mut d, DragEvent { kind: EV_LEAVE, surface_id: d.focus_surface, x: 0, y: 0, action: 0, mime_type: "" })
         d.focus_surface = 0
     }
     if d.started {
-        emit(mut d, DragEvent { kind: EV_CANCELLED, surface_id: 0, x: 0, y: 0, action: 0, mime_type: "".clone() })
+        emit(mut d, DragEvent { kind: EV_CANCELLED, surface_id: 0, x: 0, y: 0, action: 0, mime_type: "" })
     }
     wlood.types.data_device.wlr_data_source.destroy_source(mut d.source)
     d.cancelled = true

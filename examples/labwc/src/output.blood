@@ -68,15 +68,15 @@ pub fn get_config_render_bit_depth(target_render_depth: i64) -> i64 {
 /// output_supports_hdr equivalent: (supported, reason).
 pub fn output_supports_hdr(has_bt2020: bool, has_pq: bool, renderer_color_transform: bool) -> (bool, str) {
     if !has_bt2020 {
-        return (false, "BT2020 primaries not supported by output".clone())
+        return (false, "BT2020 primaries not supported by output")
     }
     if !has_pq {
-        return (false, "PQ transfer function not supported by output".clone())
+        return (false, "PQ transfer function not supported by output")
     }
     if !renderer_color_transform {
-        return (false, "renderer doesn't support output color transforms".clone())
+        return (false, "renderer doesn't support output color transforms")
     }
-    (true, "".clone())
+    (true, "")
 }
 
 /// output_get_tearing_allowance equivalent.
@@ -149,7 +149,7 @@ pub fn output_nearest_to(boxes: Vec<wlood.compositor.wm.Rect>, lx: i64, ly: i64)
     let best_dist = 0i64
     let i = 0u64
     while i < boxes.len() {
-        let b = boxes[i].clone()
+        let b = boxes[i]
         let cx = if lx < b.x { b.x } else if lx >= b.x + b.w { b.x + b.w - 1 } else { lx }
         let cy = if ly < b.y { b.y } else if ly >= b.y + b.h { b.y + b.h - 1 } else { ly }
         let dx = lx - cx
@@ -181,7 +181,7 @@ pub fn output_get_adjacent(boxes: Vec<wlood.compositor.wm.Rect>, current: i64, e
     if !cardinal {
         return -1
     }
-    let cur = boxes[current.to_u64()].clone()
+    let cur = boxes[current.to_u64()]
     let cx = cur.x + cur.w / 2
     let cy = cur.y + cur.h / 2
     let best = -1i64
@@ -189,7 +189,7 @@ pub fn output_get_adjacent(boxes: Vec<wlood.compositor.wm.Rect>, current: i64, e
     let i = 0u64
     while i < boxes.len() {
         if i.to_i64() != current {
-            let b = boxes[i].clone()
+            let b = boxes[i]
             let bcx = b.x + b.w / 2
             let bcy = b.y + b.h / 2
             let ok = false
@@ -230,7 +230,7 @@ pub fn output_get_adjacent(boxes: Vec<wlood.compositor.wm.Rect>, current: i64, e
     let j = 0u64
     while j < boxes.len() {
         if j.to_i64() != current {
-            let b = boxes[j].clone()
+            let b = boxes[j]
             let bcx = b.x + b.w / 2
             let bcy = b.y + b.h / 2
             let ok = false
@@ -273,15 +273,15 @@ fn wlodash_invert(edge: i64) -> i64 { wlood.examples.labwc.src.common.edge.lab_e
 /// used by update_usable_area): (l, t, r, b) margins applied
 /// when the override output name matches (empty = all).
 pub fn apply_usable_override(usable: wlood.compositor.wm.Rect, out_name: str, override_output: str, ml: i64, mt: i64, mr: i64, mb: i64) -> wlood.compositor.wm.Rect {
-    let u = usable.clone()
+    let u = usable
     if override_output.len() > 0 && !wlodash_eq_ci(override_output.clone(), out_name.clone()) {
-        return u.clone()
+        return u
     }
     u.x = u.x + ml
     u.y = u.y + mt
     u.w = u.w - ml - mr
     u.h = u.h - mt - mb
-    u.clone()
+    u
 }
 
 pub fn usable_area_changed(old_r: wlood.compositor.wm.Rect, new_r: wlood.compositor.wm.Rect) -> bool {
@@ -292,12 +292,12 @@ pub fn usable_area_changed(old_r: wlood.compositor.wm.Rect, new_r: wlood.composi
 pub fn usable_area_in_layout_coords(usable: wlood.compositor.wm.Rect, out_x: i64, out_y: i64, usable_ok: bool) -> wlood.compositor.wm.Rect {
     let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
     if !usable_ok {
-        return zero.clone()
+        return zero
     }
-    let b = usable.clone()
+    let b = usable
     b.x = b.x - out_x
     b.y = b.y - out_y
-    b.clone()
+    b
 }
 
 pub struct UsableOverride {
@@ -336,17 +336,17 @@ pub fn output_set_render_format(candidates: Vec<u32>, supported: Vec<u32>) -> (b
 pub fn output_state_setup_hdr(depth: i64, supports_hdr: bool, has_8bit: bool) -> (bool, str) {
     if depth == LAB_RENDER_BIT_DEPTH_10 {
         if supports_hdr {
-            return (true, "hdr10".clone())
+            return (true, "hdr10")
         }
         if has_8bit {
-            return (true, "sdr8".clone())
+            return (true, "sdr8")
         }
-        return (false, "".clone())
+        return (false, "")
     }
     if has_8bit {
-        return (true, "sdr8".clone())
+        return (true, "sdr8")
     }
-    (false, "".clone())
+    (false, "")
 }
 
 pub fn handle_output_frame() -> bool {
@@ -394,7 +394,7 @@ pub fn handle_output_manager_apply() -> bool {
 }
 
 pub fn create_output_config() -> str {
-    "blooditor".clone()
+    "blooditor"
 }
 
 pub fn do_output_layout_change() -> bool {
@@ -414,11 +414,11 @@ pub fn output_manager_finish() -> bool {
 }
 
 pub fn update_usable_area(old_r: wlood.compositor.wm.Rect, new_r: wlood.compositor.wm.Rect) -> bool {
-    usable_area_changed(old_r.clone(), new_r.clone())
+    usable_area_changed(old_r, new_r)
 }
 
 pub fn output_update_usable_area(old_r: wlood.compositor.wm.Rect, new_r: wlood.compositor.wm.Rect) -> bool {
-    usable_area_changed(old_r.clone(), new_r.clone())
+    usable_area_changed(old_r, new_r)
 }
 
 pub fn output_update_all_usable_areas(changed: bool, layout_changed: bool) -> bool {
@@ -426,7 +426,7 @@ pub fn output_update_all_usable_areas(changed: bool, layout_changed: bool) -> bo
 }
 
 pub fn output_usable_area_in_layout_coords(usable: wlood.compositor.wm.Rect, out_x: i64, out_y: i64, usable_ok: bool) -> wlood.compositor.wm.Rect {
-    usable_area_in_layout_coords(usable.clone(), out_x, out_y, usable_ok)
+    usable_area_in_layout_coords(usable, out_x, out_y, usable_ok)
 }
 
 pub fn handle_output_power_manager_set_mode() -> bool {
@@ -493,18 +493,18 @@ test "labwc output: formats/bit-depth, hdr reasons, tearing matrix, id-bit rotat
     assert output_get_adjacent(boxes.clone(), 0, 0, true) == -1
     // from_name skips unusable
     let outs: Vec<(str, bool)> = std.Vec.new()
-    outs.push(("HDMI-A-1".clone(), false))
-    outs.push(("DP-1".clone(), true))
-    assert output_from_name(outs.clone(), "dp-1".clone()) == 1
-    assert output_from_name(outs.clone(), "HDMI-A-1".clone()) == -1
+    outs.push(("HDMI-A-1", false))
+    outs.push(("DP-1", true))
+    assert output_from_name(outs.clone(), "dp-1") == 1
+    assert output_from_name(outs.clone(), "HDMI-A-1") == -1
     // override
     let u = wlood.compositor.wm.Rect { x: 0, y: 0, w: 1920, h: 1080 }
-    let u2 = apply_usable_override(u.clone(), "blooditor".clone(), "".clone(), 10, 20, 30, 40)
+    let u2 = apply_usable_override(u, "blooditor", "", 10, 20, 30, 40)
     assert u2.x == 10 && u2.y == 20 && u2.w == 1880 && u2.h == 1020
-    let u3 = apply_usable_override(u.clone(), "blooditor".clone(), "HDMI-A-1".clone(), 10, 20, 30, 40)
+    let u3 = apply_usable_override(u, "blooditor", "HDMI-A-1", 10, 20, 30, 40)
     assert u3.x == 0
-    assert usable_area_changed(u.clone(), u2.clone())
-    assert !usable_area_changed(u.clone(), u.clone())
+    assert usable_area_changed(u, u2)
+    assert !usable_area_changed(u, u)
     let lc = usable_area_in_layout_coords(wlood.compositor.wm.Rect { x: 1920, y: 0, w: 1920, h: 1080 }, 1920, 0, true)
     assert lc.x == 0 && lc.w == 1920
     assert output_is_usable(true, true, true)

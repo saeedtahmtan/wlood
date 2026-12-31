@@ -244,9 +244,9 @@ test "tablet tool: type mapping and device state" {
     assert tool_type_to_protocol(ToolType.Pen) == 1
     assert tool_type_to_protocol(ToolType.Lens) == 7
     assert tool_type_to_protocol(ToolType.Totem) == -1
-    let t = init_tablet(1, "Wacom Intuos".clone())
+    let t = init_tablet(1, "Wacom Intuos")
     let mut_t = t
-    add_path(mut mut_t, "/dev/hidraw0".clone())
+    add_path(mut mut_t, "/dev/hidraw0")
     assert mut_t.paths.len() == 1
     assert tablet_from_input_device(INPUT_DEVICE_TABLET)
     assert !tablet_from_input_device(0)

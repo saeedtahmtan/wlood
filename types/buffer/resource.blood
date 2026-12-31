@@ -42,7 +42,7 @@ pub fn get_iface(reg: ResourceRegistry, interface_name: str) -> (bool, ResourceI
             return (true, ResourceIface { name: e.name.clone(), interface_name: e.interface_name.clone(), buffer_id: e.buffer_id })
         }
     }
-    (false, ResourceIface { name: "".clone(), interface_name: "".clone(), buffer_id: -1 })
+    (false, ResourceIface { name: "", interface_name: "", buffer_id: -1 })
 }
 
 /// wlr_buffer_try_from_resource: class must be wl_buffer,
@@ -65,10 +65,10 @@ pub fn try_from_resource(reg: ResourceRegistry, resource_class: str, interface_n
 
 test "buffer resource: register dedupe, class gate, unknown iface, failed from_resource, success" {
     let reg = new_registry()
-    register_iface(mut reg, ResourceIface { name: "shm".clone(), interface_name: "wl_shm_buffer".clone(), buffer_id: 7 })
-    register_iface(mut reg, ResourceIface { name: "shm".clone(), interface_name: "wl_shm_buffer".clone(), buffer_id: 99 })
+    register_iface(mut reg, ResourceIface { name: "shm", interface_name: "wl_shm_buffer", buffer_id: 7 })
+    register_iface(mut reg, ResourceIface { name: "shm", interface_name: "wl_shm_buffer", buffer_id: 99 })
     assert reg.ifaces.len() == 1
-    register_iface(mut reg, ResourceIface { name: "dmabuf".clone(), interface_name: "zwp_dmabuf_buffer".clone(), buffer_id: -1 })
+    register_iface(mut reg, ResourceIface { name: "dmabuf", interface_name: "zwp_dmabuf_buffer", buffer_id: -1 })
     // wrong class
     assert !try_from_resource(reg, "wl_surface", "wl_shm_buffer").0
     // unknown interface

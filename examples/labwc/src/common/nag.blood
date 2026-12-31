@@ -17,7 +17,7 @@ pub struct NagState {
 
 pub fn new_nag() -> NagState {
     NagState {
-        log_text: "".clone(),
+        log_text: "",
         has_error: false,
         pid: 0,
         pipe_w: -1,
@@ -54,7 +54,7 @@ pub fn nag_add_log(state_in: NagState, text: str) -> (NagState, bool) {
 /// while a write to the client is in flight.
 pub fn nag_get_buf(state: NagState) -> (bool, str) {
     if state.writing {
-        return (false, "".clone())
+        return (false, "")
     }
     (true, state.log_text.clone())
 }
@@ -83,8 +83,8 @@ pub fn nag_reset(state_in: NagState) -> NagState {
     state.writing = false
     state.remaining = 0
     state.has_error = false
-    state.log_text = "".clone()
-    state.clone()
+    state.log_text = ""
+    state
 }
 
 /// handle_writable equivalent: one write attempt of the
@@ -132,25 +132,25 @@ pub fn nag_show_callback(state_in: NagState, error_command: str) -> (NagState, i
 
 pub fn nag_finish(state_in: NagState) -> NagState {
     let state = nag_reset(state_in.clone())
-    state.log_text = "".clone()
+    state.log_text = ""
     state.clone()
 }
 
 test "labwc nag: error flag, log append blocked while writing, writable drain, pid check" {
     let st = new_nag()
-    let (st, ok) = nag_add_log(st.clone(), "bad config line\n".clone())
+    let (st, ok) = nag_add_log(st.clone(), "bad config line\n")
     assert ok && st.log_text.len() == 16
     let st = nag_set_error(st.clone(), 1)
     assert !st.has_error
     let st = nag_set_error(st.clone(), WLR_ERROR)
     assert st.has_error
-    let (st2, ok2) = nag_add_log(st.clone(), "more\n".clone())
+    let (st2, ok2) = nag_add_log(st.clone(), "more\n")
     assert ok2 && st2.log_text.len() == 21
     // simulate in-flight write of half the bytes
     let inflight = st2.clone()
     inflight.writing = true
     inflight.remaining = 21
-    let (st3, ok3) = nag_add_log(inflight.clone(), "blocked\n".clone())
+    let (st3, ok3) = nag_add_log(inflight.clone(), "blocked\n")
     assert !ok3
     let (st4, written) = handle_writable(inflight.clone(), 10)
     assert written == 10 && st4.writing && st4.remaining == 11

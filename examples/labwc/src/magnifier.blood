@@ -75,7 +75,7 @@ pub fn magnifier_reset(st_in: Magnifier) -> Magnifier {
 /// box_logical_to_physical equivalent (scale multiply only;
 /// identity transform in our nested output).
 pub fn box_logical_to_physical(box_in: wlood.compositor.wm.Rect, scale: f64) -> wlood.compositor.wm.Rect {
-    let b = box_in.clone()
+    let b = box_in
     wlood.compositor.wm.Rect {
         x: (b.x.to_f64() * scale).round().to_i64(),
         y: (b.y.to_f64() * scale).round().to_i64(),
@@ -197,7 +197,7 @@ pub fn magnifier_draw(mut pixels: Vec<u8>, out_w: i64, out_h: i64, cursor_x: i64
     let fullscreen = mag_fullscreen(mag_w, mag_h)
     let mag_box = magnifier_box(cursor_x, cursor_y, out_w, out_h, mag_w, mag_h)
     // snapshot the mag box region (tmp buffer in C)
-    let src_region = intersect(mag_box.clone(), out_box.clone())
+    let src_region = intersect(mag_box, out_box)
     let snap_w = src_region.w
     let snap_h = src_region.h
     let snap: Vec<u8> = std.Vec.new()
@@ -214,10 +214,10 @@ pub fn magnifier_draw(mut pixels: Vec<u8>, out_w: i64, out_h: i64, cursor_x: i64
         sy = sy + 1
     }
     // border behind the paste area (non-fullscreen)
-    let damage = out_box.clone()
+    let damage = out_box
     if !fullscreen {
         let border_box = wlood.compositor.wm.Rect { x: mag_box.x - border_width, y: mag_box.y - border_width, w: mag_box.w + border_width * 2, h: mag_box.h + border_width * 2 }
-        damage = intersect(border_box.clone(), out_box.clone())
+        damage = intersect(border_box, out_box)
         let fy = 0i64
         while fy < border_box.h {
             let fx = 0i64
@@ -233,7 +233,7 @@ pub fn magnifier_draw(mut pixels: Vec<u8>, out_w: i64, out_h: i64, cursor_x: i64
         }
     }
     // paste: dst = mag_box clipped to output; src sub-box per mode
-    let dst = intersect(mag_box.clone(), out_box.clone())
+    let dst = intersect(mag_box, out_box)
     let (src_x0, src_y0, src_w, src_h) = if fullscreen {
         (cursor_x.to_f64() - cursor_x.to_f64() / scale, cursor_y.to_f64() - cursor_y.to_f64() / scale, out_w.to_f64() / scale, out_h.to_f64() / scale)
     } else {
@@ -257,7 +257,7 @@ pub fn magnifier_draw(mut pixels: Vec<u8>, out_w: i64, out_h: i64, cursor_x: i64
         }
         dy2 = dy2 + 1
     }
-    damage.clone()
+    damage
 }
 
 test "labwc magnifier: toggle/scale state, box geometry, pixel paste nearest" {

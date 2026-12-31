@@ -71,8 +71,8 @@ pub fn show_desktop_reset(mut wm: wlood.compositor.wm.Wm, mut state: ShowDesktop
 test "labwc show_desktop: hide/restore only touches flagged views on current desktop" {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 300, 200, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two", "two", 300, 200, 400, 300)
     // win2 pre-minimized manually: show must not flag it
     wlood.compositor.wm.set_minimized(mut wm, 2, true)
     let state = new_state()

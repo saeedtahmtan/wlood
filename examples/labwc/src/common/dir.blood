@@ -14,16 +14,16 @@ pub struct Dir {
 
 pub fn config_dirs() -> Vec<Dir> {
     let out: Vec<Dir> = std.Vec.new()
-    out.push(Dir { prefix: "XDG_CONFIG_HOME".clone(), default_prefix: "$$HOME/.config".clone(), path: "labwc".clone() })
-    out.push(Dir { prefix: "XDG_CONFIG_DIRS".clone(), default_prefix: "/etc/xdg".clone(), path: "labwc".clone() })
+    out.push(Dir { prefix: "XDG_CONFIG_HOME", default_prefix: "$$HOME/.config", path: "labwc" })
+    out.push(Dir { prefix: "XDG_CONFIG_DIRS", default_prefix: "/etc/xdg", path: "labwc" })
     out
 }
 
 pub fn theme_dirs() -> Vec<Dir> {
     let out: Vec<Dir> = std.Vec.new()
-    out.push(Dir { prefix: "XDG_DATA_HOME".clone(), default_prefix: "$$HOME/.local/share".clone(), path: "themes".clone() })
-    out.push(Dir { prefix: "HOME".clone(), default_prefix: "".clone(), path: ".themes".clone() })
-    out.push(Dir { prefix: "XDG_DATA_DIRS".clone(), default_prefix: "/usr/share:/usr/local/share:/opt/share".clone(), path: "themes".clone() })
+    out.push(Dir { prefix: "XDG_DATA_HOME", default_prefix: "$$HOME/.local/share", path: "themes" })
+    out.push(Dir { prefix: "HOME", default_prefix: "", path: ".themes" })
+    out.push(Dir { prefix: "XDG_DATA_DIRS", default_prefix: "/usr/share:/usr/local/share:/opt/share", path: "themes" })
     out
 }
 
@@ -33,7 +33,7 @@ fn env_get(env: Vec<(str, str)>, key: str) -> str {
             return v.clone()
         }
     }
-    "".clone()
+    ""
 }
 
 fn build_path(kind: str, prefix: str, path: str, theme_name: str, filename: str) -> str {
@@ -78,14 +78,14 @@ pub fn paths_config_create(env: Vec<(str, str)>, config_dir: str, filename: str)
         return out
     }
     let out: Vec<str> = std.Vec.new()
-    find_dir(env.clone(), config_dirs(), "config".clone(), "".clone(), filename.clone(), mut out)
+    find_dir(env.clone(), config_dirs(), "config", "", filename.clone(), mut out)
     out
 }
 
 pub fn paths_theme_create(env: Vec<(str, str)>, theme_name: str, filename: str) -> Vec<str> {
     let out: Vec<str> = std.Vec.new()
-    find_dir(env.clone(), theme_dirs(), "labwc".clone(), theme_name.clone(), filename.clone(), mut out)
-    find_dir(env.clone(), theme_dirs(), "openbox".clone(), theme_name.clone(), filename.clone(), mut out)
+    find_dir(env.clone(), theme_dirs(), "labwc", theme_name.clone(), filename.clone(), mut out)
+    find_dir(env.clone(), theme_dirs(), "openbox", theme_name.clone(), filename.clone(), mut out)
     out
 }
 
@@ -114,16 +114,16 @@ pub fn paths_get_next(paths_len: i64, idx: i64) -> i64 {
 
 test "labwc dir: config/theme XDG search order and overrides" {
     let env: Vec<(str, str)> = std.Vec.new()
-    env.push(("HOME".clone(), "/home/gus".clone()))
-    env.push(("XDG_CONFIG_HOME".clone(), "/xdg/config".clone()))
-    let paths = paths_config_create(env.clone(), "".clone(), "rc.xml".clone())
+    env.push(("HOME", "/home/gus"))
+    env.push(("XDG_CONFIG_HOME", "/xdg/config"))
+    let paths = paths_config_create(env.clone(), "", "rc.xml")
     assert paths[0] == "/xdg/config/labwc/rc.xml"
     assert paths[1] == "/etc/xdg/labwc/rc.xml"
-    let paths2 = paths_config_create(env.clone(), "/my/config".clone(), "rc.xml".clone())
+    let paths2 = paths_config_create(env.clone(), "/my/config", "rc.xml")
     assert paths2.len() == 1 && paths2[0] == "/my/config/rc.xml"
     let env2: Vec<(str, str)> = std.Vec.new()
-    env2.push(("HOME".clone(), "/home/gus".clone()))
-    let themes = paths_theme_create(env2.clone(), "MyTheme".clone(), "themerc".clone())
+    env2.push(("HOME", "/home/gus"))
+    let themes = paths_theme_create(env2.clone(), "MyTheme", "themerc")
     assert themes[0] == "/home/gus/.local/share/themes/MyTheme/labwc/themerc"
     assert themes[1] == "/home/gus/.themes/MyTheme/labwc/themerc"
     assert themes[2] == "/usr/share/themes/MyTheme/labwc/themerc"

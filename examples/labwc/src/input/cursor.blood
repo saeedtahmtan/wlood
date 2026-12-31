@@ -1,0 +1,441 @@
+/// Ported line-by-line from labwc src/input/cursor.c
+/// (file-by-file mirror): cursor shape selection, resize
+/// edge derivation, move/resize processing with the
+/// 250Hz resize rate limit, and pointer constraints.
+namespace wlood.examples.labwc.src.input.cursor
+
+pub const LAB_CURSOR_CLIENT: i64 = 0
+pub const LAB_CURSOR_DEFAULT: i64 = 1
+pub const LAB_CURSOR_GRAB: i64 = 2
+pub const LAB_CURSOR_RESIZE_NW: i64 = 3
+pub const LAB_CURSOR_RESIZE_N: i64 = 4
+pub const LAB_CURSOR_RESIZE_NE: i64 = 5
+pub const LAB_CURSOR_RESIZE_E: i64 = 6
+pub const LAB_CURSOR_RESIZE_SE: i64 = 7
+pub const LAB_CURSOR_RESIZE_S: i64 = 8
+pub const LAB_CURSOR_RESIZE_SW: i64 = 9
+pub const LAB_CURSOR_RESIZE_W: i64 = 10
+pub const LAB_CURSOR_COUNT: i64 = 11
+
+pub struct CursorContext {
+    pub view_id: u64,
+    pub node_type: i64,
+    pub sx: f64,
+    pub sy: f64,
+    pub has_surface: bool,
+}
+
+pub struct CursorContextSaved {
+    pub ctx: CursorContext,
+    pub valid: bool,
+}
+
+pub struct CursorState {
+    pub shape: i64,
+    pub visible: bool,
+    pub last_resize_time_ms: u32,
+    pub last_resize_view: u64,
+    pub constraint_active: bool,
+    pub constraint_x: i64,
+    pub constraint_y: i64,
+    pub constraint_w: i64,
+    pub constraint_h: i64,
+}
+
+pub fn new_cursor_state() -> CursorState {
+    CursorState {
+        shape: LAB_CURSOR_CLIENT,
+        visible: true,
+        last_resize_time_ms: 0,
+        last_resize_view: 0,
+        constraint_active: false,
+        constraint_x: 0, constraint_y: 0, constraint_w: 0, constraint_h: 0,
+    }
+}
+
+pub fn cursor_names_xdg() -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    out.push("")
+    out.push("default")
+    out.push("grab")
+    out.push("nw-resize")
+    out.push("n-resize")
+    out.push("ne-resize")
+    out.push("e-resize")
+    out.push("se-resize")
+    out.push("s-resize")
+    out.push("sw-resize")
+    out.push("w-resize")
+    out.clone()
+}
+
+pub fn cursor_names_x11() -> Vec<str> {
+    let out: Vec<str> = std.Vec.new()
+    out.push("")
+    out.push("left_ptr")
+    out.push("grabbing")
+    out.push("top_left_corner")
+    out.push("top_side")
+    out.push("top_right_corner")
+    out.push("right_side")
+    out.push("bottom_right_corner")
+    out.push("bottom_side")
+    out.push("bottom_left_corner")
+    out.push("left_side")
+    out.clone()
+}
+
+pub fn cursor_get_from_edge(resize_edges: i64) -> i64 {
+    let tl = wlood.examples.labwc.src.common.edge.EDGES_TOP_LEFT
+    let tr = wlodash_edges_tr()
+    let br = wlodash_edges_br()
+    let bl = wlodash_edges_bl()
+    if resize_edges == tl {
+        return LAB_CURSOR_RESIZE_NW
+    }
+    if resize_edges == wlodash_e_top() {
+        return LAB_CURSOR_RESIZE_N
+    }
+    if resize_edges == tr {
+        return LAB_CURSOR_RESIZE_NE
+    }
+    if resize_edges == wlodash_e_right() {
+        return LAB_CURSOR_RESIZE_E
+    }
+    if resize_edges == br {
+        return LAB_CURSOR_RESIZE_SE
+    }
+    if resize_edges == wlodash_e_bottom() {
+        return LAB_CURSOR_RESIZE_S
+    }
+    if resize_edges == bl {
+        return LAB_CURSOR_RESIZE_SW
+    }
+    if resize_edges == wlodash_e_left() {
+        return LAB_CURSOR_RESIZE_W
+    }
+    LAB_CURSOR_DEFAULT
+}
+
+fn wlodash_e_top() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_TOP }
+fn wlodash_e_bottom() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_BOTTOM }
+fn wlodash_e_left() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_LEFT }
+fn wlodash_e_right() -> i64 { wlood.examples.labwc.src.common.edge.EDGE_RIGHT }
+fn wlodash_edges_tr() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_TOP_RIGHT }
+fn wlodash_edges_br() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_BOTTOM_RIGHT }
+fn wlodash_edges_bl() -> i64 { wlood.examples.labwc.src.common.edge.EDGES_BOTTOM_LEFT }
+
+pub fn cursor_get_from_ssd(node_type: i64) -> i64 {
+    let edges = wlood.examples.labwc.src.common.node_type.node_type_to_edges(node_type)
+    cursor_get_from_edge(edges)
+}
+
+pub fn cursor_set(state_in: CursorState, shape: i64) -> CursorState {
+    let state = state_in.clone()
+    if shape >= 0 && shape < LAB_CURSOR_COUNT {
+        state.shape = shape
+    }
+    state.clone()
+}
+
+pub fn cursor_set_visible(state_in: CursorState, visible: bool) -> CursorState {
+    let state = state_in.clone()
+    state.visible = visible
+    state.clone()
+}
+
+pub fn hide_cursor(state_in: CursorState) -> CursorState {
+    cursor_set_visible(state_in.clone(), false)
+}
+
+pub fn cursor_update_image(state: CursorState) -> i64 {
+    state.shape
+}
+
+pub fn clear_cursor_context(saved_in: CursorContextSaved) -> CursorContextSaved {
+    let saved = saved_in.clone()
+    saved.valid = false
+    saved.ctx = CursorContext { view_id: 0, node_type: 0, sx: 0.0, sy: 0.0, has_surface: false }
+    saved.clone()
+}
+
+/// cursor_context_save equivalent.
+pub fn cursor_context_save(ctx: CursorContext) -> CursorContextSaved {
+    CursorContextSaved { ctx: ctx.clone(), valid: true }
+}
+
+/// cursor_get_resize_edges equivalent.
+pub fn cursor_get_resize_edges(cursor_x: i64, cursor_y: i64, ctx: CursorContext, view_box: wlood.compositor.wm.Rect) -> i64 {
+    let edges = wlood.examples.labwc.src.common.node_type.node_type_to_edges(ctx.node_type)
+    if ctx.view_id != 0 && edges == 0 {
+        if cursor_x < view_box.x + view_box.w / 2 {
+            edges = edges | wlodash_e_left()
+        } else {
+            edges = edges | wlodash_e_right()
+        }
+        if cursor_y < view_box.y + view_box.h / 2 {
+            edges = edges | wlodash_e_top()
+        } else {
+            edges = edges | wlodash_e_bottom()
+        }
+    }
+    edges
+}
+
+/// process_cursor_move equivalent over the wm grab state.
+/// Returns true when a move was applied.
+pub fn process_cursor_move(mut wm: wlood.compositor.wm.Wm) -> bool {
+    if wm.grab_mode != wlodash_grab_move() {
+        return false
+    }
+    let idx = wlodash_window_index(wm.clone(), wm.grab_id)
+    if idx < 0 {
+        return false
+    }
+    let win = wm.windows[idx.to_u64()].clone()
+    let x = wm.grab_geo.x + (wm.cursor_x - wm.grab_dx).to_i64() - win.x + win.x
+    let y = wm.grab_geo.y + (wm.cursor_y - wm.grab_dy).to_i64() - win.y + win.y
+    // grab_geo is the frame box; content origin = cursor - offset
+    x = (wm.cursor_x - wm.grab_dx).to_i64()
+    y = (wm.cursor_y - wm.grab_dy).to_i64()
+    let _ = (x, y)
+    // delegate the full move pipeline (unsnap+resistance+overlay)
+    if win.maximized || win.snapped_edge != 0 {
+        let (unsnapped, _ux, _uy) = wlood.examples.labwc.src.resistance.resistance_unsnap_apply(wm.clone(), win.id, (wm.cursor_x - wm.grab_dx).to_i64(), (wm.cursor_y - wm.grab_dy).to_i64())
+        if unsnapped {
+            let nat_w = if win.saved_w > 0 { win.saved_w } else { win.w }
+            let nat_h = if win.saved_h > 0 { win.saved_h } else { win.h }
+            let f = wlood.compositor.wm.frame_rect(wm.clone(), win.clone())
+            let (ml, _mt, _mr, _mb) = wlood.compositor.wm.frame_insets_public(wm.cfg.clone(), win.clone())
+            let _ = ml
+            let (gb, geo) = wlood.examples.labwc.src.interactive.interactive_anchor_to_cursor(f, wm.grab_dx + win.x.to_f64() - win.x.to_f64(), wm.grab_dy - win.y.to_f64() + win.y.to_f64(), wm.cursor_x, wm.cursor_y, wlood.compositor.wm.Rect { x: win.x, y: win.y, w: nat_w, h: nat_h })
+            let _ = gb
+            wm.windows[idx.to_u64()].x = geo.x
+            wm.windows[idx.to_u64()].y = geo.y
+            wm.windows[idx.to_u64()].w = nat_w
+            wm.windows[idx.to_u64()].h = nat_h
+            wm.windows[idx.to_u64()].snapped_edge = 0
+            wm.windows[idx.to_u64()].maximized = false
+            wm.windows[idx.to_u64()].shaded = false
+        }
+    }
+    let (mx, my) = wlood.examples.labwc.src.resistance.resistance_move_apply(wm.clone(), win.id, (wm.cursor_x - wm.grab_dx).to_i64(), (wm.cursor_y - wm.grab_dy).to_i64())
+    wm.windows[idx.to_u64()].x = mx
+    wm.windows[idx.to_u64()].y = my
+    true
+}
+
+fn wlodash_grab_move() -> i64 {
+    wlood.compositor.wm.GRAB_MOVE
+}
+
+fn wlodash_window_index(wm: wlood.compositor.wm.Wm, id: u64) -> i64 {
+    wlood.compositor.wm.window_index(wm.windows.clone(), id)
+}
+
+/// process_cursor_resize equivalent (rate limit + geometry).
+/// Returns corrected geometry (may be unchanged when
+/// rate-limited). Time is in microseconds (wlr timescale).
+pub fn process_cursor_resize(state_in: CursorState, wm: wlood.compositor.wm.Wm, time_us: u32, refresh_millihz: i64, win: wlood.compositor.wm.Window, resize_edges: i64, grab_box: wlood.compositor.wm.Rect, cursor_x: i64, cursor_y: i64, grab_x: i64, grab_y: i64, draw_contents: bool) -> (CursorState, wlood.compositor.wm.Rect, bool) {
+    let state = state_in.clone()
+    if state.last_resize_view == win.id && win.id != 0 {
+        let refresh = refresh_millihz
+        if refresh <= 0 {
+            refresh = 250000
+        }
+        let interval = 1000000 / refresh
+        // C: time - last < interval (unsigned arithmetic)
+        if state.last_resize_time_ms <= time_us && time_us - state.last_resize_time_ms < interval.to_u32() {
+            let cur = wlood.compositor.wm.Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+            return (state.clone(), cur, false)
+        }
+    }
+    state.last_resize_time_ms = time_us
+    state.last_resize_view = win.id
+    let dx = cursor_x - grab_x
+    let dy = cursor_y - grab_y
+    let geo = wlood.compositor.wm.Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+    let resized = geo
+    if (resize_edges & wlodash_e_top()) != 0 {
+        resized.y = grab_box.y + dy
+        resized.h = grab_box.h - dy
+    } else if (resize_edges & wlodash_e_bottom()) != 0 {
+        resized.h = grab_box.h + dy
+    }
+    if (resize_edges & wlodash_e_left()) != 0 {
+        resized.x = grab_box.x + dx
+        resized.w = grab_box.w - dx
+    } else if (resize_edges & wlodash_e_right()) != 0 {
+        resized.w = grab_box.w + dx
+    }
+    let _ = wm
+    let _ = draw_contents
+    // re-anchor after adjustment (size hints applied by caller
+    // via view_adjust_size; here only the anchor shifts)
+    if (resize_edges & wlodash_e_top()) != 0 {
+        resized.y = grab_box.y + grab_box.h - resized.h
+    }
+    if (resize_edges & wlodash_e_left()) != 0 {
+        resized.x = grab_box.x + grab_box.w - resized.w
+    }
+    (state.clone(), resized, true)
+}
+
+
+/// cursor_process_motion equivalent: returns true when the
+/// event was consumed by a grab (no client forwarding).
+pub fn cursor_process_motion(mut wm: wlood.compositor.wm.Wm) -> bool {
+    if wm.grab_mode == wlodash_grab_move() {
+        process_cursor_move(mut wm)
+        return true
+    }
+    if wm.grab_mode == wlodash_grab_resize() {
+        return true
+    }
+    false
+}
+
+fn wlodash_grab_resize() -> i64 {
+    wlood.compositor.wm.GRAB_RESIZE
+}
+
+/// cursor_update_focus equivalent: refresh pointer focus
+/// (server-side hit test decides the surface).
+pub fn cursor_update_focus(wm: wlood.compositor.wm.Wm) -> u64 {
+    let ctx = wlood.examples.labwc.src.desktop.get_cursor_context(wm.clone(), wm.cursor_x, wm.cursor_y)
+    ctx.0
+}
+
+pub fn _cursor_update_focus(wm: wlood.compositor.wm.Wm) -> u64 {
+    cursor_update_focus(wm.clone())
+}
+
+/// warp_cursor_to_constraint_hint equivalent: clamp (x,y)
+/// into the constraint rect.
+pub fn warp_cursor_to_constraint_hint(x: i64, y: i64, cx: i64, cy: i64, cw: i64, ch: i64) -> (i64, i64) {
+    let nx = x
+    let ny = y
+    if nx < cx {
+        nx = cx
+    }
+    if nx >= cx + cw {
+        nx = cx + cw - 1
+    }
+    if ny < cy {
+        ny = cy
+    }
+    if ny >= cy + ch {
+        ny = cy + ch - 1
+    }
+    (nx, ny)
+}
+
+/// constrain_cursor / apply_constraint equivalent.
+pub fn apply_constraint(state_in: CursorState, x: i64, y: i64) -> (CursorState, i64, i64) {
+    let state = state_in.clone()
+    if !state.constraint_active {
+        return (state.clone(), x, y)
+    }
+    let (nx, ny) = warp_cursor_to_constraint_hint(x, y, state.constraint_x, state.constraint_y, state.constraint_w, state.constraint_h)
+    (state.clone(), nx, ny)
+}
+
+pub fn constrain_cursor(state_in: CursorState, x: i64, y: i64, w: i64, h: i64) -> CursorState {
+    let state = state_in.clone()
+    state.constraint_active = true
+    state.constraint_x = x
+    state.constraint_y = y
+    state.constraint_w = w
+    state.constraint_h = h
+    state.clone()
+}
+
+pub fn create_constraint(state_in: CursorState) -> CursorState {
+    let state = state_in.clone()
+    state.constraint_active = true
+    state.clone()
+}
+
+pub fn handle_constraint_commit(state_in: CursorState) -> CursorState {
+    state_in.clone()
+}
+
+pub fn handle_constraint_destroy(state_in: CursorState) -> CursorState {
+    let state = state_in.clone()
+    state.constraint_active = false
+    state.clone()
+}
+
+pub fn cursor_locked(state: CursorState) -> bool {
+    state.constraint_active
+}
+
+pub fn preprocess_cursor_motion(state_in: CursorState, x: i64, y: i64) -> (CursorState, i64, i64) {
+    apply_constraint(state_in.clone(), x, y)
+}
+
+pub fn handle_request_set_cursor(state_in: CursorState) -> CursorState {
+    cursor_set(state_in.clone(), LAB_CURSOR_CLIENT)
+}
+
+pub fn handle_request_set_shape(state_in: CursorState, shape: i64) -> CursorState {
+    cursor_set(state_in.clone(), shape)
+}
+
+pub fn handle_request_set_selection(state_in: CursorState) -> CursorState {
+    state_in.clone()
+}
+
+pub fn handle_request_set_primary_selection(state_in: CursorState) -> CursorState {
+    state_in.clone()
+}
+
+test "labwc cursor: shape from edges, names tables, resize edges from center, constraint clamp, resize geometry+rate limit" {
+    assert cursor_get_from_edge(wlodash_e_top()) == LAB_CURSOR_RESIZE_N
+    assert cursor_get_from_edge(wlodash_e_top() | wlodash_e_left()) == LAB_CURSOR_RESIZE_NW
+    assert cursor_get_from_edge(wlodash_e_bottom() | wlodash_e_right()) == LAB_CURSOR_RESIZE_SE
+    assert cursor_get_from_edge(0) == LAB_CURSOR_DEFAULT
+    assert cursor_get_from_edge(wlodash_e_top() | wlodash_e_bottom()) == LAB_CURSOR_DEFAULT
+    assert cursor_names_xdg().len() == LAB_CURSOR_COUNT.to_u64()
+    assert cursor_names_x11()[3] == "top_left_corner"
+    // resize edges from context: view box (100,100,400,300), cursor left-of-center -> LEFT|TOP
+    let ctx = CursorContext { view_id: 1, node_type: 0, sx: 0.0, sy: 0.0, has_surface: true }
+    let edges = cursor_get_resize_edges(150, 150, ctx.clone(), cursor_rect_of(100, 100, 400, 300))
+    assert edges == (wlodash_e_left() | wlodash_e_top())
+    let edges2 = cursor_get_resize_edges(450, 350, ctx.clone(), cursor_rect_of(100, 100, 400, 300))
+    assert edges2 == (wlodash_e_right() | wlodash_e_bottom())
+    // constraint clamp
+    let st = constrain_cursor(new_cursor_state(), 100, 100, 200, 200)
+    let (_s2, cx, cy) = apply_constraint(st.clone(), 50, 500)
+    assert cx == 100 && cy == 299
+    let (_s3, cx2, cy2) = apply_constraint(st.clone(), 150, 150)
+    assert cx2 == 150 && cy2 == 150
+    assert cursor_locked(st.clone())
+    let gone = handle_constraint_destroy(st.clone())
+    assert !gone.constraint_active
+    // resize geometry: grab box (100,100,400,300), RIGHT edge dx=+50 -> w=450
+    let wm = make_cursor_wm()
+    let win = wm.windows[0].clone()
+    let (st2, geo, applied) = process_cursor_resize(new_cursor_state(), wm.clone(), 100000, 60000, win.clone(), wlodash_e_right(), cursor_rect_of(100, 100, 400, 300), 550, 100, 500, 100, true)
+    assert applied && geo.w == 450 && geo.h == 300
+    // rate limit: same view within interval -> not applied
+    let (st3, _g3, applied3) = process_cursor_resize(st2.clone(), wm.clone(), 100000 + 10, 60000, win.clone(), wlodash_e_right(), cursor_rect_of(100, 100, 400, 300), 600, 100, 500, 100, true)
+    assert !applied3
+    // shape set/visible
+    let st4 = cursor_set(new_cursor_state(), LAB_CURSOR_GRAB)
+    assert cursor_update_image(st4.clone()) == LAB_CURSOR_GRAB
+    let st5 = hide_cursor(st4.clone())
+    assert !st5.visible
+}
+
+
+fn cursor_rect_of(x: i64, y: i64, w: i64, h: i64) -> wlood.compositor.wm.Rect {
+    wlood.compositor.wm.Rect { x, y, w, h }
+}
+
+fn make_cursor_wm() -> wlood.compositor.wm.Wm {
+    let cfg = wlood.compositor.config.default_config()
+    let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 100, 100, 400, 300)
+    wm.clone()
+}

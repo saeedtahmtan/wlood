@@ -46,9 +46,9 @@ pub struct State {
 
 fn empty_state() -> State {
     State {
-        sandbox_engine: "".clone(), has_sandbox_engine: false,
-        app_id: "".clone(), has_app_id: false,
-        instance_id: "".clone(), has_instance_id: false,
+        sandbox_engine: "", has_sandbox_engine: false,
+        app_id: "", has_app_id: false,
+        instance_id: "", has_instance_id: false,
     }
 }
 
@@ -336,18 +336,18 @@ test "security context: listener validation, set-once fields, commit, nesting" {
     assert num_contexts(mgr) == 0
     let (err, ctx) = create_listener(mut mgr, 100, 3, 4, good_fd())
     assert err == 0 && ctx == 1
-    assert set_sandbox_engine(mut mgr, ctx, "flatpak".clone()) == 0
-    assert set_sandbox_engine(mut mgr, ctx, "other".clone()) == ERR_ALREADY_SET
-    assert set_app_id(mut mgr, ctx, "org.example.App".clone()) == 0
-    assert set_instance_id(mut mgr, ctx, "inst-1".clone()) == 0
-    assert set_app_id(mut mgr, ctx, "dup".clone()) == ERR_ALREADY_SET
+    assert set_sandbox_engine(mut mgr, ctx, "flatpak") == 0
+    assert set_sandbox_engine(mut mgr, ctx, "other") == ERR_ALREADY_SET
+    assert set_app_id(mut mgr, ctx, "org.example.App") == 0
+    assert set_instance_id(mut mgr, ctx, "inst-1") == 0
+    assert set_app_id(mut mgr, ctx, "dup") == ERR_ALREADY_SET
     // accept before commit does nothing; commit creates listener.
     assert !accept_client(mut mgr, ctx, 200)
     let (cerr, ev) = commit_context(mut mgr, ctx)
     assert cerr == 0 && ev.is_some()
     let (cerr2, _) = commit_context(mut mgr, ctx)
     assert cerr2 == ERR_ALREADY_USED
-    assert set_app_id(mut mgr, ctx, "late".clone()) == ERR_ALREADY_USED
+    assert set_app_id(mut mgr, ctx, "late") == ERR_ALREADY_USED
     assert accept_client(mut mgr, ctx, 200)
     let looked = lookup_client(mgr, 200)
     assert looked.is_some()

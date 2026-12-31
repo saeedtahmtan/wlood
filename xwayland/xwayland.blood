@@ -182,7 +182,7 @@ test "xwayland: create/create_with_server, mark_ready consumption" {
     let opts = create_options(true)
     assert opts.lazy && opts.enable_wm && opts.terminate_delay == 10
     assert create_options(false).terminate_delay == 0
-    let x = create(true, ":3".clone())
+    let x = create(true, ":3")
     assert x.has_shell && x.own_server && x.has_server && !x.has_xwm
     // mark_ready without fd: no xwm
     assert !mark_ready(mut x) && !x.has_xwm && x.ready_count == 0
@@ -207,9 +207,9 @@ test "xwayland: create/create_with_server, mark_ready consumption" {
     destroy_xwayland(mut x)
     assert x.destroyed && x.server_destroyed && x.xwm_destroyed && !x.has_server
     // already-ready external server: immediate mark_ready
-    let y = create_with_server(":9".clone(), true, 21)
+    let y = create_with_server(":9", true, 21)
     assert y.has_xwm && !y.own_server && y.wm_fd0 == -1 && y.ready_count == 1
-    let z = create_with_server(":10".clone(), false, 21)
+    let z = create_with_server(":10", false, 21)
     assert !z.has_xwm && z.ready_count == 0
     destroy_xwayland(mut z)
     assert !z.server_destroyed && z.destroyed

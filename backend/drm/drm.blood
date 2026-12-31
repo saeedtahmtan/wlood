@@ -54,9 +54,9 @@ pub enum IfaceKind {
 
 pub fn iface_name(k: IfaceKind) -> str {
     match k {
-        IfaceKind.Legacy => "legacy".clone(),
-        IfaceKind.Atomic => "atomic".clone(),
-        IfaceKind.Libliftoff => "liftoff".clone(),
+        IfaceKind.Legacy => "legacy",
+        IfaceKind.Atomic => "atomic",
+        IfaceKind.Libliftoff => "liftoff",
     }
 }
 
@@ -470,23 +470,23 @@ pub fn scan_actions(existing_ids: Vec<u32>, existing_leased: Vec<bool>, resource
             leased = existing_leased[idx.to_u64()]
         }
         if idx >= 0 && leased {
-            out.push("seen-leased".clone())
+            out.push("seen-leased")
             i = i + 1
             continue
         }
         if hotplug_id != 0 && hotplug_id != id {
             if idx >= 0 {
-                out.push("seen".clone())
+                out.push("seen")
             } else {
-                out.push("skip-hotplug".clone())
+                out.push("skip-hotplug")
             }
             i = i + 1
             continue
         }
         if idx >= 0 {
-            out.push("seen".clone())
+            out.push("seen")
         } else {
-            out.push("create".clone())
+            out.push("create")
         }
         i = i + 1
     }
@@ -769,7 +769,7 @@ test "drm: iface select, planes assign, matching, scan, modes, pageflip, cursor"
         let gone = disappeared_indices(seen)
         assert gone.len() == 2 && gone[0] == 2 && gone[1] == 1
         // cursor visibility + hotspot math
-        let conn = new_connector(1, "HDMI-A-1".clone())
+        let conn = new_connector(1, "HDMI-A-1")
         wlood.types.output.output.set_custom_mode(mut conn.output, 1920, 1080, 60000)
         conn.cursor_enabled = true
         conn.cursor_width = 64

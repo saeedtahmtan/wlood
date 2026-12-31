@@ -58,7 +58,7 @@ fn prescan(argv: [str]) -> (bool, u8) needs { std.sys.Host, std.sys.Env, std.sys
     // labwc's switch (exit/reconfigure signal the pid in
     // BLOODITOR_PID, mirroring LABWC_PID)
     let argv_vec: Vec<str> = std.Vec.new()
-    argv_vec.push("blooditor".clone())
+    argv_vec.push("blooditor")
     let ai = 0u64
     while ai < argv.len() {
         argv_vec.push(argv[ai].clone())
@@ -66,11 +66,11 @@ fn prescan(argv: [str]) -> (bool, u8) needs { std.sys.Host, std.sys.Env, std.sys
     }
     let (_args, action) = wlood.examples.labwc.src.main.parse_args(argv_vec.clone())
     if action == wlood.examples.labwc.src.main.ACTION_USAGE {
-        let _ = try { std.sys.Stdio.write_out(wlood.examples.labwc.src.main.labwc_usage("blooditor".clone()))? } catch { _ => {} }
+        let _ = try { std.sys.Stdio.write_out(wlood.examples.labwc.src.main.labwc_usage("blooditor"))? } catch { _ => {} }
         return (true, 0)
     }
     if action == wlood.examples.labwc.src.main.ACTION_VERSION {
-        let _ = try { std.sys.Stdio.write_out(wlood.examples.labwc.src.main.print_version("blooditor".clone(), VERSION.clone(), false, false, true, true, 0, 0, 0))? } catch { _ => {} }
+        let _ = try { std.sys.Stdio.write_out(wlood.examples.labwc.src.main.print_version("blooditor", VERSION.clone(), false, false, true, true, 0, 0, 0))? } catch { _ => {} }
         return (true, 0)
     }
     if action == wlood.examples.labwc.src.main.ACTION_EXIT {
@@ -98,7 +98,7 @@ fn runtime_dir() -> str needs { std.sys.Host, std.sys.Env } {
     let runtime = std.sys.Env.var("XDG_RUNTIME_DIR")
     match runtime {
         .Some(d) => d.clone(),
-        .None => "/tmp".clone(),
+        .None => "/tmp",
     }
 }
 
@@ -118,7 +118,7 @@ fn default_config_path() -> str needs { std.sys.Host, std.sys.Env } {
             let home = std.sys.Env.var("HOME")
             match home {
                 .Some(h) => "${h}/.config".clone(),
-                .None => "/tmp".clone(),
+                .None => "/tmp",
             }
         }
     }
@@ -144,7 +144,7 @@ fn init_host_output(mut app: wlood.examples.blooditor.blooditor.App, title: str)
         }
         .None => {}
     }
-    candidates.push("/mnt/wslg/runtime-dir/wayland-0".clone())
+    candidates.push("/mnt/wslg/runtime-dir/wayland-0")
     let idx = 0u64
     while idx < candidates.len() {
         let path = candidates[idx].clone()
@@ -160,23 +160,23 @@ fn init_host_output(mut app: wlood.examples.blooditor.blooditor.App, title: str)
 
 fn env_snapshot() -> Vec<(str, str)> needs { std.sys.Env } {
     let keys: Vec<str> = std.Vec.new()
-    keys.push("HOME".clone())
-    keys.push("PATH".clone())
-    keys.push("USER".clone())
-    keys.push("SHELL".clone())
-    keys.push("LANG".clone())
-    keys.push("XDG_CONFIG_HOME".clone())
-    keys.push("XDG_CONFIG_DIRS".clone())
-    keys.push("XDG_DATA_HOME".clone())
-    keys.push("XDG_DATA_DIRS".clone())
-    keys.push("XDG_RUNTIME_DIR".clone())
-    keys.push("XDG_CURRENT_DESKTOP".clone())
-    keys.push("XDG_SESSION_TYPE".clone())
-    keys.push("XCURSOR_SIZE".clone())
-    keys.push("XCURSOR_THEME".clone())
-    keys.push("DISPLAY".clone())
-    keys.push("DBUS_SESSION_BUS_ADDRESS".clone())
-    keys.push("LABWC_UPDATE_ACTIVATION_ENV".clone())
+    keys.push("HOME")
+    keys.push("PATH")
+    keys.push("USER")
+    keys.push("SHELL")
+    keys.push("LANG")
+    keys.push("XDG_CONFIG_HOME")
+    keys.push("XDG_CONFIG_DIRS")
+    keys.push("XDG_DATA_HOME")
+    keys.push("XDG_DATA_DIRS")
+    keys.push("XDG_RUNTIME_DIR")
+    keys.push("XDG_CURRENT_DESKTOP")
+    keys.push("XDG_SESSION_TYPE")
+    keys.push("XCURSOR_SIZE")
+    keys.push("XCURSOR_THEME")
+    keys.push("DISPLAY")
+    keys.push("DBUS_SESSION_BUS_ADDRESS")
+    keys.push("LABWC_UPDATE_ACTIVATION_ENV")
     let out: Vec<(str, str)> = std.Vec.new()
     for k in keys.view_of() {
         match std.sys.Env.var(k.clone()) {
@@ -250,7 +250,7 @@ fn session_environment(config_dir: str, merge_config: bool) -> Vec<(str, str)> n
             let _rc = wlood.util.fdpass.FdPass.setenv(k.clone(), v.clone())
         }
     }
-    let paths = wlood.examples.labwc.src.common.dir.paths_config_create(snap.clone(), config_dir.clone(), "environment".clone())
+    let paths = wlood.examples.labwc.src.common.dir.paths_config_create(snap.clone(), config_dir.clone(), "environment")
     let count = paths.len()
     let idxs: Vec<u64> = std.Vec.new()
     if merge_config {
@@ -277,7 +277,7 @@ fn session_environment(config_dir: str, merge_config: bool) -> Vec<(str, str)> n
         let dir_path = "${path}.d".clone()
         for name in wlood.examples.labwc.src.config.session.env_dir_files(session_dir_names(dir_path.clone()).clone()).view_of() {
             let full = "${dir_path}/${name}".clone()
-            let (e2, ok2) = session_read_env_file(full.clone(), env.clone())
+            let (e2, ok2) = session_read_env_file(full, env.clone())
             env = e2
             if ok2 {
                 success = true
@@ -340,14 +340,14 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
         // labwc nag: feed config errors to the error command
         let nag = wlood.examples.labwc.src.common.nag.new_nag()
         let (nag2, _oklog) = wlood.examples.labwc.src.common.nag.nag_add_log(nag.clone(), "blooditor: config errors detected
-".clone())
+")
         nag = nag2
         nag = wlood.examples.labwc.src.common.nag.nag_set_error(nag.clone(), wlood.examples.labwc.src.common.nag.WLR_ERROR)
         let (nag3, pid, pipe_w) = wlood.examples.labwc.src.common.nag.nag_show(nag.clone(), cfg.error_command.clone())
         nag = nag3
         if pid > 0 && pipe_w >= 0 {
             let text = nag.log_text.clone()
-            let _wr = try { std.os.Libc.write(pipe_w, std.bytes.of_str(text.clone()).view_of())? } catch { _ => -1 }
+            let _wr = try { std.os.Libc.write(pipe_w, std.bytes.of_str(text).view_of())? } catch { _ => -1 }
             nag = wlood.examples.labwc.src.common.nag.nag_reset(nag.clone())
         }
     }
@@ -359,7 +359,7 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
         // Children inherit our env: give them the same
         // XDG_RUNTIME_DIR we bound the socket under, so a
         // plain ./wlood with no env set works end-to-end.
-        let _rc = wlood.util.fdpass.FdPass.setenv("XDG_RUNTIME_DIR".clone(), "/tmp".clone())
+        let _rc = wlood.util.fdpass.FdPass.setenv("XDG_RUNTIME_DIR", "/tmp")
     }
     let bound = false
     if args.socket != "" {
@@ -382,14 +382,14 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
         return 1
     }
     let sock_name = wlood.examples.blooditor.server.socket_name(srv.socket_path.clone())
-    let _pid_rc = wlood.util.fdpass.FdPass.setenv("BLOODITOR_PID".clone(), "${wlood.util.fdpass.FdPass.getpid()}")
+    let _pid_rc = wlood.util.fdpass.FdPass.setenv("BLOODITOR_PID", "${wlood.util.fdpass.FdPass.getpid()}")
     // labwc session_autostart_init: dbus/systemd activation env
     // (nested: DRM only via env override) + autostart script
     for cmd in wlood.examples.labwc.src.config.session.session_autostart_commands(session_env.clone(), false, session_env_has_dbus(session_env.clone())).view_of() {
-        wlood.examples.labwc.src.common.spawn.spawn_sync_no_shell(cmd.clone(), "".clone(), "".clone())
+        wlood.examples.labwc.src.common.spawn.spawn_sync_no_shell(cmd.clone(), "", "")
     }
-    for script_path in session_run_scripts(args.config_dir.clone(), session_env.clone(), "autostart".clone(), args.merge_config).view_of() {
-        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell("sh ${script_path}".clone(), "WAYLAND_DISPLAY".clone(), sock_name.clone())
+    for script_path in session_run_scripts(args.config_dir.clone(), session_env.clone(), "autostart", args.merge_config).view_of() {
+        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell("sh ${script_path}".clone(), "WAYLAND_DISPLAY", sock_name.clone())
     }
     let app = wlood.examples.blooditor.blooditor.create_app(move srv)
     app.config_path = cpath.clone()
@@ -397,7 +397,7 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     // Env is available; tests leave them empty -> fallback icon)
     let home_dir = match std.sys.Env.var("HOME") {
         .Some(v) => v.clone(),
-        .None => "/tmp".clone(),
+        .None => "/tmp",
     }
     let xdg_data_home = match std.sys.Env.var("XDG_DATA_HOME") {
         .Some(v) => v.clone(),
@@ -405,7 +405,7 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     }
     let xdg_data_dirs = match std.sys.Env.var("XDG_DATA_DIRS") {
         .Some(v) => v.clone(),
-        .None => "/usr/local/share:/usr/share".clone(),
+        .None => "/usr/local/share:/usr/share",
     }
     app.icon_data_dirs.push(xdg_data_home.clone())
     app.icon_data_dirs.push("${home_dir}/.local/share".clone())
@@ -416,8 +416,8 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     }
     app.icon_theme_bases.push("${home_dir}/.icons".clone())
     app.icon_theme_bases.push("${xdg_data_home}/icons".clone())
-    app.icon_theme_bases.push("/usr/local/share/icons".clone())
-    app.icon_theme_bases.push("/usr/share/icons".clone())
+    app.icon_theme_bases.push("/usr/local/share/icons")
+    app.icon_theme_bases.push("/usr/share/icons")
     let perf_env = std.sys.Env.var("BLOODITOR_PERF")
     match perf_env {
         .Some(_) => { app.perf_on = true }
@@ -427,7 +427,7 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
         app.srv.wm.spawn_cmds.push(args.startup.clone())
     }
     if args.session != "" {
-        let spid = wlood.util.fdpass.FdPass.spawn_shell(args.session.clone(), "WAYLAND_DISPLAY".clone(), sock_name.clone())
+        let spid = wlood.util.fdpass.FdPass.spawn_shell(args.session.clone(), "WAYLAND_DISPLAY", sock_name.clone())
         app.srv.session_pid = spid
     }
     // GPU first: open the render node and init the GLES2 path;
@@ -452,11 +452,11 @@ fn run_app(args: Blooditor) -> u8 needs { std.sys.Host, std.os.Libc, wlood.util.
     let _ready = try { std.sys.Stdio.write_err_bytes(std.bytes.of_str("Running Wayland compositor on WAYLAND_DISPLAY=${sock_name} (renderer: ${renderer_name})\n"))? } catch { _ => {} }
     wlood.examples.blooditor.blooditor.run(mut app)
     // labwc session_shutdown: shutdown script + unset activation env
-    for script_path in session_run_scripts(args.config_dir.clone(), session_env.clone(), "shutdown".clone(), args.merge_config).view_of() {
-        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell("sh ${script_path}".clone(), "WAYLAND_DISPLAY".clone(), sock_name.clone())
+    for script_path in session_run_scripts(args.config_dir.clone(), session_env.clone(), "shutdown", args.merge_config).view_of() {
+        wlood.examples.labwc.src.common.spawn.spawn_async_no_shell("sh ${script_path}".clone(), "WAYLAND_DISPLAY", sock_name.clone())
     }
     for cmd in wlood.examples.labwc.src.config.session.session_shutdown_commands(session_env.clone(), false, session_env_has_dbus(session_env.clone())).view_of() {
-        wlood.examples.labwc.src.common.spawn.spawn_sync_no_shell(cmd.clone(), "".clone(), "".clone())
+        wlood.examples.labwc.src.common.spawn.spawn_sync_no_shell(cmd.clone(), "", "")
     }
     wlood.examples.blooditor.blooditor.destroy_app(move app)
     0

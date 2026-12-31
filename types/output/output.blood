@@ -127,7 +127,7 @@ fn empty_renderer() -> wlood.render.wlr_renderer.Renderer {
 
 pub fn new_output(name: str) -> Output {
     Output {
-        name: name.clone(), description: "".clone(), make: "".clone(), model: "".clone(), serial: "".clone(),
+        name: name.clone(), description: "", make: "", model: "", serial: "",
         modes: std.Vec.new(), current_mode: -1, scale: 1.0, transform: 0,
         enabled: true, commit_seq: 0, frame_pending: false, frame_delay_us: 16666,
         phys_width_mm: 0, phys_height_mm: 0, subpixel: 0, destroyed: false,
@@ -720,7 +720,7 @@ pub struct PresentEvent {
 }
 
 pub fn new_present_event(commit_seq: u64, presented: bool) -> PresentEvent {
-    PresentEvent { output_name: "".clone(), commit_seq, presented, when_sec: 0, when_nsec: 0, seq: 0, refresh_nsec: 0, flags: 0 }
+    PresentEvent { output_name: "", commit_seq, presented, when_sec: 0, when_nsec: 0, seq: 0, refresh_nsec: 0, flags: 0 }
 }
 
 /// wlr_output_send_present: stamp output; if presented with a

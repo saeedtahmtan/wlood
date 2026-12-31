@@ -83,7 +83,7 @@ pub fn thumbnail_item_pos(layout: ThumbnailLayout, cfg: wlood.compositor.config.
 /// thumb fit box within thumb bounds (absolute within item).
 pub fn thumb_fit_box(layout: ThumbnailLayout, src_w: i64, src_h: i64) -> wlood.compositor.wm.Rect {
     let bounds = wlood.compositor.wm.Rect { x: layout.item_padding, y: layout.item_padding, w: layout.thumb_bounds_w, h: layout.thumb_bounds_h }
-    wlood.examples.labwc.src.common.box.box_fit_within(src_w, src_h, bounds.clone())
+    wlood.examples.labwc.src.common.box.box_fit_within(src_w, src_h, bounds)
 }
 
 /// Icon position within an item.
@@ -157,7 +157,7 @@ test "labwc osd_thumbnail: cols/rows by max width, bounds, fit, icon pos" {
     let (ix, iy) = thumbnail_icon_pos(lay.clone(), cfg.clone())
     assert ix == (300 - 60) / 2 && iy == 223 - 11 - 60 + 10
     assert lay.scrollbar_x == 5 + 1500 - 10 && lay.scrollbar_w == 10
-    assert cycle_osd_thumbnail_update([7u64, 8].clone(), 8) == 1
+    assert cycle_osd_thumbnail_update([7u64, 8], 8) == 1
 }
 
 fn make_cfg() -> wlood.compositor.config.Config {

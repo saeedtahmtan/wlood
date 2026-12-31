@@ -73,7 +73,7 @@ fn blank(kind: EventKind, toplevel_id: u64) -> Event {
     Event {
         kind, toplevel_id, client_id: 0, parent_id: 0, output_id: 0,
         seat_id: 0, surface_id: 0, state: 0, states: std.Vec.new(),
-        title: "".clone(), app_id: "".clone(), maximized: false,
+        title: "", app_id: "", maximized: false,
         minimized: false, fullscreen: false, cancelled: false,
         x: 0, y: 0, width: 0, height: 0,
     }
@@ -290,8 +290,8 @@ pub fn create_toplevel(mut mgr: Manager, surface_id: u64) -> (u64, Vec<Event>) {
     let id = mgr.next_id
     mgr.next_id = id + 1
     mgr.toplevels.push(Toplevel {
-        id, surface_id, title: "".clone(), has_title: false,
-        app_id: "".clone(), has_app_id: false, parent_id: 0, state: 0,
+        id, surface_id, title: "", has_title: false,
+        app_id: "", has_app_id: false, parent_id: 0, state: 0,
         outputs: std.Vec.new(), done_pending: false,
     })
     let ev = blank(EventKind.Toplevel, id)
@@ -570,8 +570,8 @@ test "foreign toplevel: bind replay, state, outputs, parent, requests, destroy" 
     let (t1, _e) = create_toplevel(mut mgr, 10)
     let (t2, _e2) = create_toplevel(mut mgr, 11)
     assert t1 == 1 && t2 == 2 && num_toplevels(mgr) == 2
-    assert set_title(mut mgr, t1, "Term".clone()).len() == 1
-    assert set_app_id(mut mgr, t1, "term".clone()).len() == 1
+    assert set_title(mut mgr, t1, "Term").len() == 1
+    assert set_app_id(mut mgr, t1, "term").len() == 1
     // done coalescing: two updates -> one flush, second flush empty.
     assert flush_done(mut mgr, t1).len() == 1
     assert flush_done(mut mgr, t1).len() == 0

@@ -97,14 +97,14 @@ pub fn scaled_font_buffer_equal(a: ScaledFontBuffer, b: ScaledFontBuffer) -> boo
 }
 
 pub fn scaled_font_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, lib: u64) -> ScaledFontBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
-    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "font".clone(), true)
+    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "font", true)
     ScaledFontBuffer {
-        scaled_buffer: sb, text: "".clone(),
-        font: wlood.examples.labwc.src.common.font.new_font("sans".clone(), 10, "normal".clone(), "normal".clone()),
+        scaled_buffer: sb, text: "",
+        font: wlood.examples.labwc.src.common.font.new_font("sans", 10, "normal", "normal"),
         color: (0.0, 0.0, 0.0, 0.0), bg_color: (0.0, 0.0, 0.0, 0.0),
         bg_pattern: (false, 0u32), use_markup: false, max_width: 0,
         width: 0, height: 0, fixed_height: 0, lib,
-        face: wlood.util.font.Face { file: "".clone(), index: 0, size_px: 0, handle: 0, glyphs: std.Vec.new() },
+        face: wlood.util.font.Face { file: "", index: 0, size_px: 0, handle: 0, glyphs: std.Vec.new() },
         face_loaded: false,
     }
 }
@@ -173,8 +173,8 @@ test "labwc scaled_font_buffer: create/update/equal/destroy" {
         let lib = wlood.util.font.Freetype.init()
         if lib != 0 {
             let self_ = scaled_font_buffer_create(mut s, s.root, lib)
-            let font = wlood.examples.labwc.src.common.font.new_font("sans".clone(), 10, "normal".clone(), "normal".clone())
-            scaled_font_buffer_update(mut s, mut self_, "Hello".clone(), 0, font.clone(), (1.0, 1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0))
+            let font = wlood.examples.labwc.src.common.font.new_font("sans", 10, "normal", "normal")
+            scaled_font_buffer_update(mut s, mut self_, "Hello", 0, font.clone(), (1.0, 1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0))
             assert self_.width > 0 && self_.height > 0
             assert scaled_font_buffer_equal(self_.clone(), self_.clone())
             scaled_font_buffer_destroy(mut s, mut self_)

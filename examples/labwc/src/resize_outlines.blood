@@ -45,14 +45,14 @@ pub fn resize_outlines_update(mut s: wlood.types.scene.wlr_scene.Scene, mut o: R
         wlood.types.scene.wlr_scene.set_position(mut s, idx, box_x - cur_x, box_y - cur_y)
     }
     wlood.types.scene.wlr_scene.set_enabled(mut s, o.rect.to_u64(), true)
-    o.view_geo = new_geo.clone()
+    o.view_geo = new_geo
 }
 
 /// resize_outlines_finish: returns the pending geometry for
 /// the caller to apply (view_move_resize in C), hiding the
 /// outline.
 pub fn resize_outlines_finish(mut s: wlood.types.scene.wlr_scene.Scene, mut o: ResizeOutlines) -> wlood.compositor.wm.Rect {
-    let geo = o.view_geo.clone()
+    let geo = o.view_geo
     if o.rect >= 0 {
         wlood.types.scene.wlr_scene.set_enabled(mut s, o.rect.to_u64(), false)
     }
@@ -64,7 +64,7 @@ test "labwc resize_outlines: create/update/finish over scene rect" {
     let o = new_outlines()
     assert !resize_outlines_enabled(s.clone(), o.clone())
     let geo = wlood.compositor.wm.Rect { x: 100, y: 100, w: 400, h: 300 }
-    resize_outlines_update(mut s, mut o, s.root, geo.clone(), 1, 29, 1, 1, 100, 100, 0xff202020)
+    resize_outlines_update(mut s, mut o, s.root, geo, 1, 29, 1, 1, 100, 100, 0xff202020)
     assert resize_outlines_enabled(s.clone(), o.clone())
     let node = s.nodes[o.rect.to_u64()].clone()
     assert node.w == 402 && node.h == 330 && node.x == -1 && node.y == -29

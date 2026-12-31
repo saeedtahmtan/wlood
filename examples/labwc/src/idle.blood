@@ -136,7 +136,7 @@ pub fn handle_inhibitor_manager_destroy(mgr_in: LabIdleManager) -> LabIdleManage
     mgr.created = false
     mgr.inhibitors = std.Vec.new()
     mgr.timeouts = std.Vec.new()
-    mgr.clone()
+    mgr
 }
 
 test "labwc idle: inhibit blocks, timeout fires once, activity resumes, destroy recalc" {

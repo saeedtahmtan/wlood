@@ -31,7 +31,7 @@ test "labwc foreign: create/set-parent/destroy both protocols" {
     provide { std.os.Libc } {
         let mgr = wlood.types.wlr_foreign_toplevel_management_v1.create_manager()
         let lst = wlood.types.wlr_ext_foreign_toplevel_list_v1.create_list()
-        let st = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: "One".clone(), has_title: true, app_id: "one".clone(), has_app_id: true }
+        let st = wlood.types.wlr_ext_foreign_toplevel_list_v1.State { title: "One", has_title: true, app_id: "one", has_app_id: true }
         let top = foreign_toplevel_create(mut mgr, mut lst, 1, 100, st.clone())
         assert top.wlr_id != 0 && top.ext_id != 0 && top.view_id == 1
         let parent = foreign_toplevel_create(mut mgr, mut lst, 2, 200, st.clone())

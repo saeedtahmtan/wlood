@@ -166,7 +166,7 @@ test "data control: offer/finalize/destroy lifecycle" {
         // primary path
         let ps = create_source(mut mgr)
         let mimes: Vec<str> = std.Vec.new()
-        mimes.push("text/plain".clone())
+        mimes.push("text/plain")
         let pidx = wlood.types.wlr_primary_selection.create_source(mut prim, move mimes)
         assert set_primary_selection(mut mgr, ps, pidx.to_i64())
         assert mgr.sources[ps].kind == KIND_PRIMARY

@@ -191,14 +191,14 @@ fn pixel_at(src: DataBuffer, idx: u64) -> u8 {
 pub fn buffer_resize(src: DataBuffer, width: i64, height: i64, scale: f64) -> (bool, DataBuffer, wlood.compositor.wm.Rect, f64) {
     let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
     if src.width <= 0 || src.height <= 0 {
-        return (false, empty_buffer(), zero.clone(), 0.0)
+        return (false, empty_buffer(), zero, 0.0)
     }
     let (ok, dst) = buffer_create_cairo(width, height, scale)
     if !ok {
-        return (false, empty_buffer(), zero.clone(), 0.0)
+        return (false, empty_buffer(), zero, 0.0)
     }
     let container = wlood.compositor.wm.Rect { x: 0, y: 0, w: width, h: height }
-    let dst_box = wlood.examples.labwc.src.common.box.box_fit_within(src.width, src.height, container.clone())
+    let dst_box = wlood.examples.labwc.src.common.box.box_fit_within(src.width, src.height, container)
     let scene_scale = dst_box.w.to_f64() / src.width.to_f64()
     // paint dst_box area (logical coords scaled by `scale`)
     let dy = 0i64
@@ -229,7 +229,7 @@ pub fn buffer_resize(src: DataBuffer, width: i64, height: i64, scale: f64) -> (b
         }
         dy = dy + 1
     }
-    (true, dst.clone(), dst_box.clone(), scene_scale)
+    (true, dst.clone(), dst_box, scene_scale)
 }
 
 test "labwc buffer: create_cairo dims/scale, from_data stride, resize fit+sample, format gate" {

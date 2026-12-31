@@ -129,10 +129,10 @@ pub fn destroy_tablet(mut tablet: TabletV2Tablet) -> Vec<u64> {
 }
 
 test "tablet v2 tablet: client fan-out and removed" {
-    let dev = wlood.types.wlr_tablet_tool.init_tablet(5, "Wacom".clone())
+    let dev = wlood.types.wlr_tablet_tool.init_tablet(5, "Wacom")
     dev.usb_vendor_id = 0x56a
     dev.usb_product_id = 0x123
-    wlood.types.wlr_tablet_tool.add_path(mut dev, "/dev/hidraw0".clone())
+    wlood.types.wlr_tablet_tool.add_path(mut dev, "/dev/hidraw0")
     let tablet = create_tablet(1, 10, dev)
     let mut_tablet = tablet
     let a = add_tablet_client(mut mut_tablet, 100, 7)

@@ -68,7 +68,7 @@ fn list_dir_names(path: str) -> Vec<str> needs { DirList } {
 }
 
 fn parse_desktop_entry(id: str, text: str) -> DesktopEntry {
-    let e = DesktopEntry { id: id.clone(), name: "".clone(), icon: "".clone(), startup_wm_class: "".clone(), entry_type: "".clone() }
+    let e = DesktopEntry { id: id.clone(), name: "", icon: "", startup_wm_class: "", entry_type: "" }
     let in_entry = false
     for raw_line in text.split("\n") {
         let line = raw_line.trim()
@@ -109,7 +109,7 @@ pub fn desktop_entry_init(data_dirs: Vec<str>, theme_bases: Vec<str>, theme_name
                 continue
             }
             let stem = fname[0 .. fname.len() - 8].clone()
-            let entry = parse_desktop_entry(stem.clone(), str.from_utf8_lossy(data.view_of()))
+            let entry = parse_desktop_entry(stem, str.from_utf8_lossy(data.view_of()))
             let dup = false
             for existing in entries.view_of() {
                 if existing.id == entry.id {
@@ -224,8 +224,8 @@ fn theme_lookup(sfdo: Sfdo, icon_name: str, size: i64) -> str needs { std.os.Lib
     if sfdo.theme_name != "" && sfdo.theme_name != "hicolor" {
         themes.push(sfdo.theme_name.clone())
     }
-    themes.push("hicolor".clone())
-    let best_path = "".clone()
+    themes.push("hicolor")
+    let best_path = ""
     let best_dist = -999999i64
     for theme in themes.view_of() {
         for base in sfdo.theme_bases.view_of() {
@@ -263,20 +263,20 @@ fn theme_lookup(sfdo: Sfdo, icon_name: str, size: i64) -> str needs { std.os.Lib
 }
 
 fn img_type_for_path(path: str) -> i64 {
-    if wlood.examples.labwc.src.common.string_helpers.str_endswith_ignore_case(path.clone(), ".png".clone()) {
+    if wlood.examples.labwc.src.common.string_helpers.str_endswith_ignore_case(path.clone(), ".png") {
         return wlood.examples.labwc.src.img.img.IMG_PNG
     }
-    if wlood.examples.labwc.src.common.string_helpers.str_endswith_ignore_case(path.clone(), ".svg".clone()) {
+    if wlood.examples.labwc.src.common.string_helpers.str_endswith_ignore_case(path.clone(), ".svg") {
         return wlood.examples.labwc.src.img.img.IMG_SVG
     }
-    if wlood.examples.labwc.src.common.string_helpers.str_endswith_ignore_case(path.clone(), ".xpm".clone()) {
+    if wlood.examples.labwc.src.common.string_helpers.str_endswith_ignore_case(path.clone(), ".xpm") {
         return wlood.examples.labwc.src.img.img.IMG_XPM
     }
     -1
 }
 
 pub fn desktop_entry_load_icon(sfdo: Sfdo, icon_name: str, size: i64, scale: f64) -> wlood.examples.labwc.src.img.img.LabImg needs { DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
-    let empty = wlood.examples.labwc.src.img.img.lab_img_load(0, "".clone())
+    let empty = wlood.examples.labwc.src.img.img.lab_img_load(0, "")
     if icon_name == "" {
         return empty
     }
@@ -304,11 +304,11 @@ pub fn desktop_entry_load_icon(sfdo: Sfdo, icon_name: str, size: i64, scale: f64
 }
 
 pub fn desktop_entry_load_icon_from_app_id(sfdo: Sfdo, app_id: str, size: i64, scale: f64) -> wlood.examples.labwc.src.img.img.LabImg needs { DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
-    let empty = wlood.examples.labwc.src.img.img.lab_img_load(0, "".clone())
+    let empty = wlood.examples.labwc.src.img.img.lab_img_load(0, "")
     if app_id == "" {
         return empty
     }
-    let icon_name = "".clone()
+    let icon_name = ""
     let ei = get_desktop_entry(sfdo.clone(), app_id.clone())
     if ei >= 0 {
         icon_name = sfdo.entries[ei.to_u64()].icon.clone()
@@ -322,11 +322,11 @@ pub fn desktop_entry_load_icon_from_app_id(sfdo: Sfdo, app_id: str, size: i64, s
 
 pub fn desktop_entry_name_lookup(sfdo: Sfdo, app_id: str) -> str {
     if app_id == "" {
-        return "".clone()
+        return ""
     }
     let ei = get_desktop_entry(sfdo.clone(), app_id.clone())
     if ei < 0 {
-        return "".clone()
+        return ""
     }
     sfdo.entries[ei.to_u64()].name.clone()
 }
@@ -334,17 +334,17 @@ pub fn desktop_entry_name_lookup(sfdo: Sfdo, app_id: str) -> str {
 test "labwc desktop_entry: fuzzy match, name lookup, icon load kitty" {
     provide { DirList, std.os.Libc, wlood.util.fdpass.FdPass } {
         let dirs: Vec<str> = std.Vec.new()
-        dirs.push("/usr/share".clone())
+        dirs.push("/usr/share")
         let bases: Vec<str> = std.Vec.new()
-        bases.push("/usr/share/icons".clone())
-        let sfdo = desktop_entry_init(dirs.clone(), bases.clone(), "hicolor".clone())
+        bases.push("/usr/share/icons")
+        let sfdo = desktop_entry_init(dirs.clone(), bases.clone(), "hicolor")
         // kitty.desktop exists case-insensitively by base name
-        let idx = get_desktop_entry(sfdo.clone(), "kitty".clone())
+        let idx = get_desktop_entry(sfdo.clone(), "kitty")
         assert idx >= 0
-        assert desktop_entry_name_lookup(sfdo.clone(), "kitty".clone()) != ""
-        let img = desktop_entry_load_icon_from_app_id(sfdo.clone(), "kitty".clone(), 48, 1.0)
+        assert desktop_entry_name_lookup(sfdo.clone(), "kitty") != ""
+        let img = desktop_entry_load_icon_from_app_id(sfdo.clone(), "kitty", 48, 1.0)
         assert img.valid && img.w > 0
-        let missing = desktop_entry_load_icon(sfdo.clone(), "no-such-icon-xyz".clone(), 48, 1.0)
+        let missing = desktop_entry_load_icon(sfdo.clone(), "no-such-icon-xyz", 48, 1.0)
         assert !missing.valid
     }
 }

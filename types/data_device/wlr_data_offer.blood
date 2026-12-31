@@ -24,7 +24,7 @@ pub fn create_offer(id: u64, source: wlood.types.data_device.wlr_data_source.Dat
         id, source_id: source.id, seat_client_id,
         mime_types: source.mime_types.clone(),
         source_actions: source.actions, offered_action: source.actions,
-        selected_action: 0, accepted_mime: "".clone(), accepted: false,
+        selected_action: 0, accepted_mime: "", accepted: false,
         destroyed: false,
     }
 }

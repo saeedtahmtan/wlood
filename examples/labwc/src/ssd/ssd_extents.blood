@@ -88,10 +88,10 @@ pub fn ssd_extents_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.W
     // is intersecting the absolute rect with the usable area).
     let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
     let usable_local = wlood.compositor.wm.Rect { x: usable.x - base_x, y: usable.y - base_y, w: usable.w, h: usable.h }
-    let top_l = resize_extent_within_usable(usable_local.clone(), 0, 0, full_w + extended * 2, extended)
-    let left_l = resize_extent_within_usable(usable_local.clone(), 0, extended, extended, full_h)
-    let right_l = resize_extent_within_usable(usable_local.clone(), extended + full_w, extended, extended, full_h)
-    let bottom_l = resize_extent_within_usable(usable_local.clone(), 0, extended + full_h, full_w + extended * 2, extended)
+    let top_l = resize_extent_within_usable(usable_local, 0, 0, full_w + extended * 2, extended)
+    let left_l = resize_extent_within_usable(usable_local, 0, extended, extended, full_h)
+    let right_l = resize_extent_within_usable(usable_local, extended + full_w, extended, extended, full_h)
+    let bottom_l = resize_extent_within_usable(usable_local, 0, extended + full_h, full_w + extended * 2, extended)
     ext.top = shift(top_l.clone(), base_x, base_y)
     ext.left = shift(left_l.clone(), base_x, base_y)
     ext.right = shift(right_l.clone(), base_x, base_y)
@@ -117,7 +117,7 @@ pub fn ssd_extents_destroy(mut ext: Extents) {
 test "labwc ssd_extents: invisible grab areas extend past 1px border to 8px minimum" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 100, 60, 400, 300)
     let win = wm2.windows[0].clone()
     let ext = ssd_extents_create(wm2.clone(), win.clone())
     assert ext.enabled
@@ -130,6 +130,6 @@ test "labwc ssd_extents: invisible grab areas extend past 1px border to 8px mini
     // maximized disables all
     let win2 = win.clone()
     win2.maximized = true
-    let ext2 = ssd_extents_create(wm2.clone(), win2.clone())
+    let ext2 = ssd_extents_create(wm2.clone(), win2)
     assert !ext2.enabled && !ext2.left.enabled
 }

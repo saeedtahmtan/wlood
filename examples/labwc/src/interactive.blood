@@ -28,10 +28,10 @@ pub fn max_move_scale(pos_cursor: f64, pos_old: f64, size_old: i64, size_new: i6
 /// grab_box to geo's size anchored at the grab point, then
 /// geo follows the cursor delta from the grab point.
 pub fn interactive_anchor_to_cursor(grab_box_in: wlood.compositor.wm.Rect, grab_x: f64, grab_y: f64, cursor_x: f64, cursor_y: f64, geo_in: wlood.compositor.wm.Rect) -> (wlood.compositor.wm.Rect, wlood.compositor.wm.Rect) {
-    let grab_box = grab_box_in.clone()
-    let geo = geo_in.clone()
+    let grab_box = grab_box_in
+    let geo = geo_in
     if geo.w <= 0 || geo.h <= 0 {
-        return (grab_box.clone(), geo.clone())
+        return (grab_box, geo)
     }
     grab_box.x = max_move_scale(grab_x, grab_box.x.to_f64(), grab_box.w, geo.w)
     grab_box.y = max_move_scale(grab_y, grab_box.y.to_f64(), grab_box.h, geo.h)
@@ -39,7 +39,7 @@ pub fn interactive_anchor_to_cursor(grab_box_in: wlood.compositor.wm.Rect, grab_
     grab_box.h = geo.h
     geo.x = grab_box.x + (cursor_x - grab_x).to_i64()
     geo.y = grab_box.y + (cursor_y - grab_y).to_i64()
-    (grab_box.clone(), geo.clone())
+    (grab_box, geo)
 }
 
 /// edge_from_cursor equivalent (single output): edge1 is the
@@ -109,7 +109,7 @@ pub fn interactive_set_grab_context(mut wm: wlood.compositor.wm.Wm, id: u64, cur
 
 pub fn interactive_begin_ok(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window, mode: i64) -> bool {
     // windowRules fixedPosition=true blocks interactive ops
-    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "fixedPosition".clone())
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "fixedPosition")
     if prop == wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE {
         return false
     }
@@ -248,7 +248,7 @@ test "labwc interactive: max_move_scale anchor+clamp, anchor_to_cursor, edge_fro
     assert gb.x == 200 && gb.y == 15 && gb.w == 400 && gb.h == 300
     assert geo.x == 300 && geo.y == 15
     // empty geo unchanged
-    let (gb2, geo2) = interactive_anchor_to_cursor(gb.clone(), 400.0, 30.0, 500.0, 30.0, wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 })
+    let (gb2, geo2) = interactive_anchor_to_cursor(gb, 400.0, 30.0, 500.0, 30.0, wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 })
     assert gb2.x == 200 && geo2.w == 0
     // edges: usable 1920x1080, range 10, corner 50
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
@@ -263,18 +263,18 @@ test "labwc interactive: max_move_scale anchor+clamp, anchor_to_cursor, edge_fro
     // interactive_finish_move: drop at left edge snaps to left half;
     // drop at top edge alone maximizes (snap_top_maximize default)
     let wm3 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm3, 1, "One".clone(), "one".clone(), 500, 500, 400, 300)
+    wlood.compositor.wm.add_window(mut wm3, 1, "One", "one", 500, 500, 400, 300)
     assert interactive_finish_move(mut wm3, 1, 5, 500)
     let w1 = wlood.compositor.wm.window_index(wm3.windows.clone(), 1)
     assert wm3.windows[w1.to_u64()].snapped_edge == wlood.examples.labwc.src.common.edge.EDGE_LEFT
     assert wm3.windows[w1.to_u64()].w == 958
     let wm4 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm4, 1, "One".clone(), "one".clone(), 500, 500, 400, 300)
+    wlood.compositor.wm.add_window(mut wm4, 1, "One", "one", 500, 500, 400, 300)
     assert interactive_finish_move(mut wm4, 1, 960, 3)
     let w1b = wlood.compositor.wm.window_index(wm4.windows.clone(), 1)
     assert wm4.windows[w1b.to_u64()].maximized
     // center drop: no snap
     let wm5 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm5, 1, "One".clone(), "one".clone(), 500, 500, 400, 300)
+    wlood.compositor.wm.add_window(mut wm5, 1, "One", "one", 500, 500, 400, 300)
     assert !interactive_finish_move(mut wm5, 1, 960, 540)
 }

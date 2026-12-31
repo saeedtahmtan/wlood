@@ -72,9 +72,9 @@ test "foreign registry: handle init/lookup/finish" {
         let h = exported_handle(reg, idx)
         assert h.len() == 32
         assert find_by_handle(reg, h.clone()) == idx.to_i64()
-        assert find_by_handle(reg, "".clone()) == -1
+        assert find_by_handle(reg, "") == -1
         let long_handle = "1234567890123456789012345678901234567"
-        assert find_by_handle(reg, long_handle.clone()) == -1
+        assert find_by_handle(reg, long_handle) == -1
         exported_finish(mut reg, idx)
         assert find_by_handle(reg, h) == -1
     }

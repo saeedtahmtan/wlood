@@ -71,28 +71,28 @@ pub fn mousebind_button_from_str(spec: str, want_modifiers: bool) -> (u32, u32) 
         s = rest
         mods = m
     }
-    if eq_ci(s.clone(), "Left".clone()) {
+    if eq_ci(s.clone(), "Left") {
         return (BTN_LEFT, mods)
     }
-    if eq_ci(s.clone(), "Right".clone()) {
+    if eq_ci(s.clone(), "Right") {
         return (BTN_RIGHT, mods)
     }
-    if eq_ci(s.clone(), "Middle".clone()) {
+    if eq_ci(s.clone(), "Middle") {
         return (BTN_MIDDLE, mods)
     }
-    if eq_ci(s.clone(), "Side".clone()) {
+    if eq_ci(s.clone(), "Side") {
         return (BTN_SIDE, mods)
     }
-    if eq_ci(s.clone(), "Extra".clone()) {
+    if eq_ci(s.clone(), "Extra") {
         return (BTN_EXTRA, mods)
     }
-    if eq_ci(s.clone(), "Forward".clone()) {
+    if eq_ci(s.clone(), "Forward") {
         return (BTN_FORWARD, mods)
     }
-    if eq_ci(s.clone(), "Back".clone()) {
+    if eq_ci(s.clone(), "Back") {
         return (BTN_BACK, mods)
     }
-    if eq_ci(s.clone(), "Task".clone()) {
+    if eq_ci(s.clone(), "Task") {
         return (BTN_TASK, mods)
     }
     (BTN_INVALID, mods)
@@ -109,38 +109,38 @@ pub fn mousebind_direction_from_str(spec: str, want_modifiers: bool) -> (i64, u3
         s = rest
         mods = m
     }
-    if eq_ci(s.clone(), "Left".clone()) {
+    if eq_ci(s.clone(), "Left") {
         return (LAB_DIRECTION_LEFT, mods)
     }
-    if eq_ci(s.clone(), "Right".clone()) {
+    if eq_ci(s.clone(), "Right") {
         return (LAB_DIRECTION_RIGHT, mods)
     }
-    if eq_ci(s.clone(), "Up".clone()) {
+    if eq_ci(s.clone(), "Up") {
         return (LAB_DIRECTION_UP, mods)
     }
-    if eq_ci(s.clone(), "Down".clone()) {
+    if eq_ci(s.clone(), "Down") {
         return (LAB_DIRECTION_DOWN, mods)
     }
     (LAB_DIRECTION_INVALID, mods)
 }
 
 pub fn mousebind_event_from_str(spec: str) -> i64 {
-    if eq_ci(spec.clone(), "doubleclick".clone()) {
+    if eq_ci(spec.clone(), "doubleclick") {
         return MOUSE_ACTION_DOUBLECLICK
     }
-    if eq_ci(spec.clone(), "click".clone()) {
+    if eq_ci(spec.clone(), "click") {
         return MOUSE_ACTION_CLICK
     }
-    if eq_ci(spec.clone(), "press".clone()) {
+    if eq_ci(spec.clone(), "press") {
         return MOUSE_ACTION_PRESS
     }
-    if eq_ci(spec.clone(), "release".clone()) {
+    if eq_ci(spec.clone(), "release") {
         return MOUSE_ACTION_RELEASE
     }
-    if eq_ci(spec.clone(), "drag".clone()) {
+    if eq_ci(spec.clone(), "drag") {
         return MOUSE_ACTION_DRAG
     }
-    if eq_ci(spec.clone(), "scroll".clone()) {
+    if eq_ci(spec.clone(), "scroll") {
         return MOUSE_ACTION_SCROLL
     }
     MOUSE_ACTION_NONE
@@ -168,21 +168,21 @@ pub fn mousebind_create(context: str) -> (bool, Mousebind) {
 }
 
 test "labwc mousebind: button+mods, direction, event, context, sameness" {
-    let (b, m) = mousebind_button_from_str("Left".clone(), true)
+    let (b, m) = mousebind_button_from_str("Left", true)
     assert b == BTN_LEFT && m == 0
-    let (b2, m2) = mousebind_button_from_str("A-W-Right".clone(), true)
+    let (b2, m2) = mousebind_button_from_str("A-W-Right", true)
     assert b2 == BTN_RIGHT && m2 == (wlood.compositor.config.MOD_ALT | wlood.compositor.config.MOD_SUPER)
-    let (b3, _m3) = mousebind_button_from_str("Bogus".clone(), true)
+    let (b3, _m3) = mousebind_button_from_str("Bogus", true)
     assert b3 == BTN_INVALID
-    let (b4, _m4) = mousebind_button_from_str("Z-Left".clone(), true)
+    let (b4, _m4) = mousebind_button_from_str("Z-Left", true)
     assert b4 == BTN_INVALID
-    let (d, _dm) = mousebind_direction_from_str("Down".clone(), true)
+    let (d, _dm) = mousebind_direction_from_str("Down", true)
     assert d == LAB_DIRECTION_DOWN
-    assert mousebind_event_from_str("doubleclick".clone()) == MOUSE_ACTION_DOUBLECLICK
-    assert mousebind_event_from_str("bogus".clone()) == MOUSE_ACTION_NONE
-    let (ok, mb) = mousebind_create("Titlebar".clone())
+    assert mousebind_event_from_str("doubleclick") == MOUSE_ACTION_DOUBLECLICK
+    assert mousebind_event_from_str("bogus") == MOUSE_ACTION_NONE
+    let (ok, mb) = mousebind_create("Titlebar")
     assert ok && mb.context == wlood.examples.labwc.src.common.node_type.NODE_TITLEBAR
-    let (bad, _mb2) = mousebind_create("NoSuchContext".clone())
+    let (bad, _mb2) = mousebind_create("NoSuchContext")
     assert !bad
     let a = Mousebind { context: mb.context, button: BTN_LEFT, direction: LAB_DIRECTION_INVALID, mouse_event: MOUSE_ACTION_PRESS, modifiers: 0 }
     assert mousebind_the_same(a.clone(), a.clone())

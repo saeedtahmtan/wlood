@@ -134,7 +134,7 @@ pub struct Server {
 /// getopt parsing of main(): -s cmd, -h/unknown/extra args
 /// print usage and return 0 (ok=false, exit_code=0).
 pub fn parse_args(args: [str]) -> (bool, str, bool) {
-    let startup = "".clone()
+    let startup = ""
     let has_startup = false
     let i = 0u64
     while i < args.len() {
@@ -181,13 +181,13 @@ pub fn create_server() -> Server {
         focused_surface_id: 0, has_keyboard_focus: false, keyboard_enter_count: 0,
         pointer_focus_surface: 0, pointer_focus_client: 0,
         cursor_surface_id: 0, cursor_hotspot_x: 0, cursor_hotspot_y: 0,
-        cursor_image_name: "default".clone(),
+        cursor_image_name: "default",
         selection_source_id: 0, selection_serial: 0, selection_set_count: 0,
         keys_forwarded: 0, buttons_forwarded: 0, axis_forwarded: 0, frames_forwarded: 0,
         output_commits: 0, frame_done_sent: 0, state_commits: 0,
         configure_count: 0, last_set_size_w: 0, last_set_size_h: 0,
-        terminated: false, socket_name: "".clone(),
-        startup_cmd: "".clone(), has_startup_cmd: false,
+        terminated: false, socket_name: "",
+        startup_cmd: "", has_startup_cmd: false,
         running: false, destroyed: false,
     }
 }
@@ -195,12 +195,12 @@ pub fn create_server() -> Server {
 /// Ordered fallible startup steps in C main order.
 pub fn startup_steps() -> Vec<str> {
     let steps: Vec<str> = std.Vec.new()
-    steps.push("backend_autocreate".clone())
-    steps.push("renderer_autocreate".clone())
-    steps.push("allocator_autocreate".clone())
-    steps.push("display_add_socket_auto".clone())
-    steps.push("backend_start".clone())
-    steps.push("event_loop".clone())
+    steps.push("backend_autocreate")
+    steps.push("renderer_autocreate")
+    steps.push("allocator_autocreate")
+    steps.push("display_add_socket_auto")
+    steps.push("backend_start")
+    steps.push("event_loop")
     steps
 }
 
@@ -224,14 +224,14 @@ pub fn run_startup(mut server: Server, move step_ok: Vec<bool>, socket_name: str
 /// Teardown order after wl_display_run returns.
 pub fn shutdown_steps() -> Vec<str> {
     let steps: Vec<str> = std.Vec.new()
-    steps.push("destroy_clients".clone())
-    steps.push("scene_destroy".clone())
-    steps.push("xcursor_manager_destroy".clone())
-    steps.push("cursor_destroy".clone())
-    steps.push("allocator_destroy".clone())
-    steps.push("renderer_destroy".clone())
-    steps.push("backend_destroy".clone())
-    steps.push("display_destroy".clone())
+    steps.push("destroy_clients")
+    steps.push("scene_destroy")
+    steps.push("xcursor_manager_destroy")
+    steps.push("cursor_destroy")
+    steps.push("allocator_destroy")
+    steps.push("renderer_destroy")
+    steps.push("backend_destroy")
+    steps.push("display_destroy")
     steps
 }
 
@@ -465,7 +465,7 @@ pub fn seat_request_cursor(mut server: Server, event_client: u64, surface_id: u6
 pub fn seat_pointer_focus_change(mut server: Server, new_surface_id: u64) {
     if new_surface_id == 0 {
         server.cursor_surface_id = 0
-        server.cursor_image_name = "default".clone()
+        server.cursor_image_name = "default"
     }
 }
 
@@ -566,7 +566,7 @@ pub fn process_cursor_motion(mut server: Server, time_msec: u32) {
     }
     let (found, _tid, surface_id, _sx, _sy) = desktop_toplevel_at(server, server.cursor_x, server.cursor_y)
     if !found {
-        server.cursor_image_name = "default".clone()
+        server.cursor_image_name = "default"
         server.cursor_surface_id = 0
     }
     if found {
@@ -734,12 +734,12 @@ pub fn popup_destroy(mut server: Server, id: u64) {
 
 test "tinywl: args, startup order/failure, focus raise/deactivate, alt bindings, caps, cursor vetting, hit-test, move/resize grabs, button reset, output lifecycle, toplevel map/unmap/commit, maximize gate, popup, shutdown" {
     // args
-    let (a_ok, a_cmd, a_has) = parse_args(["-s".clone(), "kitty".clone()])
+    let (a_ok, a_cmd, a_has) = parse_args(["-s", "kitty"])
     assert a_ok && a_has && a_cmd == "kitty"
-    assert !parse_args(["-h".clone()]).0
-    assert !parse_args(["extra".clone()]).0
+    assert !parse_args(["-h"]).0
+    assert !parse_args(["extra"]).0
     assert parse_args([]).0
-    assert usage_line("tinywl".clone()).len() > 0
+    assert usage_line("tinywl").len() > 0
     // startup
     let server = create_server()
     assert startup_steps().len() == 6
@@ -747,7 +747,7 @@ test "tinywl: args, startup order/failure, focus raise/deactivate, alt bindings,
     let bad_steps: Vec<bool> = std.Vec.new()
     bad_steps.push(true)
     bad_steps.push(false)
-    let (s_ok, failed_at) = run_startup(mut server, move bad_steps, "wayland-1".clone(), "".clone())
+    let (s_ok, failed_at) = run_startup(mut server, move bad_steps, "wayland-1", "")
     assert !s_ok && failed_at == 1
     let good_steps: Vec<bool> = std.Vec.new()
     good_steps.push(true)
@@ -756,7 +756,7 @@ test "tinywl: args, startup order/failure, focus raise/deactivate, alt bindings,
     good_steps.push(true)
     good_steps.push(true)
     let server = create_server()
-    let (s2_ok, _) = run_startup(mut server, move good_steps, "wayland-1".clone(), "foot".clone())
+    let (s2_ok, _) = run_startup(mut server, move good_steps, "wayland-1", "foot")
     assert s2_ok && server.running && server.has_startup_cmd && server.socket_name == "wayland-1"
     // input: keyboard adds capability + repeat info
     new_input(mut server, DEV_KEYBOARD, 10)
@@ -842,8 +842,8 @@ test "tinywl: args, startup order/failure, focus raise/deactivate, alt bindings,
     cursor_frame(mut server)
     assert server.axis_forwarded == 1 && server.frames_forwarded == 1
     // outputs
-    new_output(mut server, 1, "HDMI-1".clone(), true, 1920, 1080, 60000)
-    new_output(mut server, 2, "DP-1".clone(), false, 0, 0, 0)
+    new_output(mut server, 1, "HDMI-1", true, 1920, 1080, 60000)
+    new_output(mut server, 2, "DP-1", false, 0, 0, 0)
     assert server.outputs.len() == 2 && server.outputs[0].enabled && server.outputs[0].has_preferred_mode
     output_frame(mut server, 1)
     output_request_state(mut server, 1)

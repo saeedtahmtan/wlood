@@ -28,7 +28,7 @@ pub fn regions_from_name(regions: Vec<Region>, region_name: str) -> (bool, Regio
             return (true, r.clone())
         }
     }
-    (false, new_region("".clone(), 0, 0, 0, 0))
+    (false, new_region("", 0, 0, 0, 0))
 }
 
 /// regions_update_geometry equivalent: percentage edges are
@@ -39,7 +39,7 @@ pub fn regions_update_geometry(regions_in: Vec<Region>, usable: wlood.compositor
     let i = 0u64
     while i < regions.len() {
         let r = regions[i].clone()
-        let perc = r.percentage.clone()
+        let perc = r.percentage
         let left = usable.w * perc.x / 100
         let right = usable.w * (perc.x + perc.w) / 100
         let top = usable.h * perc.y / 100
@@ -71,7 +71,7 @@ pub fn region_from_drop_at(regions: Vec<Region>, x: i64, y: i64, ind_w: i64, ind
             return (true, r.clone())
         }
     }
-    (false, new_region("".clone(), 0, 0, 0, 0))
+    (false, new_region("", 0, 0, 0, 0))
 }
 
 /// regions_from_cursor equivalent. prevent_snap mirrors
@@ -80,11 +80,11 @@ pub fn region_from_drop_at(regions: Vec<Region>, x: i64, y: i64, ind_w: i64, ind
 pub fn regions_from_cursor(wm: wlood.compositor.wm.Wm, in_move: bool, prevent_snap: bool) -> (bool, Region) {
     let cfg = wm.cfg.clone()
     if !in_move || cfg.regions.len() == 0 || prevent_snap {
-        return (false, new_region("".clone(), 0, 0, 0, 0))
+        return (false, new_region("", 0, 0, 0, 0))
     }
     let modifiers = wm.held_mods
     if modifiers == 0 && !cfg.regions_drop_indicator {
-        return (false, new_region("".clone(), 0, 0, 0, 0))
+        return (false, new_region("", 0, 0, 0, 0))
     }
     let lx = wm.cursor_x.to_i64()
     let ly = wm.cursor_y.to_i64()
@@ -96,11 +96,11 @@ pub fn regions_from_cursor(wm: wlood.compositor.wm.Wm, in_move: bool, prevent_sn
         }
     }
     if modifiers == 0 {
-        return (false, new_region("".clone(), 0, 0, 0, 0))
+        return (false, new_region("", 0, 0, 0, 0))
     }
     // closest reg containing the cursor (squared distance)
     let found = false
-    let best = new_region("".clone(), 0, 0, 0, 0)
+    let best = new_region("", 0, 0, 0, 0)
     let dist_min: i64 = 0
     let have_min = false
     for r in regions.view_of() {
@@ -172,7 +172,7 @@ pub fn regions_evacuate_output(wm: wlood.compositor.wm.Wm) -> Vec<u64> {
 /// view_get_region_snap_box equivalent: reg geo shrunk
 /// by gap, with edge-touching sides keeping half gaps.
 pub fn region_snap_box(reg: Region, usable: wlood.compositor.wm.Rect, gap: i64) -> wlood.compositor.wm.Rect {
-    let geo = reg.geo.clone()
+    let geo = reg.geo
     if gap != 0 {
         let half = gap / 2
         let ox = half
@@ -198,7 +198,7 @@ pub fn region_snap_box(reg: Region, usable: wlood.compositor.wm.Rect, gap: i64) 
         geo.w = geo.w + ow
         geo.h = geo.h + oh
     }
-    geo.clone()
+    geo
 }
 
 /// view_snap_to_region equivalent (geometry/state part).
@@ -233,10 +233,10 @@ pub fn regions_snap_window(mut wm: wlood.compositor.wm.Wm, id: u64, reg: Region)
 test "labwc regions: percentage geometry, closest-containing, snap box gap, snap window" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
-    wm2.cfg.regions.push(new_region("left".clone(), 0, 0, 50, 100))
-    wm2.cfg.regions.push(new_region("right".clone(), 50, 0, 50, 100))
+    wm2.cfg.regions.push(new_region("left", 0, 0, 50, 100))
+    wm2.cfg.regions.push(new_region("right", 50, 0, 50, 100))
     let usable = wlood.compositor.wm.Rect { x: 0, y: 0, w: 1920, h: 1080 }
-    let regs = regions_update_geometry(wm2.cfg.regions.clone(), usable.clone())
+    let regs = regions_update_geometry(wm2.cfg.regions.clone(), usable)
     assert regs[0].geo.x == 0 && regs[0].geo.w == 960 && regs[0].center_x == 480
     assert regs[1].geo.x == 960 && regs[1].geo.w == 960
     // odd usable: edges computed from percentages share exactly
@@ -254,16 +254,16 @@ test "labwc regions: percentage geometry, closest-containing, snap box gap, snap
     let (f2, r2) = regions_from_cursor(wm2.clone(), true, false)
     assert f2 && r2.name == "right"
     // snap box with gap 8: left reg inset 4 from left edge side loses extra half
-    let box1 = region_snap_box(regs[0].clone(), usable.clone(), 8)
+    let box1 = region_snap_box(regs[0].clone(), usable, 8)
     assert box1.x == 8 && box1.w == 948
     // snap a window to right reg (gap 0)
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 100, 100, 400, 300)
     regions_snap_window(mut wm2, 1, regs[1].clone())
     let w1 = wlood.compositor.wm.window_index(wm2.windows.clone(), 1)
     assert wm2.windows[w1.to_u64()].tiled_region_name == "right"
     assert wm2.windows[w1.to_u64()].x == 961 && wm2.windows[w1.to_u64()].w == 958
     assert regions_evacuate_output(wm2.clone()).len() == 1
-    let (found, _r) = regions_from_name(regs.clone(), "left".clone())
+    let (found, _r) = regions_from_name(regs.clone(), "left")
     assert found
     assert regions_set_drop_indicator_enabled(wm2.clone(), true) == false
 }

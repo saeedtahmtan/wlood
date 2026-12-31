@@ -47,7 +47,7 @@ pub struct AccelCurve {
 pub fn libinput_category_init() -> LibinputCategory {
     LibinputCategory {
         type_: LAB_LIBINPUT_DEVICE_DEFAULT,
-        name: "".clone(),
+        name: "",
         pointer_speed: -2.0,
         natural_scroll: -1,
         left_handed: -1,
@@ -74,16 +74,16 @@ pub fn get_device_type(s: str) -> i64 {
     if s.len() == 0 {
         return LAB_LIBINPUT_DEVICE_NONE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "default".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "default") {
         return LAB_LIBINPUT_DEVICE_DEFAULT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "touch".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "touch") {
         return LAB_LIBINPUT_DEVICE_TOUCH
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "touchpad".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "touchpad") {
         return LAB_LIBINPUT_DEVICE_TOUCHPAD
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "non-touch".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "non-touch") {
         return LAB_LIBINPUT_DEVICE_NON_TOUCH
     }
     LAB_LIBINPUT_DEVICE_NONE
@@ -91,18 +91,18 @@ pub fn get_device_type(s: str) -> i64 {
 
 pub fn libinput_device_type_name(type_: i64) -> str {
     if type_ == LAB_LIBINPUT_DEVICE_DEFAULT {
-        return "default".clone()
+        return "default"
     }
     if type_ == LAB_LIBINPUT_DEVICE_TOUCH {
-        return "touch".clone()
+        return "touch"
     }
     if type_ == LAB_LIBINPUT_DEVICE_TOUCHPAD {
-        return "touchpad".clone()
+        return "touchpad"
     }
     if type_ == LAB_LIBINPUT_DEVICE_NON_TOUCH {
-        return "non-touch".clone()
+        return "non-touch"
     }
-    "(none)".clone()
+    "(none)"
 }
 
 /// libinput_category_create equivalent: appends a fresh
@@ -137,10 +137,10 @@ test "labwc libinput: category defaults, device type parse/name, get_default las
     assert cat.tap == LIBINPUT_CONFIG_TAP_ENABLED
     assert cat.tap_button_map == LIBINPUT_CONFIG_TAP_MAP_LRM
     assert cat.scroll_factor == 1.0 && !cat.have_calibration_matrix
-    assert get_device_type("".clone()) == LAB_LIBINPUT_DEVICE_NONE
-    assert get_device_type("TouchPad".clone()) == LAB_LIBINPUT_DEVICE_TOUCHPAD
-    assert get_device_type("NON-TOUCH".clone()) == LAB_LIBINPUT_DEVICE_NON_TOUCH
-    assert get_device_type("bogus".clone()) == LAB_LIBINPUT_DEVICE_NONE
+    assert get_device_type("") == LAB_LIBINPUT_DEVICE_NONE
+    assert get_device_type("TouchPad") == LAB_LIBINPUT_DEVICE_TOUCHPAD
+    assert get_device_type("NON-TOUCH") == LAB_LIBINPUT_DEVICE_NON_TOUCH
+    assert get_device_type("bogus") == LAB_LIBINPUT_DEVICE_NONE
     assert libinput_device_type_name(LAB_LIBINPUT_DEVICE_TOUCH) == "touch"
     assert libinput_device_type_name(99) == "(none)"
     let list = libinput_category_create(std.Vec.new())

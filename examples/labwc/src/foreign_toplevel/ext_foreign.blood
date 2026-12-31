@@ -38,7 +38,7 @@ pub fn handle_new_title(st_in: ExtForeign, title: str) -> (ExtForeign, bool) {
 pub fn handle_handle_destroy(st_in: ExtForeign) -> ExtForeign {
     let st = st_in.clone()
     st.has_handle = false
-    st.clone()
+    st
 }
 
 /// ext_foreign_toplevel_finish equivalent.
@@ -47,18 +47,18 @@ pub fn ext_foreign_toplevel_finish(st_in: ExtForeign) -> ExtForeign {
 }
 
 test "labwc ext_foreign: init, title/app updates only on change, finish" {
-    let st = ext_foreign_toplevel_init(1, "Doc".clone(), "code".clone())
+    let st = ext_foreign_toplevel_init(1, "Doc", "code")
     assert st.has_handle && st.view_id == 1
-    let (s1, changed1) = handle_new_title(st.clone(), "Doc".clone())
+    let (s1, changed1) = handle_new_title(st.clone(), "Doc")
     assert !changed1
-    let (s2, changed2) = handle_new_title(s1.clone(), "Doc - edited".clone())
+    let (s2, changed2) = handle_new_title(s1.clone(), "Doc - edited")
     assert changed2 && s2.title == "Doc - edited"
-    let (s3, changed3) = handle_new_app_id(s2.clone(), "code".clone())
+    let (s3, changed3) = handle_new_app_id(s2.clone(), "code")
     assert !changed3
-    let (s4, changed4) = handle_new_app_id(s3.clone(), "code2".clone())
+    let (s4, changed4) = handle_new_app_id(s3.clone(), "code2")
     assert changed4 && s4.app_id == "code2"
     let gone = ext_foreign_toplevel_finish(s4.clone())
     assert !gone.has_handle
-    let (_s5, changed5) = handle_new_title(gone.clone(), "x".clone())
+    let (_s5, changed5) = handle_new_title(gone.clone(), "x")
     assert !changed5
 }

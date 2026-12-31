@@ -93,7 +93,7 @@ test "primary selection: serial validation and replacement" {
     let mgr = new_manager()
     let seat = seat_index(mut mgr, 5)
     let mimes: Vec<str> = std.Vec.new()
-    mimes.push("text/plain".clone())
+    mimes.push("text/plain")
     let s1 = create_source(mut mgr, move mimes)
     assert request_set_primary(mgr, seat, 10, true)
     set_primary(mut mgr, seat, s1.to_i64(), 10)

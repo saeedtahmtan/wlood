@@ -34,7 +34,7 @@ pub fn handle_node_destroy(rect_in: LabSceneRect) -> LabSceneRect {
     rect.nr_borders = 0
     rect.fill = zero_rect()
     rect.has_fill = false
-    rect.clone()
+    rect
 }
 
 /// resize_border equivalent: one ring's four sides within

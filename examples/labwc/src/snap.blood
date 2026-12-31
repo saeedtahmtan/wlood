@@ -92,8 +92,8 @@ fn snap_find_neighbors(wm: wlood.compositor.wm.Wm, view_id: u64, origin: wlood.c
     }
     let view = wm.windows[vi.to_u64()].clone()
     let (vml, vmt, vmr, vmb) = margins_of(wm.clone(), view.clone())
-    let view_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin.clone())
-    let target_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target.clone())
+    let view_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin)
+    let target_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target)
     let i = 0u64
     while i < wm.windows.len() {
         let v = wm.windows[i].clone()
@@ -117,8 +117,8 @@ fn snap_find_outputs(wm: wlood.compositor.wm.Wm, view_id: u64, origin: wlood.com
     }
     let view = wm.windows[vi.to_u64()].clone()
     let (vml, vmt, vmr, vmb) = margins_of(wm.clone(), view.clone())
-    let view_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin.clone())
-    let target_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target.clone())
+    let view_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin)
+    let target_edges = wlood.examples.labwc.src.edges.edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target)
     let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
     let output = wlood.examples.labwc.src.edges.Border { top: usable.y, right: usable.x + usable.w, bottom: usable.y + usable.h, left: usable.x }
     let unbounded = wlood.examples.labwc.src.edges.Border { top: wlood.examples.labwc.src.edges.INT_MIN_EDGES, right: wlood.examples.labwc.src.edges.INT_MAX_EDGES, bottom: wlood.examples.labwc.src.edges.INT_MAX_EDGES, left: wlood.examples.labwc.src.edges.INT_MIN_EDGES }
@@ -166,7 +166,7 @@ pub fn snap_move_to_edge(wm: wlood.compositor.wm.Wm, view_id: u64, direction: i6
     if snap_to_windows {
         let init = wlood.examples.labwc.src.edges.edges_initialize()
         let origin = wlood.compositor.wm.Rect { x: view.x, y: view.y, w: view.w, h: view.h }
-        let next_edges = snap_find_neighbors(wm.clone(), view_id, origin.clone(), target.clone(), init.clone())
+        let next_edges = snap_find_neighbors(wm.clone(), view_id, origin, target, init.clone())
         let (nx, ny) = wlood.examples.labwc.src.edges.edges_adjust_move_coords(wm.clone(), view.clone(), next_edges.clone(), target.x, target.y)
         target.x = nx
         target.y = ny
@@ -194,11 +194,11 @@ pub fn snap_grow_to_next_edge(mut wm: wlood.compositor.wm.Wm, view_id: u64, dire
     let view = wm.windows[wi.to_u64()].clone()
     let pending = wlood.compositor.wm.Rect { x: view.x, y: view.y, w: view.w, h: view.h }
     if view.shaded {
-        return pending.clone()
+        return pending
     }
     let (ml, mt, mr, mb) = margins_of(wm.clone(), view.clone())
     let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
-    let geo = pending.clone()
+    let geo = pending
     let resize_edges = wlood.examples.labwc.src.common.edge.EDGE_NONE
     if direction == wlood.examples.labwc.src.common.edge.EDGE_LEFT {
         geo.x = usable.x + ml + wm.cfg.gap
@@ -215,22 +215,22 @@ pub fn snap_grow_to_next_edge(mut wm: wlood.compositor.wm.Wm, view_id: u64, dire
         geo.h = usable.y + usable.h - wm.cfg.gap - mb - view.y
         resize_edges = wlood.examples.labwc.src.common.edge.EDGE_BOTTOM
     } else {
-        return pending.clone()
+        return pending
     }
     // No grow operation should ever shrink the view
     if geo.w < view.w || geo.h < view.h {
-        return pending.clone()
+        return pending
     }
     // If the view doesn't change size, no snap checks
     if geo.w == view.w && geo.h == view.h {
-        return pending.clone()
+        return pending
     }
     let init = wlood.examples.labwc.src.edges.edges_initialize()
     let origin = wlood.examples.labwc.src.snap_constraints.snap_constraints_effective(wm.snap_state.clone(), wm.clone(), view_id, resize_edges)
-    let next_edges = snap_find_neighbors(wm.clone(), view_id, origin.clone(), geo.clone(), init.clone())
-    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geo.clone())
-    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted.clone())
-    adjusted.clone()
+    let next_edges = snap_find_neighbors(wm.clone(), view_id, origin, geo, init.clone())
+    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geo)
+    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted)
+    adjusted
 }
 
 pub fn snap_shrink_to_next_edge(mut wm: wlood.compositor.wm.Wm, view_id: u64, direction: i64) -> wlood.compositor.wm.Rect {
@@ -241,9 +241,9 @@ pub fn snap_shrink_to_next_edge(mut wm: wlood.compositor.wm.Wm, view_id: u64, di
     let view = wm.windows[wi.to_u64()].clone()
     let pending = wlood.compositor.wm.Rect { x: view.x, y: view.y, w: view.w, h: view.h }
     if view.shaded {
-        return pending.clone()
+        return pending
     }
-    let geo = pending.clone()
+    let geo = pending
     let resize_edges = wlood.examples.labwc.src.common.edge.EDGE_NONE
     if direction == wlood.examples.labwc.src.common.edge.EDGE_RIGHT {
         geo.w = if view.w / 2 > LAB_MIN_VIEW_WIDTH { view.w / 2 } else { LAB_MIN_VIEW_WIDTH }
@@ -260,24 +260,24 @@ pub fn snap_shrink_to_next_edge(mut wm: wlood.compositor.wm.Wm, view_id: u64, di
         geo.h = if view.h / 2 > LAB_MIN_VIEW_HEIGHT { view.h / 2 } else { LAB_MIN_VIEW_HEIGHT }
         resize_edges = wlood.examples.labwc.src.common.edge.EDGE_BOTTOM
     } else {
-        return pending.clone()
+        return pending
     }
     if geo.w == view.w && geo.h == view.h {
-        return pending.clone()
+        return pending
     }
     let init = wlood.examples.labwc.src.edges.edges_initialize()
     let origin = wlood.examples.labwc.src.snap_constraints.snap_constraints_effective(wm.snap_state.clone(), wm.clone(), view_id, resize_edges)
-    let after_outputs = snap_find_outputs(wm.clone(), view_id, origin.clone(), geo.clone(), init.clone())
-    let next_edges = snap_find_neighbors(wm.clone(), view_id, origin.clone(), geo.clone(), after_outputs.clone())
-    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geo.clone())
-    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted.clone())
-    adjusted.clone()
+    let after_outputs = snap_find_outputs(wm.clone(), view_id, origin, geo, init.clone())
+    let next_edges = snap_find_neighbors(wm.clone(), view_id, origin, geo, after_outputs.clone())
+    let adjusted = wlood.examples.labwc.src.edges.edges_adjust_resize_geom(wm.clone(), view.clone(), next_edges.clone(), resize_edges, geo)
+    wlood.examples.labwc.src.snap_constraints.snap_constraints_set(mut wm.snap_state, view_id, resize_edges, adjusted)
+    adjusted
 }
 
 test "labwc snap: move to left edge returns negative dx, already-at-edge returns 0" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 300, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 300, 100, 400, 300)
     let (dx, dy) = snap_move_to_edge(wm2.clone(), 1, wlood.examples.labwc.src.common.edge.EDGE_LEFT, false)
     // target x = 0 + 1 + 0 = 1; dx = 1-300
     assert dx == -299 && dy == 0

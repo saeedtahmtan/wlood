@@ -128,7 +128,7 @@ pub fn ellipsize_end(mut face: wlood.util.font.Face, max_width: i64, text: str) 
             return cand
         }
     }
-    "...".clone()
+    "..."
 }
 
 pub struct TextBuffer {
@@ -219,16 +219,16 @@ test "labwc font: width/height/buffer via freetype fallback-safe" {
     provide { wlood.util.font.Fontconfig, wlood.util.font.Freetype } {
         let lib = wlood.util.font.Freetype.init()
         if lib != 0 {
-            let font = new_font("sans".clone(), 10, "normal".clone(), "normal".clone())
+            let font = new_font("sans", 10, "normal", "normal")
             let face = load_font_face(lib, font.clone())
             if face.handle != 0 {
-                assert font_width(mut face, "hello".clone()) > 0
+                assert font_width(mut face, "hello") > 0
                 assert font_height(mut face) > 0
-                let (w, h) = font_get_buffer_size(mut face, 0, "hello".clone())
+                let (w, h) = font_get_buffer_size(mut face, 0, "hello")
                 assert w > 0 && h > 0
-                let buf = font_buffer_create(mut face, 0, 0, "Ab".clone(), 0xffffff, (true, 0x000000))
+                let buf = font_buffer_create(mut face, 0, 0, "Ab", 0xffffff, (true, 0x000000))
                 assert buf.w > 0 && buf.h > 0 && buf.pixels.len() == (buf.w * buf.h).to_u64()
-                let joined = ellipsize_end(mut face, 20, "a very long title here".clone())
+                let joined = ellipsize_end(mut face, 20, "a very long title here")
                 assert joined.ends_with("...")
                 wlood.util.font.free_face(mut face)
             }

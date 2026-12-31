@@ -107,7 +107,7 @@ pub fn new_surface(id: u64) -> Surface {
         id, current: new_state(), pending: new_state(),
         prev_scale: 1, prev_transform: 0, prev_width: 0, prev_height: 0,
         prev_buffer_width: 0, prev_buffer_height: 0,
-        mapped: false, role_name: "".clone(),
+        mapped: false, role_name: "",
         has_buffer: false, buffer: empty_buffer(),
         buffer_damage: wlood.util.region.new_region(),
         opaque_region: wlood.util.region.new_region(),

@@ -10,7 +10,7 @@ pub struct ScaledImgBuffer {
 }
 
 pub fn scaled_img_buffer_create(mut s: wlood.types.scene.wlr_scene.Scene, parent: u64, img: wlood.examples.labwc.src.img.img.LabImg, width: i64, height: i64) -> ScaledImgBuffer needs { std.os.Libc, wlood.util.fdpass.FdPass } {
-    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "img".clone(), true)
+    let sb = wlood.examples.labwc.src.scaled_buffer.scaled_buffer.scaled_buffer_create(mut s, parent, "img", true)
     sb.img = wlood.examples.labwc.src.img.img.lab_img_copy(img.clone())
     sb.img_w = width
     sb.img_h = height

@@ -42,7 +42,7 @@ pub fn popup_output_toplevel_box(usable_x: i64, usable_y: i64, usable_w: i64, us
 /// for the scheduled popup box against the constraint box
 /// (both in toplevel-surface local coords).
 pub fn popup_unconstrain(rules: wlood.types.xdg_shell.wlr_xdg_positioner.Rules, constraint: wlood.util.box.Box, scheduled: wlood.util.box.Box) -> wlood.util.box.Box {
-    wlood.types.xdg_shell.wlr_xdg_positioner.unconstrain_box(rules.clone(), constraint.clone(), scheduled.clone())
+    wlood.types.xdg_shell.wlr_xdg_positioner.unconstrain_box(rules, constraint, scheduled)
 }
 
 pub fn handle_commit(popup_in: XdgPopup) -> (XdgPopup, bool) {
@@ -96,6 +96,6 @@ test "labwc xdg_popup: toplevel constraint box, commit-once, reposition, destroy
     let rules = wlood.types.xdg_shell.wlr_xdg_positioner.new_rules()
     let constraint = wlood.util.box.Box { x: 0, y: 0, width: 1920, height: 1080 }
     let scheduled = wlood.util.box.Box { x: 100, y: 100, width: 200, height: 100 }
-    let out = popup_unconstrain(rules.clone(), constraint.clone(), scheduled.clone())
+    let out = popup_unconstrain(rules, constraint, scheduled)
     assert out.x == 100 && out.y == 100 && out.width == 200
 }

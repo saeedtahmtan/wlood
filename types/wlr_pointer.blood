@@ -175,7 +175,7 @@ pub fn clone_pointer(p: Pointer) -> Pointer {
 pub fn init_pointer(id: u64, impl_id: u64, name: str) -> Pointer {
     Pointer {
         base: wlood.types.wlr_input_device.init_device(id, wlood.types.wlr_input_device.DeviceKind.Pointer, name.clone()),
-        impl_id, output_name: "".clone(),
+        impl_id, output_name: "",
         buttons: std.Vec.new(), data_id: 0,
     }
 }
@@ -298,7 +298,7 @@ pub fn finish(mut p: Pointer, time_msec: u32) -> Vec<ButtonEvent> {
         events.push(ev)
     }
     let _done = wlood.types.wlr_input_device.finish(mut p.base)
-    p.output_name = "".clone()
+    p.output_name = ""
     events
 }
 

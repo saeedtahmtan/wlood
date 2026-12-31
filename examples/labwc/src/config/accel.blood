@@ -87,19 +87,19 @@ pub fn libinput_custom_accel_create(curves: Vec<AccelCurve>, curves_invalid: boo
 }
 
 test "labwc accel: parse_points bounds, curve step validation, create gate" {
-    let (ok1, pts) = parse_points("0 0.5 1.0 2".clone())
+    let (ok1, pts) = parse_points("0 0.5 1.0 2")
     assert ok1 && pts.len() == 4 && pts[2] == 1.0
-    let (ok2, _p2) = parse_points("1".clone())
+    let (ok2, _p2) = parse_points("1")
     assert !ok2
-    let (ok3, _p3) = parse_points("0 -1".clone())
+    let (ok3, _p3) = parse_points("0 -1")
     assert !ok3
-    let (ok4, _p4) = parse_points("0 abc".clone())
+    let (ok4, _p4) = parse_points("0 abc")
     assert !ok4
-    let (okc, curve) = libinput_curve_parse("0.5".clone(), "0 1 2".clone())
+    let (okc, curve) = libinput_curve_parse("0.5", "0 1 2")
     assert okc && curve.step == 0.5 && curve.points.len() == 3
-    let (okc2, _c2) = libinput_curve_parse("0".clone(), "0 1".clone())
+    let (okc2, _c2) = libinput_curve_parse("0", "0 1")
     assert !okc2
-    let (okc3, _c3) = libinput_curve_parse("-1".clone(), "0 1".clone())
+    let (okc3, _c3) = libinput_curve_parse("-1", "0 1")
     assert !okc3
     let curves: Vec<AccelCurve> = std.Vec.new()
     curves.push(curve.clone())

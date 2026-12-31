@@ -55,7 +55,7 @@ fn send_details(mut mgr: XdgOutputManager, idx: u64) {
     let o = mgr.outputs[idx]
     mgr.events.push(OutputEvent {
         kind: 1, output: idx, x: o.x, y: o.y, width: o.width, height: o.height,
-        name: "".clone(), description: "".clone(),
+        name: "", description: "",
     })
 }
 
@@ -93,7 +93,7 @@ pub fn get_xdg_output(mut mgr: XdgOutputManager, output_name: str, version: u32,
     if version >= 3 {
         mgr.events.push(OutputEvent {
             kind: 2, output: idx, x: 0, y: 0, width: 0, height: 0,
-            name: output_name.clone(), description: "".clone(),
+            name: output_name.clone(), description: "",
         })
     }
     idx
@@ -133,7 +133,7 @@ pub fn on_description(mut mgr: XdgOutputManager, idx: u64, description: str) {
     if mgr.outputs[idx].version >= 3 && !mgr.outputs[idx].inert {
         mgr.events.push(OutputEvent {
             kind: 3, output: idx, x: 0, y: 0, width: 0, height: 0,
-            name: "".clone(), description: description.clone(),
+            name: "", description: description.clone(),
         })
     }
 }

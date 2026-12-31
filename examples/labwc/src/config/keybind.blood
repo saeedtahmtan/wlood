@@ -75,7 +75,7 @@ pub fn keybind_split(spec: str) -> Vec<str> {
         if tok.len() == 0 {
             let next_empty = j + 1 < raw.len() && raw[j + 1].len() == 0
             if !next_empty {
-                out.push("-".clone())
+                out.push("-")
             }
         } else {
             out.push(tok)
@@ -270,21 +270,21 @@ pub fn keybind_destroy(kb: Keybind) -> Keybind {
 
 test "labwc keybind: parse_modifier, split W--, create A-Tab/W-1, unknown dropped" {
     provide { wlood.util.xkb.Xkb, std.mem.Arena } {
-        assert parse_modifier("S".clone()) == wlood.compositor.config.MOD_SHIFT
-        assert parse_modifier("Mod4".clone()) == wlood.compositor.config.MOD_SUPER
-        assert parse_modifier("H".clone()) == wlood.compositor.config.MOD_MOD3
-        assert parse_modifier("x".clone()) == 0
-        let toks = keybind_split("W--".clone())
+        assert parse_modifier("S") == wlood.compositor.config.MOD_SHIFT
+        assert parse_modifier("Mod4") == wlood.compositor.config.MOD_SUPER
+        assert parse_modifier("H") == wlood.compositor.config.MOD_MOD3
+        assert parse_modifier("x") == 0
+        let toks = keybind_split("W--")
         assert toks.len() == 2 && toks[0] == "W" && toks[1] == "-"
-        let (ok, kb) = keybind_create("A-Tab".clone())?
+        let (ok, kb) = keybind_create("A-Tab")?
         assert ok && kb.modifiers == wlood.compositor.config.MOD_ALT && kb.keysyms.len() == 1
         assert kb.keysyms[0] != 0
-        let (ok2, kb2) = keybind_create("W-1".clone())?
+        let (ok2, kb2) = keybind_create("W-1")?
         assert ok2 && kb2.modifiers == wlood.compositor.config.MOD_SUPER
         // case-insensitive name + keysym_to_lower: A-Q binds q
-        let (ok3, kb3) = keybind_create("A-Q".clone())?
+        let (ok3, kb3) = keybind_create("A-Q")?
         assert ok3 && kb3.keysyms.len() == 1
-        let (ok4, _kb4) = keybind_create("A-NoSuchKeyXYZ".clone())?
+        let (ok4, _kb4) = keybind_create("A-NoSuchKeyXYZ")?
         assert !ok4
         assert keybind_the_same(kb.clone(), kb.clone())
         assert !keybind_the_same(kb.clone(), kb2.clone())

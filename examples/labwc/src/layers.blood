@@ -33,7 +33,7 @@ pub struct LayerRec {
 /// configures to send as (idx, serial, w, h)).
 pub fn layers_arrange(mgr_in: wlood.types.wlr_layer_shell_v1.LayerShell, full: wlood.util.box.Box) -> (wlood.types.wlr_layer_shell_v1.LayerShell, wlood.util.box.Box, Vec<(u64, wlood.compositor.wm.Rect, bool, i64, u64)>) {
     let mgr = mgr_in.clone()
-    let (arranged, usable, _occupied) = wlood.types.wlr_layer_shell_v1.arrange(mgr.clone(), "".clone(), full.clone())
+    let (arranged, usable, _occupied) = wlood.types.wlr_layer_shell_v1.arrange(mgr.clone(), "", full)
     let out: Vec<(u64, wlood.compositor.wm.Rect, bool, i64, u64)> = std.Vec.new()
     let mgr2 = mgr.clone()
     for a in arranged.view_of() {
@@ -43,9 +43,9 @@ pub fn layers_arrange(mgr_in: wlood.types.wlr_layer_shell_v1.LayerShell, full: w
             let idx = a.idx
             serial = wlodash_configure(mut mgr2, idx, rect.w, rect.h).to_i64()
         }
-        out.push((a.idx, rect.clone(), a.needs_configure, serial, a.surface_id))
+        out.push((a.idx, rect, a.needs_configure, serial, a.surface_id))
     }
-    (mgr2.clone(), usable.clone(), out.clone())
+    (mgr2.clone(), usable, out.clone())
 }
 
 fn wlodash_configure(mut mgr: wlood.types.wlr_layer_shell_v1.LayerShell, idx: u64, w: i64, h: i64) -> u64 {
@@ -68,7 +68,7 @@ pub fn is_above_toplevels(layer: i64) -> bool {
 /// focused_layer_has_exclusive_interactivity equivalent.
 pub fn focused_layer_has_exclusive_interactivity(focused: Option<wlood.types.wlr_layer_shell_v1.State>) -> bool {
     match focused {
-        .Some(st) => has_exclusive_interactivity(st.clone()),
+        .Some(st) => has_exclusive_interactivity(st),
         .None => false,
     }
 }
@@ -77,7 +77,7 @@ pub fn focused_layer_has_exclusive_interactivity(focused: Option<wlood.types.wlr
 pub fn has_precedence(focused: Option<wlood.types.wlr_layer_shell_v1.State>, layer: i64) -> bool {
     match focused {
         .Some(st) => {
-            if !has_exclusive_interactivity(st.clone()) {
+            if !has_exclusive_interactivity(st) {
                 return true
             }
             layer >= st.layer
@@ -90,13 +90,13 @@ pub fn has_precedence(focused: Option<wlood.types.wlr_layer_shell_v1.State>, lay
 /// focus for candidate, 2 = release focus to next/top-level.
 pub fn layer_try_set_focus(focused: Option<wlood.types.wlr_layer_shell_v1.State>, focused_idx: i64, candidate_idx: i64, candidate: wlood.types.wlr_layer_shell_v1.State) -> i64 {
     if candidate.keyboard_interactive == KEYBOARD_EXCLUSIVE {
-        if has_precedence(focused.clone(), candidate.layer) {
+        if has_precedence(focused, candidate.layer) {
             return 1
         }
         return 0
     }
     if candidate.keyboard_interactive == KEYBOARD_ON_DEMAND {
-        if !focused_layer_has_exclusive_interactivity(focused.clone()) {
+        if !focused_layer_has_exclusive_interactivity(focused) {
             return 1
         }
         return 0
@@ -121,7 +121,7 @@ pub fn try_to_focus_next_layer_or_toplevel(mgr: wlood.types.wlr_layer_shell_v1.L
         if s.current.layer != LAYER_OVERLAY && s.current.layer != LAYER_TOP {
             continue
         }
-        if has_exclusive_interactivity(s.current.clone()) {
+        if has_exclusive_interactivity(s.current) {
             return i.to_i64()
         }
     }
@@ -138,15 +138,15 @@ pub fn layers_finish(destroyed: bool) -> bool {
 
 /// apply_override equivalent (single named override).
 pub fn apply_override(usable: wlood.compositor.wm.Rect, ml: i64, mt: i64, mr: i64, mb: i64, matches: bool) -> wlood.compositor.wm.Rect {
-    let u = usable.clone()
+    let u = usable
     if !matches {
-        return u.clone()
+        return u
     }
     u.x = u.x + ml
     u.y = u.y + mt
     u.w = u.w - ml - mr
     u.h = u.h - mb - mt
-    u.clone()
+    u
 }
 
 /// arrange_one_layer equivalent: (box, applied).
@@ -154,8 +154,8 @@ pub fn arrange_one_layer(st: wlood.types.wlr_layer_shell_v1.State, full: wlood.u
     if (st.exclusive_zone > 0) != exclusive_pass {
         return (wlood.util.box.Box { x: 0, y: 0, width: 0, height: 0 }, false)
     }
-    let bounds = if st.exclusive_zone == -1 { full.clone() } else { usable.clone() }
-    (wlood.types.wlr_layer_shell_v1.arrange_one(st.clone(), bounds.clone()), true)
+    let bounds = if st.exclusive_zone == -1 { full } else { usable }
+    (wlood.types.wlr_layer_shell_v1.arrange_one(st, bounds), true)
 }
 
 /// handle_surface_commit equivalent: (reparent, focus_action,
@@ -241,14 +241,14 @@ pub fn handle_output_destroy() -> bool {
 test "labwc layers: arrange exclusive shrinks usable, focus precedence decisions" {
     let mgr = layers_init()
     // top panel anchored top, exclusive 30, desired height 30 width 0 (stretch)
-    let (idx1, _e1) = wlood.types.wlr_layer_shell_v1.create_surface(mut mgr, 11, "".clone(), LAYER_TOP, "panel".clone(), false)
+    let (idx1, _e1) = wlood.types.wlr_layer_shell_v1.create_surface(mut mgr, 11, "", LAYER_TOP, "panel", false)
     let idx1 = idx1.to_u64()
     wlodash_set_anchor(mut mgr, idx1, 1u64 | 4u64 | 8u64)
     wlodash_set_exclusive(mut mgr, idx1, 30)
     wlodash_set_size(mut mgr, idx1, 0, 30)
     wlodash_commit(mut mgr, idx1)
     let full = wlood.util.box.Box { x: 0, y: 0, width: 1920, height: 1080 }
-    let (mgr2, usable, arranged) = layers_arrange(mgr.clone(), full.clone())
+    let (mgr2, usable, arranged) = layers_arrange(mgr.clone(), full)
     let _ = mgr2
     assert usable.y == 30 && usable.height == 1080 - 30
     assert arranged.len() == 1
@@ -257,16 +257,16 @@ test "labwc layers: arrange exclusive shrinks usable, focus precedence decisions
     let st_excl = wlood.types.wlr_layer_shell_v1.default_state(LAYER_TOP)
     st_excl.keyboard_interactive = KEYBOARD_EXCLUSIVE
     let none_st = wlodash_none_state()
-    assert layer_try_set_focus(none_st.clone(), -1, 0, st_excl.clone()) == 1
-    let focused_excl = wlodash_some_state(st_excl.clone())
+    assert layer_try_set_focus(none_st, -1, 0, st_excl) == 1
+    let focused_excl = wlodash_some_state(st_excl)
     let st_top = wlood.types.wlr_layer_shell_v1.default_state(LAYER_TOP)
-    assert !has_precedence(focused_excl.clone(), LAYER_BOTTOM)
-    assert has_precedence(focused_excl.clone(), LAYER_OVERLAY)
+    assert !has_precedence(focused_excl, LAYER_BOTTOM)
+    assert has_precedence(focused_excl, LAYER_OVERLAY)
     let _ = st_top
     // none candidate releasing itself
     let st_none = wlood.types.wlr_layer_shell_v1.default_state(LAYER_TOP)
-    assert layer_try_set_focus(focused_excl.clone(), 0, 0, st_none.clone()) == 2
-    assert layer_try_set_focus(focused_excl.clone(), 0, 3, st_none.clone()) == 0
+    assert layer_try_set_focus(focused_excl, 0, 0, st_none) == 2
+    assert layer_try_set_focus(focused_excl, 0, 3, st_none) == 0
     assert is_above_toplevels(LAYER_TOP) && !is_above_toplevels(LAYER_BOTTOM)
 }
 
@@ -295,5 +295,5 @@ fn wlodash_none_state() -> Option<wlood.types.wlr_layer_shell_v1.State> {
 }
 
 fn wlodash_some_state(st: wlood.types.wlr_layer_shell_v1.State) -> Option<wlood.types.wlr_layer_shell_v1.State> {
-    .Some(st.clone())
+    .Some(st)
 }

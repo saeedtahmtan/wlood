@@ -70,7 +70,7 @@ pub fn make_output_record(b: wlood.backend.x11.backend.X11Backend, num: u64, win
     let name = "X11-${num}".clone()
     let o = wlood.types.output.output.new_output(name.clone())
     wlood.types.output.output.set_custom_mode(mut o, 1024, 768, 0)
-    wlood.types.output.output.set_make_model_serial(mut o, b.vendor.clone(), setup_model(b.proto_major, b.proto_minor), "".clone())
+    wlood.types.output.output.set_make_model_serial(mut o, b.vendor.clone(), setup_model(b.proto_major, b.proto_minor), "")
     wlood.types.output.output.set_description(mut o, "X11 output ${num}")
     o.adaptive_sync_status = wlood.types.output.output.ADAPTIVE_SYNC_ENABLED
     o.adaptive_sync_supported = true
@@ -106,7 +106,7 @@ pub fn make_output(mut b: wlood.backend.x11.backend.X11Backend, win: u32, width:
 
 pub fn output_name_at(b: wlood.backend.x11.backend.X11Backend, idx: u64) -> str {
     if idx >= b.outputs.len() {
-        return "".clone()
+        return ""
     }
     b.outputs[idx].output.name.clone()
 }
@@ -548,7 +548,7 @@ pub fn primary_formats_kind(b: wlood.backend.x11.backend.X11Backend, buffer_caps
 /// wlr_x11_output_set_title: default "wlroots - <name>".
 pub fn set_title(mut b: wlood.backend.x11.backend.X11Backend, out_idx: u64, title: str) -> str needs { wlood.util.x11.X11Shim } {
     if out_idx >= b.outputs.len() {
-        return "".clone()
+        return ""
     }
     let actual = if title.len() == 0 {
         "wlroots - ${b.outputs[out_idx].output.name}".clone()
@@ -654,7 +654,7 @@ test "x11 output: record naming, setup model, title, cursor clamp" {
         assert b.outputs[idx].win_width == 1024 && b.outputs[idx].win_height == 768
         assert b.outputs[idx].output.current_mode == 0
         assert setup_model(1, 21) == "1.21"
-        let t = set_title(mut b, idx, "".clone())
+        let t = set_title(mut b, idx, "")
         assert t == "wlroots - X11-1"
         let (c1, c2) = clamp_hotspot(-5, 9999, 800, 600)
         assert c1 == 0 && c2 == 600

@@ -57,35 +57,35 @@ fn next_name(mut mgr: Manager) -> str {
     mgr.last_output_num = mgr.last_output_num + 1
     let n = mgr.last_output_num
     if n == 1 {
-        return "CAPTURE-1".clone()
+        return "CAPTURE-1"
     }
     if n == 2 {
-        return "CAPTURE-2".clone()
+        return "CAPTURE-2"
     }
     if n == 3 {
-        return "CAPTURE-3".clone()
+        return "CAPTURE-3"
     }
     if n == 4 {
-        return "CAPTURE-4".clone()
+        return "CAPTURE-4"
     }
     if n == 5 {
-        return "CAPTURE-5".clone()
+        return "CAPTURE-5"
     }
     if n == 6 {
-        return "CAPTURE-6".clone()
+        return "CAPTURE-6"
     }
     if n == 7 {
-        return "CAPTURE-7".clone()
+        return "CAPTURE-7"
     }
     if n == 8 {
-        return "CAPTURE-8".clone()
+        return "CAPTURE-8"
     }
     if n == 9 {
-        return "CAPTURE-9".clone()
+        return "CAPTURE-9"
     }
     // n >= 10: the C formats the decimal; Blood has no integer
     // formatting here, so names past 9 share the next label.
-    "CAPTURE-10".clone()
+    "CAPTURE-10"
 }
 
 /// wlr_ext_image_capture_source_v1_create_with_scene_node.
@@ -260,8 +260,8 @@ test "scene capture source: naming, test, commit, frame/render" {
     let a = create_with_scene_node(mut mgr, 11, 640, 480)
     let b = create_with_scene_node(mut mgr, 12, 0, 0)
     assert a == 0 && b == 1 && num_sources(mgr) == 2
-    assert mgr.sources[a].output_name == "CAPTURE-1".clone()
-    assert mgr.sources[b].output_name == "CAPTURE-2".clone()
+    assert mgr.sources[a].output_name == "CAPTURE-1"
+    assert mgr.sources[b].output_name == "CAPTURE-2"
     // output_test
     assert output_test(wlood.types.output.state.ST_BUFFER, 640, 480, 640, 480, 0.0, 0.0, 640.0, 480.0)
     assert !output_test(wlood.types.output.state.ST_SCALE, 640, 480, 640, 480, 0.0, 0.0, 640.0, 480.0)

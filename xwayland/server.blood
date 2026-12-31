@@ -76,7 +76,7 @@ fn fd_fields() -> (i64, i64, i64, i64, i64, i64) {
 pub fn new_server(opts: ServerOptions) -> XwaylandServer {
     let (a, b, c, d, e, f) = fd_fields()
     XwaylandServer {
-        options: opts.clone(), display: -1, display_name: "".clone(),
+        options: opts.clone(), display: -1, display_name: "",
         x_fd0: a, x_fd1: b, wl_fd0: c, wl_fd1: d, wm_fd0: e, wm_fd1: f,
         pid: -1, client_present: false, pipe_pending: false,
         ready: false, started: false, lazy_awaiting: false,
@@ -126,29 +126,29 @@ pub fn start_display(mut s: XwaylandServer, display: i64, x_fd0: i64, x_fd1: i64
 /// WM is enabled.
 pub fn build_argv(s: XwaylandServer, notify_fd: i64) -> Vec<str> {
     let argv: Vec<str> = std.Vec.new()
-    argv.push("Xwayland".clone())
+    argv.push("Xwayland")
     argv.push(s.display_name.clone())
-    argv.push("-rootless".clone())
-    argv.push("-core".clone())
-    argv.push("-terminate".clone())
+    argv.push("-rootless")
+    argv.push("-core")
+    argv.push("-terminate")
     if s.options.terminate_delay > 0 {
         argv.push("${s.options.terminate_delay}")
     }
-    argv.push("-listenfd".clone())
+    argv.push("-listenfd")
     argv.push("${s.x_fd0}")
-    argv.push("-listenfd".clone())
+    argv.push("-listenfd")
     argv.push("${s.x_fd1}")
-    argv.push("-displayfd".clone())
+    argv.push("-displayfd")
     argv.push("${notify_fd}")
     if s.options.enable_wm {
-        argv.push("-wm".clone())
+        argv.push("-wm")
         argv.push("${s.wm_fd1}")
     }
     if s.options.no_touch_pointer_emulation {
-        argv.push("-noTouchPointerEmulation".clone())
+        argv.push("-noTouchPointerEmulation")
     }
     if s.options.force_xrandr_emulation {
-        argv.push("-force-xrandr-emulation".clone())
+        argv.push("-force-xrandr-emulation")
     }
     argv
 }
@@ -246,7 +246,7 @@ pub fn finish_display(mut s: XwaylandServer) {
     s.x_fd0 = -1
     s.x_fd1 = -1
     s.display = -1
-    s.display_name = "".clone()
+    s.display_name = ""
     s.lazy_awaiting = false
     s.idle_pending = false
 }
@@ -321,10 +321,10 @@ test "server: argv/env construction incl delay and options" {
     assert s2.idle_pending && !s2.lazy_awaiting
     let a2 = build_argv(s2, 8)
     assert a2.len() == 13 && a2[11] == "-noTouchPointerEmulation" && a2[12] == "-force-xrandr-emulation"
-    assert binary_available("".clone(), false) == false
-    assert binary_available("/opt/x".clone(), false)
-    assert xwayland_path("/opt/x".clone()) == "/opt/x"
-    assert xwayland_path("".clone()) == XWAYLAND_PATH
+    assert binary_available("", false) == false
+    assert binary_available("/opt/x", false)
+    assert xwayland_path("/opt/x") == "/opt/x"
+    assert xwayland_path("") == XWAYLAND_PATH
 }
 
 test "server: ready protocol, client-destroy restart, teardown" {

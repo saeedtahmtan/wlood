@@ -138,7 +138,7 @@ fn empty_output() -> X11Output {
         buffers: std.Vec.new(), touchpoints: std.Vec.new(),
         pointer: wlood.types.wlr_pointer.init_pointer(0, 0, ""),
         touch: wlood.types.wlr_touch.init_touch(0, 0, ""),
-        destroyed: false, title: "".clone(),
+        destroyed: false, title: "",
     }
 }
 
@@ -147,7 +147,7 @@ pub fn new_disconnected() -> X11Backend {
     X11Backend {
         core: wlood.backend.backend.init_backend(wlood.backend.backend.BackendKind.X11, 0, false),
         conn: 0, fd: -1, root: 0, screen_width: 0, screen_height: 0,
-        vendor: "".clone(), proto_major: 0, proto_minor: 0,
+        vendor: "", proto_major: 0, proto_minor: 0,
         depth: 0, visual: 0, colormap: 0, transparent_cursor: 0, argb32: 0,
         wm_protocols: 0, wm_delete_window: 0, net_wm_name: 0, utf8_string: 0,
         variable_refresh: 0, have_shm: false, have_dri3: false,
@@ -159,7 +159,7 @@ pub fn new_disconnected() -> X11Backend {
         shm_formats: wlood.render.drm_format_set.new_set(),
         primary_dri3_formats: wlood.render.drm_format_set.new_set(),
         primary_shm_formats: wlood.render.drm_format_set.new_set(),
-        last_time_ms: 0, next_device_id: 2, keymap_source: "none".clone(),
+        last_time_ms: 0, next_device_id: 2, keymap_source: "none",
         last_released_keys: 0,
     }
 }
@@ -295,7 +295,7 @@ fn vendor_string(conn: u64) -> str needs { wlood.util.x11.X11Shim } {
     let buf = std.buf.filled(512, 0u8)
     let n = wlood.util.x11.X11Shim.vendor(conn, mut std.buf.view_of_mut(mut buf))
     if n <= 0 {
-        return "".clone()
+        return ""
     }
     let bv = std.buf.view_of(buf)
     let bytes: Vec<u8> = std.Vec.new()
@@ -304,7 +304,7 @@ fn vendor_string(conn: u64) -> str needs { wlood.util.x11.X11Shim } {
         std.Vec.push_byte(mut bytes, bv[i])
         i = i + 1
     }
-    try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "".clone() }
+    try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "" }
 }
 
 /// Keymap acquisition: xkbcommon-x11 dump via shim, else the
@@ -323,17 +323,17 @@ pub fn acquire_keymap(mut b: X11Backend) -> str needs { wlood.util.x11.X11Shim, 
                 i = i + 1
             }
             if wlood.types.wlr_keyboard.set_keymap(mut b.keyboard, dump.view_of())? {
-                b.keymap_source = "x11".clone()
+                b.keymap_source = "x11"
                 return b.keymap_source.clone()
             }
         }
     }
     let (ok, dump) = wlood.util.xkb.default_keymap_dump()?
     if ok && dump.len() > 0 && wlood.types.wlr_keyboard.set_keymap(mut b.keyboard, dump.view_of())? {
-        b.keymap_source = "default".clone()
+        b.keymap_source = "default"
         return b.keymap_source.clone()
     }
-    b.keymap_source = "none".clone()
+    b.keymap_source = "none"
     b.keymap_source.clone()
 }
 

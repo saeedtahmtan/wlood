@@ -78,7 +78,7 @@ fn blank(kind: i64, output_id: u64) -> Event {
         kind, client_id: 0, output_id, serial: 0, state_mask: 0,
         mode: wlood.types.output.output.Mode { width: 0, height: 0, refresh_mhz: 0, picture_aspect: 0, preferred: false },
         x: 0, y: 0, transform: 0, scale: 0.0, enabled: false,
-        adaptive_sync: false, name: "".clone(), text: "".clone(), width: 0, height: 0,
+        adaptive_sync: false, name: "", text: "", width: 0, height: 0,
     }
 }
 
@@ -123,9 +123,9 @@ pub fn clone_head_state(s: HeadState) -> HeadState {
 
 pub fn default_head_state(output_id: u64, output_name: str) -> HeadState {
     HeadState {
-        output_id, output_name: output_name.clone(), description: "Unknown".clone(),
-        phys_width: 0, phys_height: 0, make: "".clone(), has_make: false,
-        model: "".clone(), has_model: false, serial_str: "".clone(), has_serial_str: false,
+        output_id, output_name: output_name.clone(), description: "Unknown",
+        phys_width: 0, phys_height: 0, make: "", has_make: false,
+        model: "", has_model: false, serial_str: "", has_serial_str: false,
         modes: std.Vec.new(), enabled: false, is_custom_mode: false,
         mode: wlood.types.output.output.Mode { width: 0, height: 0, refresh_mhz: 0, picture_aspect: 0, preferred: false },
         custom_width: 0, custom_height: 0, custom_refresh: 0,
@@ -419,7 +419,7 @@ pub fn config_enable_head(mut mgr: Manager, cfg_idx: u64, output_id: u64) -> (i6
     if hidx < 0 {
         // inert configuration head
         let at = mgr.configs[cfg_idx].heads.len()
-        let st = default_head_state(output_id, "".clone())
+        let st = default_head_state(output_id, "")
         mgr.configs[cfg_idx].heads.push(ConfigHead { output_id, inert: true, state: st })
         return (-1, at.to_i64())
     }
@@ -770,7 +770,7 @@ pub fn destroy_manager(mut mgr: Manager) {
 
 test "output management: bind replay, config validation, apply/set_configuration" {
     let mgr = new_manager()
-    let st = default_head_state(1, "HDMI-A-1".clone())
+    let st = default_head_state(1, "HDMI-A-1")
     st.enabled = true
     st.mode = wlood.types.output.output.Mode { width: 1920, height: 1080, refresh_mhz: 60000, picture_aspect: 0, preferred: true }
     st.modes.push(st.mode)
@@ -778,7 +778,7 @@ test "output management: bind replay, config validation, apply/set_configuration
     st.y = 0
     st.scale = 1.5
     add_head(mut mgr, move st)
-    let st2 = default_head_state(2, "DP-1".clone())
+    let st2 = default_head_state(2, "DP-1")
     st2.enabled = true
     st2.is_custom_mode = true
     st2.custom_width = 1280

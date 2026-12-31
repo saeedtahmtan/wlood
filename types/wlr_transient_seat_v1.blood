@@ -93,10 +93,10 @@ pub fn create_transient_seat(mut mgr: Manager, client_id: u64) -> (u64, Vec<Even
     mgr.next_seat_id = seat_id + 1
     mgr.seats.push(TransientSeat {
         id: seat_id, client_id, has_seat: false,
-        seat_name: "".clone(), seat_global_name: 0,
+        seat_name: "", seat_global_name: 0,
         ready: false, denied: false,
     })
-    events.push(Event { kind: EventKind.CreateSeat, seat_id, global_name: 0, seat_name: "".clone() })
+    events.push(Event { kind: EventKind.CreateSeat, seat_id, global_name: 0, seat_name: "" })
     (seat_id, events)
 }
 
@@ -126,7 +126,7 @@ pub fn deny(mut mgr: Manager, seat_id: u64) -> Vec<Event> {
         return events
     }
     mgr.seats[idx.to_u64()].denied = true
-    events.push(Event { kind: EventKind.Denied, seat_id, global_name: 0, seat_name: "".clone() })
+    events.push(Event { kind: EventKind.Denied, seat_id, global_name: 0, seat_name: "" })
     events
 }
 
@@ -153,7 +153,7 @@ pub fn destroy_seat(mut mgr: Manager, seat_id: u64) -> Vec<Event> {
         return events
     }
     remove_seat(mut mgr, seat_id)
-    events.push(Event { kind: EventKind.Destroyed, seat_id, global_name: 0, seat_name: "".clone() })
+    events.push(Event { kind: EventKind.Destroyed, seat_id, global_name: 0, seat_name: "" })
     events
 }
 
@@ -165,7 +165,7 @@ pub fn seat_destroyed(mut mgr: Manager, seat_id: u64) -> Vec<Event> {
         return events
     }
     remove_seat(mut mgr, seat_id)
-    events.push(Event { kind: EventKind.SeatDestroyed, seat_id, global_name: 0, seat_name: "".clone() })
+    events.push(Event { kind: EventKind.SeatDestroyed, seat_id, global_name: 0, seat_name: "" })
     events
 }
 
@@ -179,11 +179,11 @@ pub fn destroy_manager(mut mgr: Manager) -> Vec<Event> {
     mgr.valid = false
     let i = 0u64
     while i < mgr.seats.len() {
-        events.push(Event { kind: EventKind.SeatDestroyed, seat_id: mgr.seats[i].id, global_name: 0, seat_name: "".clone() })
+        events.push(Event { kind: EventKind.SeatDestroyed, seat_id: mgr.seats[i].id, global_name: 0, seat_name: "" })
         i = i + 1
     }
     mgr.seats = std.Vec.new()
-    events.push(Event { kind: EventKind.Destroyed, seat_id: 0, global_name: 0, seat_name: "".clone() })
+    events.push(Event { kind: EventKind.Destroyed, seat_id: 0, global_name: 0, seat_name: "" })
     events
 }
 
@@ -196,13 +196,13 @@ test "transient seat: create, ready with global name, deny, destroy" {
     let (s2, _e) = create_transient_seat(mut mgr, 200)
     assert s2 == 2 && num_seats(mgr) == 2
     // ready forwards the seat global name to the client.
-    let evs = ready(mut mgr, s1, "seat0".clone(), 42)
+    let evs = ready(mut mgr, s1, "seat0", 42)
     assert evs.len() == 1 && evs[0].kind == EventKind.Ready && evs[0].global_name == 42 && evs[0].seat_name == "seat0"
     let got = get_seat(mgr, s1)
     assert got.is_some()
     // ready on unknown seat / zero global is a no-op.
-    assert ready(mut mgr, 999, "x".clone(), 5).len() == 0
-    assert ready(mut mgr, s2, "x".clone(), 0).len() == 0
+    assert ready(mut mgr, 999, "x", 5).len() == 0
+    assert ready(mut mgr, s2, "x", 0).len() == 0
     let evs = deny(mut mgr, s2)
     assert evs.len() == 1 && evs[0].kind == EventKind.Denied
     // seat destroyed underneath: record removed.

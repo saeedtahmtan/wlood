@@ -277,7 +277,7 @@ test "dnd: action mapping priority and private-as-copy" {
 test "dnd: enter embedded vs type-list, position packing" {
     let mgr = wlood.xwayland.selection.selection.new_manager(600)
     let d = new_dnd()
-    seat_start_drag(mut d, true, ["text/plain".clone(), "image/png".clone()], ACTION_MOVE)
+    seat_start_drag(mut d, true, ["text/plain", "image/png"], ACTION_MOVE)
     set_drag_focus(mut mgr, mut d, 4242, 10, 20)
     assert d.events.len() == 1 && d.events[0].kind == MSG_ENTER
     assert d.events[0].d1 == (5u32 << 24)
@@ -290,7 +290,7 @@ test "dnd: enter embedded vs type-list, position packing" {
     assert d.events[1].d4 == wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_DND_ACTION_MOVE)
     // >3 types: multi bit + type list recorded
     let d2 = new_dnd()
-    seat_start_drag(mut d2, true, ["a/b".clone(), "c/d".clone(), "e/f".clone(), "g/h".clone()], ACTION_COPY)
+    seat_start_drag(mut d2, true, ["a/b", "c/d", "e/f", "g/h"], ACTION_COPY)
     set_drag_focus(mut mgr, mut d2, 555, 0, 0)
     assert d2.events[0].d1 == ((5u32 << 24) | 1)
     assert d2.last_type_list.len() == 4 && d2.events[0].d2 == 0
@@ -309,19 +309,19 @@ test "dnd: status/finished handling and drop/destroy flows" {
     let finished = wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_DND_FINISHED)
     let copy_atom = wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_DND_ACTION_COPY)
     // status ignored without drag
-    assert handle_client_message(mut d, status, [1, 1, 0, 0, copy_atom].clone(), true) == 1
+    assert handle_client_message(mut d, status, [1, 1, 0, 0, copy_atom], true) == 1
     assert !d.accepted
     let mgr = wlood.xwayland.selection.selection.new_manager(700)
-    seat_start_drag(mut d, true, ["text/plain".clone()], ACTION_COPY)
+    seat_start_drag(mut d, true, ["text/plain"], ACTION_COPY)
     set_drag_focus(mut mgr, mut d, 1000, 0, 0)
     // wrong window ignored
-    assert handle_client_message(mut d, status, [2000, 1, 0, 0, copy_atom].clone(), true) == 1
+    assert handle_client_message(mut d, status, [2000, 1, 0, 0, copy_atom], true) == 1
     assert !d.accepted
     // matching status records accepted + action
-    assert handle_client_message(mut d, status, [1000, 1, 0, 0, copy_atom].clone(), true) == 1
+    assert handle_client_message(mut d, status, [1000, 1, 0, 0, copy_atom], true) == 1
     assert d.accepted && d.current_action == ACTION_COPY
     // finished ignored while drag still present
-    assert handle_client_message(mut d, finished, [1000, 1, copy_atom, 0, 0].clone(), true) == 1
+    assert handle_client_message(mut d, finished, [1000, 1, copy_atom, 0, 0], true) == 1
     assert !d.finished
     drag_drop(mut d, mgr.dnd.window, 1234)
     assert d.drop_focus_window == 1000
@@ -331,11 +331,11 @@ test "dnd: status/finished handling and drop/destroy flows" {
     drag_destroy(mut d, mgr.dnd.window)
     assert !d.drag_present && d.drag_focus_window == 1000 && d.events.len() == ev_count
     // finished now accepted (drop focus matches)
-    assert handle_client_message(mut d, finished, [1000, 1, copy_atom, 0, 0].clone(), true) == 1
+    assert handle_client_message(mut d, finished, [1000, 1, copy_atom, 0, 0], true) == 1
     assert d.finished && d.dnd_finished_performed && d.dnd_finished_action == ACTION_COPY
     // unaccepted destroy sends leave
     let d2 = new_dnd()
-    seat_start_drag(mut d2, true, ["text/plain".clone()], ACTION_COPY)
+    seat_start_drag(mut d2, true, ["text/plain"], ACTION_COPY)
     set_drag_focus(mut mgr, mut d2, 3000, 0, 0)
     drag_destroy(mut d2, mgr.dnd.window)
     assert d2.events[d2.events.len() - 1].kind == MSG_LEAVE
@@ -343,5 +343,5 @@ test "dnd: status/finished handling and drop/destroy flows" {
     drag_source_destroy(mut d2)
     assert d2.drag_focus_window == 0
     // unknown type not handled
-    assert handle_client_message(mut d2, 99999, [0, 0, 0, 0, 0].clone(), true) == 0
+    assert handle_client_message(mut d2, 99999, [0, 0, 0, 0, 0], true) == 0
 }

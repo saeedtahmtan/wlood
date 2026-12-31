@@ -117,7 +117,7 @@ pub fn set_shadow_geometry(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.
 /// make_shadow equivalent: a shadow part never accepts input.
 pub fn make_shadow(rect: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
     let _ = never_accepts_input()
-    rect.clone()
+    rect
 }
 
 pub fn ssd_shadow_should_show(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
@@ -164,7 +164,7 @@ test "labwc ssd_shadow: parts geometry, inset 0.3, show logic, cropped corners" 
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
     wm2.cfg.shadows_enabled = true
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 100, 100, 400, 300)
     let win = wm2.windows[0].clone()
     // active size 60 -> inset 18; corner_size 78 (60+18)
     let parts = set_shadow_geometry(wm2.clone(), win.clone(), true, 78)
@@ -183,7 +183,7 @@ test "labwc ssd_shadow: parts geometry, inset 0.3, show logic, cropped corners" 
     // show logic: maximized hides, disabled hides
     let wmax = win.clone()
     wmax.maximized = true
-    assert !ssd_shadow_should_show(wm2.clone(), wmax.clone())
+    assert !ssd_shadow_should_show(wm2.clone(), wmax)
     wm2.cfg.shadows_enabled = false
     assert !ssd_shadow_should_show(wm2.clone(), win.clone())
     let st = ssd_shadow_create(wm2.clone(), win.clone(), true, 78)

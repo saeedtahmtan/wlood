@@ -92,7 +92,7 @@ pub fn snap_constraints_set(mut state: SnapConstraintsState, view_id: u64, resiz
     }
     state.view_id = view_id
     state.resize_edges = resize_edges
-    state.geom = geom.clone()
+    state.geom = geom
     state.pending = true
 }
 
@@ -114,16 +114,16 @@ pub fn snap_constraints_update(mut state: SnapConstraintsState, wm: wlood.compos
     if cur.w != state.geom.w || cur.h != state.geom.h {
         return
     }
-    state.geom = cur.clone()
+    state.geom = cur
     state.pending = false
 }
 
 pub fn snap_constraints_effective(state: SnapConstraintsState, wm: wlood.compositor.wm.Wm, view_id: u64, resize_edges: i64) -> wlood.compositor.wm.Rect {
     let real_geom = view_rect(wm.clone(), view_id)
     if !snap_constraints_are_valid(state.clone(), wm.clone(), view_id, resize_edges) {
-        return real_geom.clone()
+        return real_geom
     }
-    let geom = real_geom.clone()
+    let geom = real_geom
     if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 {
         geom.x = state.horizontal_offset
     } else if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_RIGHT) != 0 {
@@ -135,21 +135,21 @@ pub fn snap_constraints_effective(state: SnapConstraintsState, wm: wlood.composi
         geom.h = state.vertical_offset - geom.y
     }
     if !wlood.examples.labwc.src.edges.bounded_int(geom.x) || !wlood.examples.labwc.src.edges.bounded_int(geom.y) {
-        return real_geom.clone()
+        return real_geom
     }
     if geom.w <= 0 || geom.h <= 0 {
-        return real_geom.clone()
+        return real_geom
     }
-    geom.clone()
+    geom
 }
 
 test "labwc snap_constraints: set/valid/effective/invalidate" {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 100, 100, 400, 300)
     let state = new_state()
     let geom = wlood.compositor.wm.Rect { x: 100, y: 100, w: 500, h: 300 }
-    snap_constraints_set(mut state, 1, wlood.examples.labwc.src.common.edge.EDGE_RIGHT, geom.clone())
+    snap_constraints_set(mut state, 1, wlood.examples.labwc.src.common.edge.EDGE_RIGHT, geom)
     // window geometry (400 wide) does not match expected (500):
     // cache invalid, effective returns actual geometry
     let eff = snap_constraints_effective(state.clone(), wm.clone(), 1, wlood.examples.labwc.src.common.edge.EDGE_RIGHT)

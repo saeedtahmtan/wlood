@@ -15,16 +15,16 @@ pub fn view_placement_parse(policy: str) -> i64 {
     if policy == "" {
         return PLACE_CENTER
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "automatic".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "automatic") {
         return PLACE_AUTOMATIC
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "cursor".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "cursor") {
         return PLACE_CURSOR
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "center".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "center") {
         return PLACE_CENTER
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "cascade".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(policy.clone(), "cascade") {
         return PLACE_CASCADE
     }
     PLACE_INVALID
@@ -294,13 +294,13 @@ test "labwc placement: automatic finds free right half" {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     // left-half window (content 1,29 958x1050 frame 0,0,960x1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "L".clone(), "l".clone(), 1, 29, 958, 1050)
+    wlood.compositor.wm.add_window(mut wm, 1, "L", "l", 1, 29, 958, 1050)
     let (x, y) = placement_find_best(wm.clone(), 0, 400, 300, 1, 29, 1, 1)
     assert x >= 960 && y >= 0
     // empty desktop: upper-left + gap/margin
     let wm2 = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let (x2, y2) = placement_find_best(wm2.clone(), 0, 400, 300, 1, 29, 1, 1)
     assert x2 == 1 && y2 == 29
-    assert view_placement_parse("automatic".clone()) == PLACE_AUTOMATIC
-    assert view_placement_parse("bogus".clone()) == PLACE_INVALID
+    assert view_placement_parse("automatic") == PLACE_AUTOMATIC
+    assert view_placement_parse("bogus") == PLACE_INVALID
 }

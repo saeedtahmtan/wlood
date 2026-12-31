@@ -28,13 +28,13 @@ pub struct Ssd {
 }
 
 pub fn ssd_mode_parse(mode: str) -> i64 {
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "none".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "none") {
         return SSD_MODE_NONE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "border".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "border") {
         return SSD_MODE_BORDER
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "full".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(mode.clone(), "full") {
         return SSD_MODE_FULL
     }
     SSD_MODE_INVALID
@@ -181,7 +181,7 @@ pub fn ssd_should_be_squared(wm: wlood.compositor.wm.Wm, win: wlood.compositor.w
 /// ssd_update_geometry equivalent: returns (update_extents,
 /// update_area_or_state_changed) and advances cached state.
 pub fn ssd_update_geometry(mut ssd: Ssd, wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> (bool, bool) {
-    let cached = ssd.geometry.clone()
+    let cached = ssd.geometry
     let eff_h = if win.shaded { 0 } else { win.h }
     let update_area = win.w != cached.w || eff_h != cached.h
     let update_extents = update_area || win.x != cached.x || win.y != cached.y
@@ -252,13 +252,13 @@ pub fn ssd_debug_get_node_name(node_name: str) -> str {
     if node_name == "view->ssd" || node_name == "titlebar.active" || node_name == "titlebar.inactive" || node_name == "border.active" || node_name == "border.inactive" || node_name == "extents" {
         return node_name.clone()
     }
-    "".clone()
+    ""
 }
 
 test "labwc ssd: thickness modes, max extents, resizing corners, mode parse" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 100, 60, 400, 300)
     let win = wm2.windows[0].clone()
     // normal: top=28+1, sides/bottom=1
     let (l, t, r, b) = ssd_thickness(wm2.clone(), win.clone())
@@ -268,19 +268,19 @@ test "labwc ssd: thickness modes, max extents, resizing corners, mode parse" {
     // maximized (hide=false): only titlebar on top
     let wmax = win.clone()
     wmax.maximized = true
-    let (l2, t2, r2, b2) = ssd_thickness(wm2.clone(), wmax.clone())
+    let (l2, t2, r2, b2) = ssd_thickness(wm2.clone(), wmax)
     assert l2 == 0 && t2 == 28 && r2 == 0 && b2 == 0
     // fullscreen / undecorated: zero
     let wfs = win.clone()
     wfs.fullscreen = true
-    let (l3, t3, _r3, _b3) = ssd_thickness(wm2.clone(), wfs.clone())
+    let (l3, t3, _r3, _b3) = ssd_thickness(wm2.clone(), wfs)
     assert l3 == 0 && t3 == 0
     // resizing type: corner range default titlebar/2 = 14
     assert ssd_get_resizing_type(wm2.clone(), win.clone(), 99, 45) == wlood.examples.labwc.src.common.node_type.NODE_CORNER_TOP_LEFT
     assert ssd_get_resizing_type(wm2.clone(), win.clone(), 300, 45) == wlood.examples.labwc.src.common.node_type.NODE_NONE
     assert ssd_get_resizing_type(wm2.clone(), win.clone(), 300, 20) == wlood.examples.labwc.src.common.node_type.NODE_BORDER_TOP
-    assert ssd_mode_parse("full".clone()) == SSD_MODE_FULL
-    assert ssd_mode_parse("bogus".clone()) == SSD_MODE_INVALID
+    assert ssd_mode_parse("full") == SSD_MODE_FULL
+    assert ssd_mode_parse("bogus") == SSD_MODE_INVALID
     assert ssd_get_corner_width(wm2.cfg.clone()) == 8
     // state machine: create + no-change update
     let ssd = ssd_create(wm2.clone(), win.clone(), true)

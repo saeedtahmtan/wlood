@@ -180,7 +180,7 @@ fn compute_edges_visible(view_rect: wlood.compositor.wm.Rect, available: wlood.u
 /// OUT -> none, PART -> compute_edges_visible), then subtract
 /// the frame from the available region.
 pub fn subtract_view_from_space(available_in: wlood.util.region.Region, frect: wlood.util.region.Rect) -> (wlood.util.region.Region, i64) {
-    let inter = wlood.util.region.intersect_rect(available_in.clone(), frect.clone())
+    let inter = wlood.util.region.intersect_rect(available_in.clone(), frect)
     let visible = if wlood.util.region.is_empty(inter.clone()) {
         wlood.examples.labwc.src.common.edge.EDGE_NONE
     } else if rect_count(inter.clone()) == 1 && inter.rects[0].x0 == frect.x0 && inter.rects[0].y0 == frect.y0 && inter.rects[0].x1 == frect.x1 && inter.rects[0].y1 == frect.y1 {
@@ -188,7 +188,7 @@ pub fn subtract_view_from_space(available_in: wlood.util.region.Region, frect: w
     } else {
         compute_edges_visible(wlood.compositor.wm.Rect { x: frect.x0, y: frect.y0, w: frect.x1 - frect.x0, h: frect.y1 - frect.y0 }, available_in.clone())
     }
-    let remaining = wlood.util.region.subtract(available_in.clone(), wlood.util.region.add_rect(wlood.util.region.new_region(), frect.clone()))
+    let remaining = wlood.util.region.subtract(available_in.clone(), wlood.util.region.add_rect(wlood.util.region.new_region(), frect))
     (remaining, visible)
 }
 
@@ -204,7 +204,7 @@ pub fn subtract_node_tree(mut wm: wlood.compositor.wm.Wm, available_in: wlood.ut
         if !(t.minimized) && (t.omnipresent || t.desktop == wm.desktop) && t.id != ignore_id {
             let fr = wlood.compositor.wm.frame_rect(wm.clone(), t.clone())
             let frect = wlood.util.region.Rect { x0: fr.x, y0: fr.y, x1: fr.x + fr.w, y1: fr.y + fr.h }
-            let (remaining, visible) = subtract_view_from_space(available.clone(), frect.clone())
+            let (remaining, visible) = subtract_view_from_space(available.clone(), frect)
             wm.windows[i].edges_visible = visible
             available = remaining
         }
@@ -236,8 +236,8 @@ pub fn edges_find_neighbors(wm: wlood.compositor.wm.Wm, view_id: u64, origin: wl
     }
     let view = wm.windows[vi.to_u64()].clone()
     let (vml, vmt, vmr, vmb) = margins_of(wm.clone(), view.clone())
-    let view_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin.clone())
-    let target_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target.clone())
+    let view_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin)
+    let target_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target)
     let i = 0u64
     while i < wm.windows.len() {
         let v = wm.windows[i].clone()
@@ -268,11 +268,11 @@ pub fn edges_find_outputs(wm: wlood.compositor.wm.Wm, view_id: u64, origin: wloo
     }
     let view = wm.windows[vi.to_u64()].clone()
     let (vml, vmt, vmr, vmb) = margins_of(wm.clone(), view.clone())
-    let view_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin.clone())
-    let target_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target.clone())
+    let view_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, origin)
+    let target_edges = edges_for_target_geometry(vml, vmt, vmr, vmb, wm.cfg.gap, view.shaded, target)
     let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
-    if wlood.examples.labwc.src.common.box.box_intersects(origin.clone(), usable.clone()) || wlood.examples.labwc.src.common.box.box_intersects(target.clone(), usable.clone()) {
-        valid = validate_output_edges(valid.clone(), view_edges.clone(), target_edges.clone(), usable.clone(), tolerance)
+    if wlood.examples.labwc.src.common.box.box_intersects(origin, usable) || wlood.examples.labwc.src.common.box.box_intersects(target, usable) {
+        valid = validate_output_edges(valid.clone(), view_edges.clone(), target_edges.clone(), usable, tolerance)
     }
     valid.clone()
 }
@@ -307,7 +307,7 @@ pub fn edges_adjust_move_coords(wm: wlood.compositor.wm.Wm, view: wlood.composit
 
 pub fn edges_adjust_resize_geom(wm: wlood.compositor.wm.Wm, view: wlood.compositor.wm.Window, edges: Border, resize_edges: i64, geom_in: wlood.compositor.wm.Rect) -> wlood.compositor.wm.Rect {
     let (ml, mt, mr, mb) = margins_of(wm.clone(), view.clone())
-    let g = geom_in.clone()
+    let g = geom_in
     if (resize_edges & wlood.examples.labwc.src.common.edge.EDGE_LEFT) != 0 {
         if bounded_int(edges.left) {
             g.x = edges.left + ml + wm.cfg.gap
@@ -328,7 +328,7 @@ pub fn edges_adjust_resize_geom(wm: wlood.compositor.wm.Wm, view: wlood.composit
             g.h = edges.bottom - view.y - mb - wm.cfg.gap
         }
     }
-    g.clone()
+    g
 }
 
 fn linear_interp(x: i64, x1: i64, y1: i64, x2: i64, y2: i64) -> f64 {

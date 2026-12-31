@@ -65,7 +65,7 @@ pub struct Event {
 
 fn blank(kind: i64, im_idx: u64) -> Event {
     Event {
-        kind, im_idx, serial: 0, text: "".clone(), cursor: 0, anchor: 0,
+        kind, im_idx, serial: 0, text: "", cursor: 0, anchor: 0,
         cause: 0, hint: 0, purpose: 0, time: 0, key: 0, state: 0,
         depressed: 0, latched: 0, locked: 0, group: 0, format: 0, size: 0,
         rate: 0, delay: 0, surface_id: 0, x: 0, y: 0, width: 0, height: 0,
@@ -83,7 +83,7 @@ pub struct State {
 
 pub fn blank_state() -> State {
     State {
-        commit_text: "".clone(), preedit_text: "".clone(),
+        commit_text: "", preedit_text: "",
         preedit_cursor_begin: 0, preedit_cursor_end: 0,
         delete_before: 0, delete_after: 0,
     }
@@ -544,33 +544,33 @@ test "input method v2: commit serials, popups, grab, unavailable" {
     assert !inert
     let (bad, bad_inert) = get_input_method(mut mgr, 6, 78, false)
     assert bad_inert
-    commit_string(mut mgr, bad, "x".clone())
-    assert mgr.input_methods[bad].pending.commit_text == "".clone()
+    commit_string(mut mgr, bad, "x")
+    assert mgr.input_methods[bad].pending.commit_text == ""
     // pending accumulates; stale serial discards it
-    commit_string(mut mgr, im, "hello".clone())
-    set_preedit_string(mut mgr, im, "he".clone(), 2, 2)
+    commit_string(mut mgr, im, "hello")
+    set_preedit_string(mut mgr, im, "he", 2, 2)
     delete_surrounding_text(mut mgr, im, 1, 2)
     assert !commit(mut mgr, im, 99)
-    assert mgr.input_methods[im].pending.commit_text == "".clone()
-    assert mgr.input_methods[im].current.commit_text == "".clone()
-    commit_string(mut mgr, im, "hello".clone())
-    set_preedit_string(mut mgr, im, "lo".clone(), 1, 2)
+    assert mgr.input_methods[im].pending.commit_text == ""
+    assert mgr.input_methods[im].current.commit_text == ""
+    commit_string(mut mgr, im, "hello")
+    set_preedit_string(mut mgr, im, "lo", 1, 2)
     assert commit(mut mgr, im, 0)
-    assert mgr.input_methods[im].current.commit_text == "hello".clone()
-    assert mgr.input_methods[im].current.preedit_text == "lo".clone()
-    assert mgr.input_methods[im].pending.commit_text == "".clone()
+    assert mgr.input_methods[im].current.commit_text == "hello"
+    assert mgr.input_methods[im].current.preedit_text == "lo"
+    assert mgr.input_methods[im].pending.commit_text == ""
     // activate + done promotes client_active and bumps serial
     send_activate(mut mgr, im)
     assert mgr.input_methods[im].active && !mgr.input_methods[im].client_active
     send_done(mut mgr, im)
     assert mgr.input_methods[im].client_active && mgr.input_methods[im].current_serial == 1
-    commit_string(mut mgr, im, "second".clone())
+    commit_string(mut mgr, im, "second")
     assert !commit(mut mgr, im, 0)
     // C resets pending on serial mismatch: re-stage before good commit
-    commit_string(mut mgr, im, "second".clone())
+    commit_string(mut mgr, im, "second")
     assert commit(mut mgr, im, 1)
-    assert mgr.input_methods[im].current.commit_text == "second".clone()
-    send_surrounding_text(mut mgr, im, "ctx".clone(), 3, 3)
+    assert mgr.input_methods[im].current.commit_text == "second"
+    send_surrounding_text(mut mgr, im, "ctx", 3, 3)
     send_text_change_cause(mut mgr, im, 2)
     send_content_type(mut mgr, im, 1, 3)
     // popups: role failure, mapping rules

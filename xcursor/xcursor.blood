@@ -207,10 +207,10 @@ pub fn library_path() -> Vec<str> needs { std.sys.Host } {
         roots.push("${hh}/.icons")
         roots.push("${hh}/.cursors")
     }
-    roots.push("/usr/share/icons".clone())
-    roots.push("/usr/share/pixmaps".clone())
-    roots.push("/usr/share/cursors/xorg-x11".clone())
-    roots.push("/usr/X11R6/lib/X11/icons".clone())
+    roots.push("/usr/share/icons")
+    roots.push("/usr/share/pixmaps")
+    roots.push("/usr/share/cursors/xorg-x11")
+    roots.push("/usr/X11R6/lib/X11/icons")
     roots
 }
 
@@ -330,7 +330,7 @@ fn ImageVec_clone(images: [Image]) -> Vec<Image> {
 pub fn load_theme(theme: str, size: i64) -> Vec<Images> needs { std.sys.Fs, std.sys.Host } {
     let out: Vec<Images> = std.Vec.new()
     let visited: Vec<str> = std.Vec.new()
-    let name = if theme.len() == 0 { "default".clone() } else { theme.clone() }
+    let name = if theme.len() == 0 { "default" } else { theme.clone() }
     load_theme_rec(name, size, mut visited, mut out)
     out
 }

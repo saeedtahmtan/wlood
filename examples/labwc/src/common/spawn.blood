@@ -174,7 +174,7 @@ pub fn spawn_piped_async_no_shell(command: str) -> (i32, i32) needs { wlood.util
         return (-1, -1)
     }
     let joined = join_argv(argv.clone())
-    let pid = wlood.util.fdpass.FdPass.spawn_argv(joined, str_bytes("".clone()), str_bytes("".clone()), SPAWN_PIPED_ASYNC)
+    let pid = wlood.util.fdpass.FdPass.spawn_argv(joined, str_bytes(""), str_bytes(""), SPAWN_PIPED_ASYNC)
     if pid < 0 {
         return (-1, -1)
     }
@@ -183,7 +183,7 @@ pub fn spawn_piped_async_no_shell(command: str) -> (i32, i32) needs { wlood.util
 
 /// spawn_piped equivalent: /bin/sh -c with stdout to pipe.
 pub fn spawn_piped(command: str) -> (i32, i32) needs { wlood.util.fdpass.FdPass } {
-    let pid = wlood.util.fdpass.FdPass.spawn_argv(str_bytes(command.clone()), str_bytes("".clone()), str_bytes("".clone()), SPAWN_PIPED_SHELL)
+    let pid = wlood.util.fdpass.FdPass.spawn_argv(str_bytes(command.clone()), str_bytes(""), str_bytes(""), SPAWN_PIPED_SHELL)
     if pid < 0 {
         return (-1, -1)
     }
@@ -212,17 +212,17 @@ pub fn reset_signals_and_limits() -> bool {
 }
 
 test "labwc spawn: shell_parse_argv quoting, escapes, unterminated" {
-    let (ok, argv) = shell_parse_argv("foot --title='a b' -e \"/bin/sh -c x\"".clone())
+    let (ok, argv) = shell_parse_argv("foot --title='a b' -e \"/bin/sh -c x\"")
     assert ok && argv.len() == 4
     assert argv[1] == "--title=a b"
     assert argv[3] == "/bin/sh -c x"
-    let (ok2, argv2) = shell_parse_argv("a\\ b  c\"d\"e".clone())
+    let (ok2, argv2) = shell_parse_argv("a\\ b  c\"d\"e")
     assert ok2 && argv2.len() == 2 && argv2[0] == "a b" && argv2[1] == "cde"
-    let (ok3, _a3) = shell_parse_argv("unterminated 'quote".clone())
+    let (ok3, _a3) = shell_parse_argv("unterminated 'quote")
     assert !ok3
-    let (ok4, _a4) = shell_parse_argv("".clone())
+    let (ok4, _a4) = shell_parse_argv("")
     assert !ok4
-    let (ok5, argv5) = shell_parse_argv("x\"a\\$$b\"y".clone())
+    let (ok5, argv5) = shell_parse_argv("x\"a\\$$b\"y")
     assert ok5 && argv5[0] == "xa$$by"
     let joined = join_argv(argv.clone())
     assert joined.len() > 0
@@ -230,16 +230,16 @@ test "labwc spawn: shell_parse_argv quoting, escapes, unterminated" {
 
 test "labwc spawn: async/primary exec of /bin/true, parse failure drops" {
     provide { wlood.util.fdpass.FdPass } {
-        let pid = spawn_primary_client("/bin/true".clone(), "".clone(), "".clone())
+        let pid = spawn_primary_client("/bin/true", "", "")
         assert pid > 0
-        let bad = spawn_primary_client("x 'unterminated".clone(), "".clone(), "".clone())
+        let bad = spawn_primary_client("x 'unterminated", "", "")
         assert bad == -1
-        spawn_async_no_shell("/bin/true".clone(), "".clone(), "".clone())
-        spawn_sync_no_shell("/bin/true".clone(), "".clone(), "".clone())
-        let (ppid, pfd) = spawn_piped("/bin/echo hi".clone())
+        spawn_async_no_shell("/bin/true", "", "")
+        spawn_sync_no_shell("/bin/true", "", "")
+        let (ppid, pfd) = spawn_piped("/bin/echo hi")
         assert ppid > 0 && pfd >= 0
         spawn_piped_close(pfd)
-        let (apid, awfd) = spawn_piped_async_no_shell("/bin/true".clone())
+        let (apid, awfd) = spawn_piped_async_no_shell("/bin/true")
         assert apid > 0 && awfd >= 0
         spawn_piped_close(awfd)
     }

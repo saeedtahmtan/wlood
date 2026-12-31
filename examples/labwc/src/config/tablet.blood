@@ -68,67 +68,67 @@ fn eq_ci(a: str, b: str) -> bool {
 }
 
 pub fn tablet_button_from_str(button: str) -> u32 {
-    if eq_ci(button.clone(), "Tip".clone()) {
+    if eq_ci(button.clone(), "Tip") {
         return BTN_TOOL_PEN
     }
-    if eq_ci(button.clone(), "Stylus".clone()) {
+    if eq_ci(button.clone(), "Stylus") {
         return BTN_STYLUS
     }
-    if eq_ci(button.clone(), "Stylus2".clone()) {
+    if eq_ci(button.clone(), "Stylus2") {
         return BTN_STYLUS2
     }
-    if eq_ci(button.clone(), "Stylus3".clone()) {
+    if eq_ci(button.clone(), "Stylus3") {
         return BTN_STYLUS3
     }
-    if eq_ci(button.clone(), "Left".clone()) {
+    if eq_ci(button.clone(), "Left") {
         return BTN_LEFT
     }
-    if eq_ci(button.clone(), "Right".clone()) {
+    if eq_ci(button.clone(), "Right") {
         return BTN_RIGHT
     }
-    if eq_ci(button.clone(), "Middle".clone()) {
+    if eq_ci(button.clone(), "Middle") {
         return BTN_MIDDLE
     }
-    if eq_ci(button.clone(), "Side".clone()) {
+    if eq_ci(button.clone(), "Side") {
         return BTN_SIDE
     }
-    if eq_ci(button.clone(), "Extra".clone()) {
+    if eq_ci(button.clone(), "Extra") {
         return BTN_EXTRA
     }
-    if eq_ci(button.clone(), "Forward".clone()) {
+    if eq_ci(button.clone(), "Forward") {
         return BTN_FORWARD
     }
-    if eq_ci(button.clone(), "Back".clone()) {
+    if eq_ci(button.clone(), "Back") {
         return BTN_BACK
     }
-    if eq_ci(button.clone(), "Task".clone()) {
+    if eq_ci(button.clone(), "Task") {
         return BTN_TASK
     }
-    if eq_ci(button.clone(), "Pad".clone()) {
+    if eq_ci(button.clone(), "Pad") {
         return LAB_BTN_PAD
     }
-    if eq_ci(button.clone(), "Pad2".clone()) {
+    if eq_ci(button.clone(), "Pad2") {
         return LAB_BTN_PAD2
     }
-    if eq_ci(button.clone(), "Pad3".clone()) {
+    if eq_ci(button.clone(), "Pad3") {
         return LAB_BTN_PAD3
     }
-    if eq_ci(button.clone(), "Pad4".clone()) {
+    if eq_ci(button.clone(), "Pad4") {
         return LAB_BTN_PAD4
     }
-    if eq_ci(button.clone(), "Pad5".clone()) {
+    if eq_ci(button.clone(), "Pad5") {
         return LAB_BTN_PAD5
     }
-    if eq_ci(button.clone(), "Pad6".clone()) {
+    if eq_ci(button.clone(), "Pad6") {
         return LAB_BTN_PAD6
     }
-    if eq_ci(button.clone(), "Pad7".clone()) {
+    if eq_ci(button.clone(), "Pad7") {
         return LAB_BTN_PAD7
     }
-    if eq_ci(button.clone(), "Pad8".clone()) {
+    if eq_ci(button.clone(), "Pad8") {
         return LAB_BTN_PAD8
     }
-    if eq_ci(button.clone(), "Pad9".clone()) {
+    if eq_ci(button.clone(), "Pad9") {
         return LAB_BTN_PAD9
     }
     BTN_INVALID
@@ -192,12 +192,12 @@ pub fn tablet_get_mapped_button(list: Vec<ButtonMapEntry>, src_button: u32) -> u
 test "labwc tablet: rotation, button names, default mappings, overwrite+cap" {
     assert tablet_parse_rotation(90) == LAB_ROTATE_90
     assert tablet_parse_rotation(45) == LAB_ROTATE_NONE
-    assert tablet_get_dbl_if_positive("2.5".clone(), "x".clone()) == 2.5
-    assert tablet_get_dbl_if_positive("-1".clone(), "x".clone()) == 0.0
-    assert tablet_button_from_str("Tip".clone()) == BTN_TOOL_PEN
-    assert tablet_button_from_str("stylus2".clone()) == BTN_STYLUS2
-    assert tablet_button_from_str("Pad9".clone()) == LAB_BTN_PAD9
-    assert tablet_button_from_str("Bogus".clone()) == BTN_INVALID
+    assert tablet_get_dbl_if_positive("2.5", "x") == 2.5
+    assert tablet_get_dbl_if_positive("-1", "x") == 0.0
+    assert tablet_button_from_str("Tip") == BTN_TOOL_PEN
+    assert tablet_button_from_str("stylus2") == BTN_STYLUS2
+    assert tablet_button_from_str("Pad9") == LAB_BTN_PAD9
+    assert tablet_button_from_str("Bogus") == BTN_INVALID
     let defs = tablet_load_default_button_mappings()
     assert defs.len() == 11
     assert tablet_get_mapped_button(defs.clone(), BTN_TOOL_PEN) == BTN_LEFT

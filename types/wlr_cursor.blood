@@ -70,10 +70,10 @@ pub fn create() -> Cursor {
         x: 100.0, y: 100.0,
         devices: std.Vec.new(), output_cursors: std.Vec.new(),
         has_layout: false,
-        mapped_output: "".clone(), mapped_box: wlood.util.box.empty_box(),
+        mapped_output: "", mapped_box: wlood.util.box.empty_box(),
         buffer_id: 0, has_buffer: false, buffer_hotspot_x: 0, buffer_hotspot_y: 0, buffer_scale: 1.0,
         surface_id: 0, has_surface: false, surface_hotspot_x: 0, surface_hotspot_y: 0,
-        xcursor_manager_id: 0, xcursor_name: "".clone(), has_xcursor: false,
+        xcursor_manager_id: 0, xcursor_name: "", has_xcursor: false,
         frame_delays: std.Vec.new(), destroyed: false,
     }
 }
@@ -98,7 +98,7 @@ pub fn attach_input_device(mut cur: Cursor, device_id: u64, kind: i64) {
     if device_index(cur, device_id) >= 0 {
         return
     }
-    cur.devices.push(CursorDevice { device_id, kind, mapped_output: "".clone(), mapped_box: wlood.util.box.empty_box() })
+    cur.devices.push(CursorDevice { device_id, kind, mapped_output: "", mapped_box: wlood.util.box.empty_box() })
 }
 
 /// wlr_cursor_detach_input_device.
@@ -236,7 +236,7 @@ pub fn warp_closest(mut cur: Cursor, layout: wlood.types.wlr_output_layout.Outpu
 pub fn absolute_to_layout_coords(cur: Cursor, layout: wlood.types.wlr_output_layout.OutputLayout, device_id: u64, x: f64, y: f64) -> (f64, f64) {
     let mapping = get_mapping(cur, layout, device_id)
     if wlood.util.box.is_empty(mapping) {
-        mapping = wlood.types.wlr_output_layout.get_box(layout, "".clone())
+        mapping = wlood.types.wlr_output_layout.get_box(layout, "")
     }
     let lx = if !is_nan(x) { mapping.width.to_f64() * x + mapping.x.to_f64() } else { cur.x }
     let ly = if !is_nan(y) { mapping.height.to_f64() * y + mapping.y.to_f64() } else { cur.y }
@@ -357,7 +357,7 @@ fn reset_image(mut cur: Cursor) {
     cur.surface_id = 0
     cur.has_xcursor = false
     cur.xcursor_manager_id = 0
-    cur.xcursor_name = "".clone()
+    cur.xcursor_name = ""
     cur.frame_delays = std.Vec.new()
     let i = 0u64
     while i < cur.output_cursors.len() {
@@ -498,13 +498,13 @@ test "cursor: create pos, attach/detach, warp gates, mapping precedence, transfo
     delays.push(100)
     delays.push(50)
     delays.push(0)
-    set_xcursor(mut cur, 3, "watch".clone(), move delays)
+    set_xcursor(mut cur, 3, "watch", move delays)
     assert cur.has_xcursor && cur.xcursor_name == "watch"
     // no output cursors in empty layout: advance returns 0 safely
     assert advance_xcursor_frame(mut cur) == 0
     // mappings: unknown device fails
-    assert !map_input_to_output(mut cur, 999, "HDMI-1".clone())
-    assert map_input_to_output(mut cur, 1, "HDMI-1".clone())
+    assert !map_input_to_output(mut cur, 999, "HDMI-1")
+    assert map_input_to_output(mut cur, 1, "HDMI-1")
     map_to_region(mut cur, wlood.util.box.Box { x: 10, y: 20, width: 100, height: 50 })
     assert cur.mapped_box.width == 100
     // surface commit hotspot shift

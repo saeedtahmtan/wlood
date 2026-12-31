@@ -180,9 +180,9 @@ pub fn lab_img_render(img: LabImg, width: i64, height: i64, scale: f64) -> (i64,
 
 test "labwc img: png signature gate + empty load" {
     provide { std.os.Libc, wlood.util.fdpass.FdPass } {
-        let missing = lab_img_load(IMG_PNG, "/definitely/not/here.png".clone())
+        let missing = lab_img_load(IMG_PNG, "/definitely/not/here.png")
         assert !missing.valid
-        let empty = lab_img_load(IMG_PNG, "".clone())
+        let empty = lab_img_load(IMG_PNG, "")
         assert !empty.valid
     }
 }

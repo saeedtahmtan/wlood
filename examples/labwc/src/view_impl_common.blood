@@ -21,7 +21,7 @@ fn wlood.compositor.wm.Rectesize_const() -> i64 {
 /// geometry, anchoring the right edge when resizing via
 /// the left edge and the bottom edge via the top edge.
 pub fn view_impl_apply_geometry(current: wlood.compositor.wm.Rect, pending: wlood.compositor.wm.Rect, w: i64, h: i64, resizing_left: bool, resizing_top: bool) -> wlood.compositor.wm.Rect {
-    let cur = current.clone()
+    let cur = current
     let x = pending.x
     let left_edge = resizing_left || (current.x != pending.x && current.x + current.w == pending.x + pending.w)
     if left_edge {
@@ -36,7 +36,7 @@ pub fn view_impl_apply_geometry(current: wlood.compositor.wm.Rect, pending: wloo
     cur.y = y
     cur.w = w
     cur.h = h
-    cur.clone()
+    cur
 }
 
 /// view_impl_map equivalent (focus + first-map rules gate).
@@ -69,19 +69,19 @@ test "labwc view_impl_common: anchor right on left-resize, anchor bottom on top-
     let cur = rect_of(100, 100, 400, 300)
     let pend = rect_of(80, 100, 420, 300)
     // resizing via left edge: right edge anchored at 500
-    let g = view_impl_apply_geometry(cur.clone(), pend.clone(), 400, 300, true, false)
+    let g = view_impl_apply_geometry(cur, pend, 400, 300, true, false)
     assert g.x == 100 && g.w == 400
     // not resizing: pending origin wins
-    let g2 = view_impl_apply_geometry(cur.clone(), pend.clone(), 400, 300, false, false)
+    let g2 = view_impl_apply_geometry(cur, pend, 400, 300, false, false)
     // heuristic: cur right 500 == pend right 500 and x differs -> anchored
     assert g2.x == 100
     // plain move: rights differ -> pending x
     let pend2 = rect_of(200, 100, 420, 300)
-    let g3 = view_impl_apply_geometry(cur.clone(), pend2.clone(), 420, 300, false, false)
+    let g3 = view_impl_apply_geometry(cur, pend2, 420, 300, false, false)
     assert g3.x == 200 && g3.w == 420
     // top resize anchors bottom: pend bottom 400, h 250 -> y=150
     let pend3 = rect_of(100, 80, 400, 320)
-    let g4 = view_impl_apply_geometry(cur.clone(), pend3.clone(), 400, 250, false, true)
+    let g4 = view_impl_apply_geometry(cur, pend3, 400, 250, false, true)
     assert g4.y == 150 && g4.h == 250
 }
 

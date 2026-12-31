@@ -7,10 +7,10 @@ pub enum Motion {
 }
 
 pub fn tablet_parse_motion(name: str) -> Motion {
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "Absolute".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "Absolute") {
         return Motion.Absolute
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "Relative".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(name.clone(), "Relative") {
         return Motion.Relative
     }
     // Invalid values fall back to Absolute (C logs an error).
@@ -18,7 +18,7 @@ pub fn tablet_parse_motion(name: str) -> Motion {
 }
 
 test "labwc tablet_tool: parse motion" {
-    assert tablet_parse_motion("Absolute".clone()) is Motion.Absolute
-    assert tablet_parse_motion("relative".clone()) is Motion.Relative
-    assert tablet_parse_motion("bogus".clone()) is Motion.Absolute
+    assert tablet_parse_motion("Absolute") is Motion.Absolute
+    assert tablet_parse_motion("relative") is Motion.Relative
+    assert tablet_parse_motion("bogus") is Motion.Absolute
 }

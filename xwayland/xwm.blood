@@ -212,7 +212,7 @@ pub fn atom_name(idx: i64) -> str {
     if idx >= 0 && idx < names.len().to_i64() {
         names[idx.to_u64()].clone()
     } else {
-        "".clone()
+        ""
     }
 }
 
@@ -506,10 +506,10 @@ fn new_surface(window: u32, x: i64, y: i64, w: i64, h: i64, ordr: bool, depth: i
         has_surface: false, surface_mapped: false,
         x, y, width: w, height: h, override_redirect: ordr,
         opacity: 1.0, has_alpha: depth == 32,
-        wm_name: "".clone(), wm_name_present: false,
-        net_wm_name: "".clone(), net_wm_name_present: false,
-        title: "".clone(), class_name: "".clone(), instance_name: "".clone(),
-        role: "".clone(), startup_id: "".clone(), pid: 0,
+        wm_name: "", wm_name_present: false,
+        net_wm_name: "", net_wm_name_present: false,
+        title: "", class_name: "", instance_name: "",
+        role: "", startup_id: "", pid: 0,
         parent_idx: -1, children: std.Vec.new(),
         window_types: std.Vec.new(), protocols: std.Vec.new(),
         decorations: 0, has_hints: false, hints: empty_hints(),
@@ -885,7 +885,7 @@ pub fn surface_index_from_wl(x: Xwm, wl_surface_id: u32) -> i64 {
 }
 
 fn bytes_to_str(bytes: Vec<u8>) -> str {
-    try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "".clone() }
+    try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "" }
 }
 
 fn str_upto_nul(bytes: Vec<u8>, start: u64) -> str {
@@ -932,11 +932,11 @@ pub fn read_class(mut x: Xwm, idx: u64, reply: PropertyReply) -> bool {
         x.surfaces[idx].instance_name = str_upto_nul(bytes.clone(), 0)
         x.surfaces[idx].class_name = str_upto_nul(bytes.clone(), nul.to_u64() + 1)
     } else {
-        x.surfaces[idx].instance_name = "".clone()
+        x.surfaces[idx].instance_name = ""
         if bytes.len() > 0 {
             x.surfaces[idx].class_name = bytes_to_str(bytes.clone())
         } else {
-            x.surfaces[idx].class_name = "".clone()
+            x.surfaces[idx].class_name = ""
         }
     }
     true
@@ -947,7 +947,7 @@ pub fn read_title(mut x: Xwm, idx: u64, property: u32, reply: PropertyReply) -> 
     if !valid_string_type(x.clone(), reply.clone()) {
         return false
     }
-    let title = if reply.bytes.len() > 0 { bytes_to_str(reply.bytes.clone()) } else { "".clone() }
+    let title = if reply.bytes.len() > 0 { bytes_to_str(reply.bytes.clone()) } else { "" }
     let present = reply.bytes.len() > 0
     if property == PREDEF_WM_NAME {
         x.surfaces[idx].wm_name = title.clone()
@@ -964,7 +964,7 @@ pub fn read_title(mut x: Xwm, idx: u64, property: u32, reply: PropertyReply) -> 
     } else if s.wm_name_present {
         s.wm_name.clone()
     } else {
-        "".clone()
+        ""
     }
     true
 }
@@ -973,7 +973,7 @@ pub fn read_string_field(mut x: Xwm, idx: u64, which: i64, reply: PropertyReply)
     if !valid_string_type(x.clone(), reply.clone()) {
         return false
     }
-    let v = if reply.bytes.len() > 0 { bytes_to_str(reply.bytes.clone()) } else { "".clone() }
+    let v = if reply.bytes.len() > 0 { bytes_to_str(reply.bytes.clone()) } else { "" }
     if which == 0 {
         x.surfaces[idx].role = v
     } else {
@@ -1816,9 +1816,9 @@ pub fn handle_startup_message(mut x: Xwm, window: u32, chunk: Vec<u8>) -> (i64, 
         j = j + 1
     }
     if nul_at < 0 {
-        return (STARTUP_PENDING, "".clone())
+        return (STARTUP_PENDING, "")
     }
-    let prefix = std.bytes.of_str("remove: ID=".clone())
+    let prefix = std.bytes.of_str("remove: ID=")
     let remove_at: i64 = -1
     let keep: Vec<u8> = std.Vec.new()
     let k = 0u64
@@ -1861,7 +1861,7 @@ pub fn handle_startup_message(mut x: Xwm, window: u32, chunk: Vec<u8>) -> (i64, 
         }
         return (STARTUP_DONE, bytes_to_str(id_bytes.clone()))
     }
-    (STARTUP_ERROR, "".clone())
+    (STARTUP_ERROR, "")
 }
 
 /// xwm_handle_wm_change_state_message: returns minimize
@@ -2138,7 +2138,7 @@ test "xwm: create gates, atom table, surface create/lookup" {
     assert x.shape_input_supported && x.has_xres && x.terminate_disconnect_mode
     assert x.ping_timeout == 10000 && x.supported_atoms.len() == 32
     assert x.visual_id == 55 && x.render_format_id == 66 && x.colormap != 0
-    let p2 = CreateParams { root_window: 1, first_id: 10, xfixes_major: 5, shape_present: true, shape_major: 1, shape_minor: 0, xres_present: true, xres_major: 1, xres_minor: 1, terminate_delay: 10, visual_depth32: 0, render_format32: 0, unresolved_atoms: [14].clone() }
+    let p2 = CreateParams { root_window: 1, first_id: 10, xfixes_major: 5, shape_present: true, shape_major: 1, shape_minor: 0, xres_present: true, xres_major: 1, xres_minor: 1, terminate_delay: 10, visual_depth32: 0, render_format32: 0, unresolved_atoms: [14] }
     let y = create_xwm(p2)
     assert !y.shape_input_supported && !y.has_xres && !y.terminate_disconnect_mode
     assert atom(y.clone(), ATOM_NET_WM_NAME) == 0 && y.colormap == 0
@@ -2149,7 +2149,7 @@ test "xwm: create gates, atom table, surface create/lookup" {
     assert lookup_surface(x2.clone(), 5001) == 0 && lookup_surface(x2.clone(), 9) == -1
     create_surface(mut x2, 5002, 0, 0, 10, 10, false, 32)
     assert x2.surfaces[1].has_alpha
-    assert xwm_atoms_contains(x2.clone(), [atom(x2.clone(), ATOM_WM_TAKE_FOCUS)].clone(), ATOM_WM_TAKE_FOCUS)
+    assert xwm_atoms_contains(x2.clone(), [atom(x2.clone(), ATOM_WM_TAKE_FOCUS)], ATOM_WM_TAKE_FOCUS)
 }
 
 test "xwm: assoc pairing by id and serial, commit mapping" {
@@ -2188,58 +2188,58 @@ test "xwm: property readers (class/title/opacity/parent/hints/strut/state)" {
     let utf8 = atom(x.clone(), ATOM_UTF8_STRING)
     // class: two NUL-separated strings
     let class_bytes: Vec<u8> = std.Vec.new()
-    for b in std.bytes.of_str("inst".clone()) { class_bytes.push(b) }
+    for b in std.bytes.of_str("inst") { class_bytes.push(b) }
     class_bytes.push(0)
-    for b in std.bytes.of_str("MyClass".clone()) { class_bytes.push(b) }
+    for b in std.bytes.of_str("MyClass") { class_bytes.push(b) }
     let crep = PropertyReply { type_atom: PREDEF_STRING, format: 8, values: std.Vec.new(), bytes: class_bytes.clone() }
     assert read_class(mut x, 0, crep)
     assert x.surfaces[0].instance_name == "inst" && x.surfaces[0].class_name == "MyClass"
     // bad type rejected
     assert !read_class(mut x, 0, PropertyReply { type_atom: 999, format: 8, values: std.Vec.new(), bytes: std.Vec.new() })
     // title preference: net wins when present
-    assert read_title(mut x, 0, PREDEF_WM_NAME, str_reply("old".clone(), PREDEF_STRING))
+    assert read_title(mut x, 0, PREDEF_WM_NAME, str_reply("old", PREDEF_STRING))
     assert x.surfaces[0].title == "old"
-    assert read_title(mut x, 0, atom(x.clone(), ATOM_NET_WM_NAME), str_reply("new".clone(), utf8))
+    assert read_title(mut x, 0, atom(x.clone(), ATOM_NET_WM_NAME), str_reply("new", utf8))
     assert x.surfaces[0].title == "new"
     // opacity: NONE -> 1.0; half card -> 0.5
     assert read_opacity(mut x, 0, PropertyReply { type_atom: 0, format: 0, values: std.Vec.new(), bytes: std.Vec.new() })
     assert x.surfaces[0].opacity == 1.0
-    assert read_opacity(mut x, 0, PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [2147483647u32].clone(), bytes: std.Vec.new() })
+    assert read_opacity(mut x, 0, PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [2147483647u32], bytes: std.Vec.new() })
     assert x.surfaces[0].opacity > 0.49 && x.surfaces[0].opacity < 0.51
     // parent + cycle rejection
-    assert read_parent(mut x, 1, PropertyReply { type_atom: PREDEF_WINDOW, format: 32, values: [7001].clone(), bytes: std.Vec.new() })
+    assert read_parent(mut x, 1, PropertyReply { type_atom: PREDEF_WINDOW, format: 32, values: [7001], bytes: std.Vec.new() })
     assert x.surfaces[1].parent_idx == 0 && x.surfaces[0].children.len() == 1
-    assert read_parent(mut x, 0, PropertyReply { type_atom: PREDEF_WINDOW, format: 32, values: [7002].clone(), bytes: std.Vec.new() })
+    assert read_parent(mut x, 0, PropertyReply { type_atom: PREDEF_WINDOW, format: 32, values: [7002], bytes: std.Vec.new() })
     assert x.surfaces[0].parent_idx == -1
     // hints: input defaulted true when flag absent
-    let hrep = PropertyReply { type_atom: PREDEF_ATOM, format: 32, values: [2, 0, 1].clone(), bytes: std.Vec.new() }
+    let hrep = PropertyReply { type_atom: PREDEF_ATOM, format: 32, values: [2, 0, 1], bytes: std.Vec.new() }
     assert read_hints(mut x, 0, hrep)
     assert x.surfaces[0].has_hints && x.surfaces[0].hints.input
     // size hints: min only -> base copies min; max absent -> -1
-    let srep = PropertyReply { type_atom: atom(x.clone(), ATOM_WM_SIZE_HINTS), format: 32, values: [16, 100, 200].clone(), bytes: std.Vec.new() }
+    let srep = PropertyReply { type_atom: atom(x.clone(), ATOM_WM_SIZE_HINTS), format: 32, values: [16, 100, 200], bytes: std.Vec.new() }
     assert read_normal_hints(mut x, 0, srep)
     assert x.surfaces[0].size_hints.base_width == 100 && x.surfaces[0].size_hints.max_width == -1
     // motif: decorations flag, border off title on
-    let mrep = PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [2, 0, 8].clone(), bytes: std.Vec.new() }
-    let mrep2 = PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [2, 0, 8, 0, 0].clone(), bytes: std.Vec.new() }
+    let mrep = PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [2, 0, 8], bytes: std.Vec.new() }
+    let mrep2 = PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [2, 0, 8, 0, 0], bytes: std.Vec.new() }
     assert !read_motif_hints(mut x, 0, mrep)
     assert read_motif_hints(mut x, 0, mrep2)
     assert x.surfaces[0].decorations == DECOR_NO_BORDER
     // strut needs exactly 12 cardinal values
-    let strep = PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].clone(), bytes: std.Vec.new() }
+    let strep = PropertyReply { type_atom: PREDEF_CARDINAL, format: 32, values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bytes: std.Vec.new() }
     assert read_strut(mut x, 0, strep)
     assert x.surfaces[0].strut.left == 1 && x.surfaces[0].strut.bottom_end_x == 12
     // net wm state atoms -> bool fields
-    let nrep = PropertyReply { type_atom: PREDEF_ATOM, format: 32, values: [atom(x.clone(), ATOM_NET_WM_STATE_FULLSCREEN), atom(x.clone(), ATOM_NET_WM_STATE_HIDDEN)].clone(), bytes: std.Vec.new() }
+    let nrep = PropertyReply { type_atom: PREDEF_ATOM, format: 32, values: [atom(x.clone(), ATOM_NET_WM_STATE_FULLSCREEN), atom(x.clone(), ATOM_NET_WM_STATE_HIDDEN)], bytes: std.Vec.new() }
     assert read_net_wm_state(mut x, 0, nrep)
     assert x.surfaces[0].fullscreen && x.surfaces[0].minimized && !x.surfaces[0].sticky
     // dispatch: opacity property + unhandled property
     assert read_property(mut x, 0, atom(x.clone(), ATOM_NET_WM_WINDOW_OPACITY), PropertyReply { type_atom: 0, format: 0, values: std.Vec.new(), bytes: std.Vec.new() })
     assert !read_property(mut x, 0, 8888, reply_none())
     // icon fetch validation
-    let (iok, iw, _, _) = fetch_icon([2, 2, 1, 2, 3, 4].clone())
+    let (iok, iw, _, _) = fetch_icon([2, 2, 1, 2, 3, 4])
     assert iok && iw == 2
-    let (iok2, _, _, _) = fetch_icon([2, 2, 1].clone())
+    let (iok2, _, _, _) = fetch_icon([2, 2, 1])
     assert !iok2
 }
 
@@ -2353,15 +2353,15 @@ test "xwm: configure/map/unmap, stacking, ping/close, client messages" {
     assert ck == MOVERESIZE_CANCEL
     // net wm state message: ADD fullscreen via toggle pair
     let fs = atom(x.clone(), ATOM_NET_WM_STATE_FULLSCREEN)
-    let mask = handle_net_wm_state_message(mut x, 9001, 32, STATE_ADD, [fs].clone())
+    let mask = handle_net_wm_state_message(mut x, 9001, 32, STATE_ADD, [fs])
     assert x.surfaces[0].fullscreen && (mask & REQEV_FULLSCREEN) != 0
-    let mask2 = handle_net_wm_state_message(mut x, 9001, 32, STATE_TOGGLE, [fs].clone())
+    let mask2 = handle_net_wm_state_message(mut x, 9001, 32, STATE_TOGGLE, [fs])
     assert !x.surfaces[0].fullscreen && (mask2 & REQEV_FULLSCREEN) != 0
     // invalid action ignored
-    let mask3 = handle_net_wm_state_message(mut x, 9001, 32, 9, [fs].clone())
+    let mask3 = handle_net_wm_state_message(mut x, 9001, 32, 9, [fs])
     assert mask3 == 0 && !x.surfaces[0].fullscreen
     // wrong format ignored
-    let _ = handle_net_wm_state_message(mut x, 9001, 16, STATE_ADD, [fs].clone())
+    let _ = handle_net_wm_state_message(mut x, 9001, 16, STATE_ADD, [fs])
     assert !x.surfaces[0].fullscreen
     // wm_change_state
     let (wc, wmin) = handle_wm_change_state(x.clone(), 9001, WM_STATE_ICONIC.to_u32())
@@ -2374,9 +2374,9 @@ test "xwm: startup-info reassembly, input shape, workareas, destroy" {
     let x = test_xwm()
     create_surface(mut x, 11001, 0, 0, 100, 50, false, 24)
     // chunked "remove: ID=abc123\0" across two messages
-    let msg1 = std.bytes.of_str("remove: ID=ab".clone())
+    let msg1 = std.bytes.of_str("remove: ID=ab")
     let msg2in = "c123"
-    let msg2 = std.bytes.of_str(msg2in.clone())
+    let msg2 = std.bytes.of_str(msg2in)
     let (st1, _) = handle_startup_message(mut x, 11001, msg1.clone())
     assert st1 == STARTUP_PENDING && x.pending_startup.len() == 1
     let chunk2 = msg2.clone()
@@ -2384,7 +2384,7 @@ test "xwm: startup-info reassembly, input shape, workareas, destroy" {
     let (st2, id) = handle_startup_message(mut x, 11001, chunk2.clone())
     assert st2 == STARTUP_DONE && id == "abc123" && x.pending_startup.len() == 0
     // junk message errors and drops pending
-    let junk = std.bytes.of_str("hello".clone())
+    let junk = std.bytes.of_str("hello")
     let junk2 = junk.clone()
     junk2.push(0)
     let (st3, _) = handle_startup_message(mut x, 11001, junk2.clone())

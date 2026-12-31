@@ -75,7 +75,7 @@ pub fn img_svg_render(data: [u8], w: i64, h: i64, scale: f64) -> (i64, i64, Vec<
 
 test "labwc img_svg: pkg/svg renders a red rect + x strokes" {
     let svg_text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" fill=\"#ff0000\"/></svg>"
-    let (tw, th, px) = img_svg_render(svg_text.clone(), 24, 24, 1.0)
+    let (tw, th, px) = img_svg_render(svg_text, 24, 24, 1.0)
     assert tw == 24 && th == 24 && px.len() == 576
     let cidx: u64 = 300
     let center = px[cidx]

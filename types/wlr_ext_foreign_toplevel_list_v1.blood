@@ -38,7 +38,7 @@ pub struct Event {
 }
 
 fn blank(kind: EventKind, toplevel_id: u64) -> Event {
-    Event { kind, toplevel_id, client_id: 0, title: "".clone(), app_id: "".clone(), identifier: "".clone() }
+    Event { kind, toplevel_id, client_id: 0, title: "", app_id: "", identifier: "" }
 }
 
 fn clone_event(e: Event) -> Event {
@@ -330,22 +330,22 @@ fn mk_state(title: str, has_title: bool, app_id: str, has_app_id: bool) -> State
 
 test "ext foreign toplevel list: create, batched update, no-op update, destroy" {
     let lst = create_list()
-    let s0 = mk_state("".clone(), false, "".clone(), false)
-    let (bad, bev) = create_toplevel_with_identifier(mut lst, 1, "".clone(), s0)
+    let s0 = mk_state("", false, "", false)
+    let (bad, bev) = create_toplevel_with_identifier(mut lst, 1, "", s0)
     assert bad == 0 && bev.len() == 0
-    let s1 = mk_state("One".clone(), true, "one".clone(), true)
-    let (t1, evs) = create_toplevel_with_identifier(mut lst, 10, "tok1".clone(), s1)
+    let s1 = mk_state("One", true, "one", true)
+    let (t1, evs) = create_toplevel_with_identifier(mut lst, 10, "tok1", s1)
     assert t1 == 1 && evs.len() > 0 && evs[0].kind == EventKind.Toplevel
     assert num_toplevels(lst) == 1
     // unchanged update emits nothing (update_string in C).
-    let same = mk_state("One".clone(), true, "one".clone(), true)
+    let same = mk_state("One", true, "one", true)
     assert update_state(mut lst, t1, same).len() == 0
     // title-only change: Title + Done, no AppId.
-    let s2 = mk_state("Two".clone(), true, "one".clone(), true)
+    let s2 = mk_state("Two", true, "one", true)
     let ev2 = update_state(mut lst, t1, s2)
     assert ev2.len() == 2 && ev2[0].kind == EventKind.Title && ev2[0].title == "Two" && ev2[1].kind == EventKind.Done
     // app_id cleared to null: AppId("") + Done.
-    let s3 = mk_state("Two".clone(), true, "".clone(), false)
+    let s3 = mk_state("Two", true, "", false)
     let ev3 = update_state(mut lst, t1, s3)
     assert ev3.len() == 2 && ev3[0].kind == EventKind.AppId && ev3[0].app_id == ""
     // late bind replays toplevel + details (identifier always, Done).
@@ -366,7 +366,7 @@ test "ext foreign toplevel list: create, batched update, no-op update, destroy" 
 test "ext foreign toplevel list: generated identifier via token" {
     provide { std.os.Libc, std.sys.FsSys } {
         let lst = create_list()
-        let s1 = mk_state("T".clone(), true, "".clone(), false)
+        let s1 = mk_state("T", true, "", false)
         let (t1, evs) = create_toplevel(mut lst, 5, s1)
         assert t1 == 1 && evs.len() > 0
         let got = get_toplevel(lst, t1)

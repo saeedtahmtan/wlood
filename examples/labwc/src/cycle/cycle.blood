@@ -64,7 +64,7 @@ pub fn get_cycle_app_id(wm: wlood.compositor.wm.Wm, filter: CycleFilter) -> (boo
             return (true, wm.windows[idx.to_u64()].app_id.clone())
         }
     }
-    (false, "".clone())
+    (false, "")
 }
 
 /// Single output: ALL gives the full mask, CURSOR/FOCUSED
@@ -79,7 +79,7 @@ pub fn get_outputs_by_filter(filter_output: i64) -> u64 {
 fn skip_switcher(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> bool {
     // LAB_VIEW_CRITERIA_NO_SKIP_WINDOW_SWITCHER via the
     // windowRules skipWindowSwitcher property
-    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "skipWindowSwitcher".clone())
+    let prop = wlood.examples.labwc.src.window_rules.window_rules_get_property(wm.clone(), win.clone(), "skipWindowSwitcher")
     prop == wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE
 }
 
@@ -283,7 +283,7 @@ pub fn cycle_finish(state_in: CycleState, switch_focus: bool) -> u64 {
 pub fn cycle_on_cursor_release(state_in: CycleState, hovered_id: u64) -> u64 {
     let state = state_in.clone()
     state.selected_id = hovered_id
-    cycle_finish(state.clone(), true)
+    cycle_finish(state, true)
 }
 
 pub fn update_cycle(state: CycleState) -> u64 {
@@ -298,7 +298,7 @@ pub fn destroy_cycle(state_in: CycleState) -> CycleState {
     state.selected_id = 0
     state.active = false
     state.filter = new_filter(CYCLE_WORKSPACE_CURRENT)
-    state.clone()
+    state
 }
 
 pub fn cycle_reinitialize(wm: wlood.compositor.wm.Wm, state_in: CycleState) -> (bool, CycleState) {
@@ -454,7 +454,7 @@ test "labwc cycle: begin selection, step wrap, age order, criteria skip, immedia
     wm2.cfg.window_switcher_order = WINDOW_SWITCHER_ORDER_FOCUS
     // skipWindowSwitcher property excludes window 2
     let rule = wlood.examples.labwc.src.window_rules.new_rule()
-    rule.identifier = "two".clone()
+    rule.identifier = "two"
     rule.has_identifier = true
     rule.skip_window_switcher = wlood.examples.labwc.src.window_rules.LAB_PROP_TRUE
     wm2.cfg.window_rules.push(rule.clone())
@@ -468,7 +468,7 @@ test "labwc cycle: begin selection, step wrap, age order, criteria skip, immedia
 }
 
 fn setup_windows(mut wm: wlood.compositor.wm.Wm) {
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 2, "Two".clone(), "two".clone(), 500, 0, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 3, "Three".clone(), "three".clone(), 1000, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Two", "two", 500, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 3, "Three", "three", 1000, 0, 400, 300)
 }

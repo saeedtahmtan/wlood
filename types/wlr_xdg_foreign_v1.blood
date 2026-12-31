@@ -154,7 +154,7 @@ test "foreign v1: export/import/inert/parent-of/destroyed flow" {
         let imp = import_handle(mut f, handle.clone())
         assert f.imported[imp].exported_idx == exp.to_i64()
         assert set_parent_of(mut f, imp, 55)
-        let imp_bad = import_handle(mut f, "no-such-handle".clone())
+        let imp_bad = import_handle(mut f, "no-such-handle")
         assert f.imported[imp_bad].exported_idx == -1
         assert !set_parent_of(mut f, imp_bad, 56)
         on_child_toplevel_gone(mut f, 55)

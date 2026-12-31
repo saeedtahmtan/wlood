@@ -215,7 +215,7 @@ pub fn img_xpm_load_from_text(text: str) -> wlood.examples.labwc.src.img.img.Lab
             if lb[li] == 32 && lb[li + 1] == 99 && lb[li + 2] == 32 {
                 let rest = str.from_utf8_lossy(lb[li + 3 ..]).trim().clone()
                 let spec = rest.split(" ")[0].clone()
-                let (ok2, argb) = parse_color(spec.clone())
+                let (ok2, argb) = parse_color(spec)
                 if ok2 {
                     color = argb
                     found = true
@@ -256,16 +256,16 @@ pub fn img_xpm_load_from_text(text: str) -> wlood.examples.labwc.src.img.img.Lab
 }
 
 test "labwc img_xpm: header/cmap/body parse + color scales" {
-    let (ok1, c1) = parse_color("#f00".clone())
+    let (ok1, c1) = parse_color("#f00")
     assert ok1 && c1 == 0xffff0000u32
-    let (ok2, c2) = parse_color("#00ff00".clone())
+    let (ok2, c2) = parse_color("#00ff00")
     assert ok2 && c2 == 0xff00ff00u32
-    let (ok3, c3) = parse_color("red".clone())
+    let (ok3, c3) = parse_color("red")
     assert ok3 && c3 == 0xffff0000u32
-    let (ok4, _) = parse_color("#zz".clone())
+    let (ok4, _) = parse_color("#zz")
     assert !ok4
     let text = "/* XPM */\nstatic char *x[] = {\n\"2 2 2 1\",\n\"a c #ff0000\",\n\"b c #00ff00\",\n\"ab\",\n\"ba\"\n};\n"
-    let img = img_xpm_load_from_text(text.clone())
+    let img = img_xpm_load_from_text(text)
     assert img.valid && img.w == 2 && img.h == 2
     assert img.pixels[0] == 0xffff0000u32 && img.pixels[1] == 0xff00ff00u32
     assert img.pixels[2] == 0xff00ff00u32 && img.pixels[3] == 0xffff0000u32

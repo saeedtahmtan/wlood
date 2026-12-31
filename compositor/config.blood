@@ -113,7 +113,7 @@ pub struct FontCfg {
 }
 
 fn font_default(place: str) -> FontCfg {
-    FontCfg { place: place.clone(), name: "IBM Plex Sans".clone(), size: 10.0, slant: "normal".clone(), weight: "normal".clone() }
+    FontCfg { place: place.clone(), name: "IBM Plex Sans", size: 10.0, slant: "normal", weight: "normal" }
 }
 
 /// Font for a labwc place (ActiveWindow/InactiveWindow/
@@ -246,68 +246,68 @@ pub fn single_action(kind: ActionKind, arg_num: i64, arg_str: str) -> Vec<Action
 
 fn default_mousebinds() -> Vec<Mousebind> {
     let binds: Vec<Mousebind> = std.Vec.new()
-    binds.push(Mousebind { context: "Border".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Border".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Border".clone(), button: "Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Resize, 0, "".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "W-Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "W-Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "W-Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Move, 0, "".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "W-Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "W-Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Frame".clone(), button: "W-Right".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Resize, 0, "".clone()) })
-    binds.push(Mousebind { context: "Titlebar".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Titlebar".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Titlebar".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Unfocus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Titlebar".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Shade, 0, "".clone()) })
-    binds.push(Mousebind { context: "Titlebar".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Unshade, 0, "".clone()) })
-    binds.push(Mousebind { context: "Titlebar".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Title".clone(), button: "Left".clone(), action: "Drag".clone(), actions: single_action(ActionKind.Move, 0, "".clone()) })
-    binds.push(Mousebind { context: "Title".clone(), button: "Left".clone(), action: "DoubleClick".clone(), actions: single_action(ActionKind.ToggleMaximize, 0, "".clone()) })
-    binds.push(Mousebind { context: "Title".clone(), button: "Right".clone(), action: "Click".clone(), actions: single_action(ActionKind.ShowMenu, 0, "window-menu".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Right".clone(), action: "Click".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "TitleBar".clone(), button: "Right".clone(), action: "Click".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Close".clone(), button: "Left".clone(), action: "Click".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
-    binds.push(Mousebind { context: "Iconify".clone(), button: "Left".clone(), action: "Click".clone(), actions: single_action(ActionKind.Iconify, 0, "".clone()) })
-    binds.push(Mousebind { context: "Maximize".clone(), button: "Left".clone(), action: "Click".clone(), actions: single_action(ActionKind.ToggleMaximize, 0, "".clone()) })
-    binds.push(Mousebind { context: "Root".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "root-menu".clone()) })
-    binds.push(Mousebind { context: "Root".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "root-menu".clone()) })
-    binds.push(Mousebind { context: "Root".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.ShowMenu, 0, "client-list-menu".clone()) })
-    binds.push(Mousebind { context: "Root".clone(), button: "Up".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.GoToDesktop, 0, "left".clone()) })
-    binds.push(Mousebind { context: "Root".clone(), button: "Down".clone(), action: "Scroll".clone(), actions: single_action(ActionKind.GoToDesktop, 0, "right".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Left".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Right".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.Focus, 0, "".clone()) })
-    binds.push(Mousebind { context: "Client".clone(), button: "Middle".clone(), action: "Press".clone(), actions: single_action(ActionKind.Raise, 0, "".clone()) })
+    binds.push(Mousebind { context: "Border", button: "Left", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Border", button: "Left", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Border", button: "Left", action: "Drag", actions: single_action(ActionKind.Resize, 0, "") })
+    binds.push(Mousebind { context: "Frame", button: "W-Left", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Frame", button: "W-Left", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Frame", button: "W-Left", action: "Drag", actions: single_action(ActionKind.Move, 0, "") })
+    binds.push(Mousebind { context: "Frame", button: "W-Right", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Frame", button: "W-Right", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Frame", button: "W-Right", action: "Drag", actions: single_action(ActionKind.Resize, 0, "") })
+    binds.push(Mousebind { context: "Titlebar", button: "Left", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Titlebar", button: "Left", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Titlebar", button: "Up", action: "Scroll", actions: single_action(ActionKind.Unfocus, 0, "") })
+    binds.push(Mousebind { context: "Titlebar", button: "Up", action: "Scroll", actions: single_action(ActionKind.Shade, 0, "") })
+    binds.push(Mousebind { context: "Titlebar", button: "Down", action: "Scroll", actions: single_action(ActionKind.Unshade, 0, "") })
+    binds.push(Mousebind { context: "Titlebar", button: "Down", action: "Scroll", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Title", button: "Left", action: "Drag", actions: single_action(ActionKind.Move, 0, "") })
+    binds.push(Mousebind { context: "Title", button: "Left", action: "DoubleClick", actions: single_action(ActionKind.ToggleMaximize, 0, "") })
+    binds.push(Mousebind { context: "Title", button: "Right", action: "Click", actions: single_action(ActionKind.ShowMenu, 0, "window-menu") })
+    binds.push(Mousebind { context: "TitleBar", button: "Right", action: "Click", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "TitleBar", button: "Right", action: "Click", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Close", button: "Left", action: "Click", actions: single_action(ActionKind.CloseWindow, 0, "") })
+    binds.push(Mousebind { context: "Iconify", button: "Left", action: "Click", actions: single_action(ActionKind.Iconify, 0, "") })
+    binds.push(Mousebind { context: "Maximize", button: "Left", action: "Click", actions: single_action(ActionKind.ToggleMaximize, 0, "") })
+    binds.push(Mousebind { context: "Root", button: "Left", action: "Press", actions: single_action(ActionKind.ShowMenu, 0, "root-menu") })
+    binds.push(Mousebind { context: "Root", button: "Right", action: "Press", actions: single_action(ActionKind.ShowMenu, 0, "root-menu") })
+    binds.push(Mousebind { context: "Root", button: "Middle", action: "Press", actions: single_action(ActionKind.ShowMenu, 0, "client-list-menu") })
+    binds.push(Mousebind { context: "Root", button: "Up", action: "Scroll", actions: single_action(ActionKind.GoToDesktop, 0, "left") })
+    binds.push(Mousebind { context: "Root", button: "Down", action: "Scroll", actions: single_action(ActionKind.GoToDesktop, 0, "right") })
+    binds.push(Mousebind { context: "Client", button: "Left", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Client", button: "Left", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Client", button: "Right", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Client", button: "Right", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
+    binds.push(Mousebind { context: "Client", button: "Middle", action: "Press", actions: single_action(ActionKind.Focus, 0, "") })
+    binds.push(Mousebind { context: "Client", button: "Middle", action: "Press", actions: single_action(ActionKind.Raise, 0, "") })
     binds
 }
 
 /// labwc-ish defaults (4 desktops, plain border radius 8).
 pub fn default_config() -> Config {
     let desktops: Vec<str> = std.Vec.new()
-    desktops.push("1".clone())
-    desktops.push("2".clone())
-    desktops.push("3".clone())
-    desktops.push("4".clone())
+    desktops.push("1")
+    desktops.push("2")
+    desktops.push("3")
+    desktops.push("4")
     let binds: Vec<Keybind> = std.Vec.new()
-    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "Tab".clone(), actions: single_action(ActionKind.NextWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT | MOD_SHIFT, key: "Tab".clone(), actions: single_action(ActionKind.PrevWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "q".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "F4".clone(), actions: single_action(ActionKind.CloseWindow, 0, "".clone()) })
-    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_SUPER, key: "Return".clone(), actions: single_action(ActionKind.Execute, 0, "foot".clone()) })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "Tab", actions: single_action(ActionKind.NextWindow, 0, "") })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT | MOD_SHIFT, key: "Tab", actions: single_action(ActionKind.PrevWindow, 0, "") })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "q", actions: single_action(ActionKind.CloseWindow, 0, "") })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_ALT, key: "F4", actions: single_action(ActionKind.CloseWindow, 0, "") })
+    binds.push(Keybind { allow_when_locked: false, on_release: false, mods: MOD_SUPER, key: "Return", actions: single_action(ActionKind.Execute, 0, "foot") })
     let fonts: Vec<FontCfg> = std.Vec.new()
-    fonts.push(font_default("ActiveWindow".clone()))
-    fonts.push(font_default("InactiveWindow".clone()))
-    fonts.push(font_default("MenuItem".clone()))
-    fonts.push(font_default("OnScreenDisplay".clone()))
+    fonts.push(font_default("ActiveWindow"))
+    fonts.push(font_default("InactiveWindow"))
+    fonts.push(font_default("MenuItem"))
+    fonts.push(font_default("OnScreenDisplay"))
     Config {
         border_width: 1, titlebar_height: 28, corner_radius: 8, resize_minimum_area: 8, hide_maximized_titlebar: false, resize_corner_range: -1, button_width: 26, button_height: 26, button_spacing: 0, titlebar_padding_width: 0, shadows_enabled: false, shadows_on_tiled: false, shadow_size_active: 60, shadow_size_inactive: 40, gap: 0,
-        placement_policy: "cascade".clone(),
+        placement_policy: "cascade",
         cascade_x: 32, cascade_y: 32,
         desktops, keybinds: binds, rules: std.Vec.new(), window_rules: std.Vec.new(), regions: std.Vec.new(), regions_drop_indicator: false, region_drop_indicator_width: 90, region_drop_indicator_height: 60,
         mousebinds: default_mousebinds(), fonts,
-        titlebar_layout: "icon:iconify,max,close".clone(),
+        titlebar_layout: "icon:iconify,max,close",
         // labwc Clearlooks themerc defaults
         titlebar_active_bg: 0xe1dedb,
         titlebar_inactive_bg: 0xf6f5f4,
@@ -317,11 +317,11 @@ pub fn default_config() -> Config {
         border_color_inactive: 0xaaaaaa,
         screen_edge_strength: 20,
         window_edge_strength: 20,
-        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, usable_area_overrides: std.Vec.new(), error_command: "labnag --message 'Config errors detected' --button-dismiss 'Close' --layer overlay --timeout 0 --detailed-message".clone(), workspace_popuptime_ms: 1000, ws_osd_box_w: 20, ws_osd_box_h: 20, ws_osd_box_border_width: 2, mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, switcher_osd_width: 600, switcher_osd_width_is_percent: false, switcher_osd_padding: 4, switcher_item_padding_x: 10, switcher_item_padding_y: 1, switcher_item_active_border_width: 2, switcher_item_icon_size: -1, switcher_fields: std.Vec.new(), switcher_osd_style: 0, switcher_thumb_max_width: 80, switcher_thumb_max_width_is_percent: true, switcher_thumb_padding: 4, switcher_thumb_item_width: 300, switcher_thumb_item_height: 250, switcher_thumb_item_padding: 10, switcher_thumb_item_active_border_width: 2, switcher_thumb_item_icon_size: 60, switcher_thumb_label_format: "%T".clone(), window_switcher_unshade: true, window_switcher_workspace_filter: 1,
+        unsnap_threshold: 20, snap_edge_range_inner: 10, snap_edge_range_outer: 10, snap_edge_corner_range: 50, snap_top_maximize: true, usable_area_overrides: std.Vec.new(), error_command: "labnag --message 'Config errors detected' --button-dismiss 'Close' --layer overlay --timeout 0 --detailed-message", workspace_popuptime_ms: 1000, ws_osd_box_w: 20, ws_osd_box_h: 20, ws_osd_box_border_width: 2, mag_width: 400, mag_height: 400, mag_scale: 2.0, mag_increment: 0.2, mag_filter: true, mag_border_width: 1, mag_border_color: 0xff0000, snap_overlay_enabled: true, snap_overlay_on_top: false, snap_overlay_delay_inner: 500, snap_overlay_delay_outer: 500, xdg_shell_server_side_deco: true, window_switcher_order: 0, switcher_osd_width: 600, switcher_osd_width_is_percent: false, switcher_osd_padding: 4, switcher_item_padding_x: 10, switcher_item_padding_y: 1, switcher_item_active_border_width: 2, switcher_item_icon_size: -1, switcher_fields: std.Vec.new(), switcher_osd_style: 0, switcher_thumb_max_width: 80, switcher_thumb_max_width_is_percent: true, switcher_thumb_padding: 4, switcher_thumb_item_width: 300, switcher_thumb_item_height: 250, switcher_thumb_item_padding: 10, switcher_thumb_item_active_border_width: 2, switcher_thumb_item_icon_size: 60, switcher_thumb_label_format: "%T", window_switcher_unshade: true, window_switcher_workspace_filter: 1,
         unmaximize_threshold: 150,
         auto_raise: true,
         raise_on_focus_delay_ms: 0,
-        focus_model: "ClickToFocus".clone(),
+        focus_model: "ClickToFocus",
     }
 }
 
@@ -652,7 +652,7 @@ pub fn parse_config(data: [u8]) -> (Config, u64) {
                 continue
             }
             let arg_num = 0i64
-            let arg_str = "".clone()
+            let arg_str = ""
             if starts.len() >= 4 {
                 let (ra, rb) = trim_bounds(line, starts[3], line.len())
                 arg_str = tok_str(line[ra .. rb])
@@ -745,7 +745,7 @@ fn actions_from_json(v: wlood.compositor.json.Value) -> Vec<ActionCall> {
         let name = wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "name"))
         let kind = action_from_name(name)
         let arg_num = 0i64
-        let arg_str = "".clone()
+        let arg_str = ""
         if wlood.compositor.json.has(item.clone(), "desktop") {
             arg_num = wlood.compositor.json.as_i64(wlood.compositor.json.get(item.clone(), "desktop"))
         }
@@ -808,7 +808,7 @@ fn theme_file_of(th: wlood.compositor.json.Value) -> str {
     if wlood.compositor.json.has(th.clone(), "themerc") {
         return wlood.compositor.json.as_str(wlood.compositor.json.get(th.clone(), "themerc"))
     }
-    "".clone()
+    ""
 }
 
 fn col_of(c: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
@@ -855,7 +855,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(core.clone(), "decoration") {
             let deco = wlood.compositor.json.as_str(wlood.compositor.json.get(core.clone(), "decoration"))
-            cfg.xdg_shell_server_side_deco = !wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(deco.clone(), "client".clone())
+            cfg.xdg_shell_server_side_deco = !wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(deco.clone(), "client")
         }
         if wlood.compositor.json.has(core.clone(), "raiseOnFocusDelay") {
             let rd = wlood.compositor.json.as_i64(wlood.compositor.json.get(core.clone(), "raiseOnFocusDelay"))
@@ -877,12 +877,12 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
             cfg.button_width = thm.window_button_width
             cfg.button_height = thm.window_button_height
             cfg.button_spacing = thm.window_button_spacing
-            cfg.border_color = pack_rgb(col_of(thm.window[1u64].border_color.clone()))
-            cfg.border_color_inactive = pack_rgb(col_of(thm.window[0u64].border_color.clone()))
-            cfg.titlebar_active_bg = pack_rgb(col_of(thm.window[1u64].title_bg.color.clone()))
-            cfg.titlebar_inactive_bg = pack_rgb(col_of(thm.window[0u64].title_bg.color.clone()))
-            cfg.titlebar_active_text = pack_rgb(col_of(thm.window[1u64].label_text_color.clone()))
-            cfg.titlebar_inactive_text = pack_rgb(col_of(thm.window[0u64].label_text_color.clone()))
+            cfg.border_color = pack_rgb(col_of(thm.window[1u64].border_color))
+            cfg.border_color_inactive = pack_rgb(col_of(thm.window[0u64].border_color))
+            cfg.titlebar_active_bg = pack_rgb(col_of(thm.window[1u64].title_bg.color))
+            cfg.titlebar_inactive_bg = pack_rgb(col_of(thm.window[0u64].title_bg.color))
+            cfg.titlebar_active_text = pack_rgb(col_of(thm.window[1u64].label_text_color))
+            cfg.titlebar_inactive_text = pack_rgb(col_of(thm.window[0u64].label_text_color))
             cfg.shadow_size_active = thm.window[1u64].shadow_size
             cfg.shadow_size_inactive = thm.window[0u64].shadow_size
             cfg.titlebar_height = titlebar_height_of(th.clone(), thm.window_button_height + 2 * thm.window_titlebar_padding_height + 2 * thm.border_width)
@@ -896,9 +896,9 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(th.clone(), "maximizedDecoration") {
             let md = wlood.compositor.json.as_str(wlood.compositor.json.get(th.clone(), "maximizedDecoration"))
-            if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(md.clone(), "none".clone()) {
+            if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(md.clone(), "none") {
                 cfg.hide_maximized_titlebar = true
-            } else if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(md.clone(), "titlebar".clone()) {
+            } else if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(md.clone(), "titlebar") {
                 cfg.hide_maximized_titlebar = false
             }
         }
@@ -1005,7 +1005,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         let ws = wlood.compositor.json.get(get.clone(), "windowSwitcher")
         if wlood.compositor.json.has(ws.clone(), "order") {
             let ord = wlood.compositor.json.as_str(wlood.compositor.json.get(ws.clone(), "order"))
-            if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(ord.clone(), "age".clone()) {
+            if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(ord.clone(), "age") {
                 cfg.window_switcher_order = 1
             } else {
                 cfg.window_switcher_order = 0
@@ -1016,7 +1016,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(ws.clone(), "style") {
             let sty = wlood.compositor.json.as_str(wlood.compositor.json.get(ws.clone(), "style"))
-            cfg.switcher_osd_style = if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(sty.clone(), "thumbnail".clone()) { 1 } else { 0 }
+            cfg.switcher_osd_style = if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(sty.clone(), "thumbnail") { 1 } else { 0 }
         }
         if wlood.compositor.json.has(ws.clone(), "thumbnailLabelFormat") {
             cfg.switcher_thumb_label_format = wlood.compositor.json.as_str(wlood.compositor.json.get(ws.clone(), "thumbnailLabelFormat"))
@@ -1048,7 +1048,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
             for item in fl.arr.view_of() {
                 let field = wlood.examples.labwc.src.cycle.osd_field.new_field(wlood.examples.labwc.src.cycle.osd_field.LAB_FIELD_NONE, 0)
                 if wlood.compositor.json.has(item.clone(), "content") {
-                    let (f2, _okc) = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_arg_from_xml_node(field.clone(), "content".clone(), wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "content")))
+                    let (f2, _okc) = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_arg_from_xml_node(field.clone(), "content", wlood.compositor.json.as_str(wlood.compositor.json.get(item.clone(), "content")))
                     field = f2
                 }
                 if wlood.compositor.json.has(item.clone(), "format") {
@@ -1058,7 +1058,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
                     let wv = wlood.compositor.json.get(item.clone(), "width")
                     let wstr = wlood.compositor.json.as_str(wv.clone())
                     if wstr.len() > 0 {
-                        let (f3, _okw) = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_arg_from_xml_node(field.clone(), "width".clone(), wstr.clone())
+                        let (f3, _okw) = wlood.examples.labwc.src.cycle.osd_field.cycle_osd_field_arg_from_xml_node(field.clone(), "width", wstr.clone())
                         field = f3
                     } else {
                         field.width = wlood.compositor.json.as_i64(wv.clone())
@@ -1071,7 +1071,7 @@ pub fn parse_config_json(data: [u8]) -> (Config, u64, bool) {
         }
         if wlood.compositor.json.has(ws.clone(), "workspace") {
             let wsf = wlood.compositor.json.as_str(wlood.compositor.json.get(ws.clone(), "workspace"))
-            cfg.window_switcher_workspace_filter = if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(wsf.clone(), "all".clone()) { 0 } else { 1 }
+            cfg.window_switcher_workspace_filter = if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(wsf.clone(), "all") { 0 } else { 1 }
         }
     }
     if wlood.compositor.json.has(get.clone(), "magnifier") {
@@ -1339,15 +1339,15 @@ test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when 
     assert cfg.titlebar_active_bg == 0x112233
     assert cfg.titlebar_inactive_bg == 0x445566
     assert cfg.titlebar_active_text == 0xffffff
-    let f = font_for(cfg.clone(), "ActiveWindow".clone())
+    let f = font_for(cfg.clone(), "ActiveWindow")
     assert f.name == "serif" && f.size == 13.0 && f.slant == "italic" && f.weight == "bold"
-    let f2 = font_for(cfg.clone(), "MenuItem".clone())
+    let f2 = font_for(cfg.clone(), "MenuItem")
     assert f2.name == "IBM Plex Sans" && f2.size == 10.0
     assert cfg.desktops.len() == 2 && cfg.cascade_x == 40 && cfg.cascade_y == 24
     assert cfg.keybinds.len() == 2
-    let bi = find_bind(cfg.clone(), MOD_ALT, "Tab".clone())
+    let bi = find_bind(cfg.clone(), MOD_ALT, "Tab")
     assert bi >= 0 && cfg.keybinds[bi.to_u64()].actions[0].kind is ActionKind.NextWindow
-    let wi = find_bind(cfg.clone(), MOD_SUPER, "1".clone())
+    let wi = find_bind(cfg.clone(), MOD_SUPER, "1")
     assert wi >= 0 && cfg.keybinds[wi.to_u64()].actions[0].arg_num == 1
     assert cfg.mousebinds.len() == 1 && cfg.mousebinds[0].context == "TitleBar" && cfg.mousebinds[0].actions[0].kind is ActionKind.Move
     assert cfg.window_rules.len() == 2 && cfg.window_rules[0].server_decoration == wlood.examples.labwc.src.window_rules.LAB_PROP_FALSE && cfg.window_rules[1].match_once && cfg.window_rules[1].server_decoration == wlood.examples.labwc.src.window_rules.LAB_PROP_UNSET
@@ -1364,7 +1364,7 @@ test "config json: labwc-mapped theme/fonts/keybinds/mouse/rules, defaults when 
 test "config: defaults, settings, desktops, keybinds, bad lines counted" {
     let cfg = default_config()
     assert cfg.border_width == 1 && cfg.corner_radius == 8 && cfg.desktops.len() == 4
-    assert find_bind(cfg, MOD_ALT, "Tab".clone()) >= 0
+    assert find_bind(cfg, MOD_ALT, "Tab") >= 0
     let (m, k) = parse_keybind_spec(b"C-A-Delete")
     assert m == (MOD_CTRL | MOD_ALT) && k == "Delete"
     let (m2, k2) = parse_keybind_spec(b"F4")
@@ -1374,13 +1374,13 @@ test "config: defaults, settings, desktops, keybinds, bad lines counted" {
     assert errs == 2
     assert cfg2.border_width == 6 && cfg2.titlebar_height == 32 && cfg2.corner_radius == 12 && cfg2.gap == 2
     assert cfg2.desktops.len() == 3 && cfg2.desktops[1] == "Web"
-    let bi = find_bind(cfg2, MOD_ALT, "q".clone())
+    let bi = find_bind(cfg2, MOD_ALT, "q")
     assert bi >= 0 && cfg2.keybinds[bi.to_u64()].actions[0].kind is ActionKind.CloseWindow
-    let wi = find_bind(cfg2, MOD_SUPER, "1".clone())
+    let wi = find_bind(cfg2, MOD_SUPER, "1")
     assert wi >= 0 && cfg2.keybinds[wi.to_u64()].actions[0].arg_num == 1
-    let ei = find_bind(cfg2, MOD_SUPER, "Return".clone())
+    let ei = find_bind(cfg2, MOD_SUPER, "Return")
     assert ei >= 0 && cfg2.keybinds[ei.to_u64()].actions[0].arg_str == "foot -e sh"
-    assert find_bind(cfg2, MOD_ALT, "x".clone()) == -1
+    assert find_bind(cfg2, MOD_ALT, "x") == -1
     // rules + cascade + labwc action names
     let text2 = b"cascade.x: 40\ncascade.y: 24\nrule firefox desktop=2 maximized=no decorations=no position=10,20\nrule term maximized=yes\nkeybind A-Up SnapToEdge top\nkeybind A-F4 Kill\n"
     let (cfg3, errs3) = parse_config(text2)
@@ -1388,8 +1388,8 @@ test "config: defaults, settings, desktops, keybinds, bad lines counted" {
     assert cfg3.cascade_x == 40 && cfg3.cascade_y == 24 && cfg3.rules.len() == 2
     assert cfg3.rules[0].app_id == "firefox" && cfg3.rules[0].desktop == 2 && !cfg3.rules[0].decorations && cfg3.rules[0].has_position && cfg3.rules[0].x == 10
     assert cfg3.rules[1].maximized && cfg3.rules[1].has_maximized
-    let si = find_bind(cfg3, MOD_ALT, "Up".clone())
+    let si = find_bind(cfg3, MOD_ALT, "Up")
     assert si >= 0 && cfg3.keybinds[si.to_u64()].actions[0].kind is ActionKind.SnapToEdge && cfg3.keybinds[si.to_u64()].actions[0].arg_str == "top"
-    let ki = find_bind(cfg3, MOD_ALT, "F4".clone())
+    let ki = find_bind(cfg3, MOD_ALT, "F4")
     assert ki >= 0 && cfg3.keybinds[ki.to_u64()].actions[0].kind is ActionKind.Kill
 }

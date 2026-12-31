@@ -56,7 +56,7 @@ pub fn match_family(family: str, weight: i32, slant: i32) -> (str, u64) needs { 
     let fam: [u8] = family
     let n = Fontconfig.match_file(fam, weight, slant, mut std.buf.view_of_mut(mut out))
     if n == 0 {
-        return ("".clone(), 0)
+        return ("", 0)
     }
     let view = std.buf.view_of(out)
     let end = 0u64
@@ -74,12 +74,12 @@ pub fn load_face(lib: u64, family: str, weight_name: str, slant_name: str, size_
     let slant = if slant_name == "italic" || slant_name == "oblique" { 110 } else { 100 }
     let (file, idx1) = match_family(family.clone(), weight, slant)
     let (path, index) = if idx1 == 0 && family != "sans" {
-        match_family("sans".clone(), weight, slant)
+        match_family("sans", weight, slant)
     } else {
         (file, idx1)
     }
     if idx1 == 0 && path == "" {
-        return Face { file: "".clone(), index: 0, size_px, handle: 0, glyphs: std.Vec.new() }
+        return Face { file: "", index: 0, size_px, handle: 0, glyphs: std.Vec.new() }
     }
     let face_index = if index == 0 { 0u64 } else { index - 1 }
     let path_bytes: [u8] = path
@@ -187,12 +187,12 @@ pub fn free_face(mut face: Face) needs { Freetype } {
 
 test "font: fontconfig resolves IBM Plex Sans, freetype rasterizes a glyph" {
     provide { Fontconfig, Freetype } {
-        let (file, idx1) = match_family("IBM Plex Sans".clone(), 80, 100)
+        let (file, idx1) = match_family("IBM Plex Sans", 80, 100)
         if idx1 > 0 {
             assert file.contains("IBMPlexSans")
             let lib = Freetype.init()
             assert lib != 0
-            let face = load_face(lib, "IBM Plex Sans".clone(), "normal".clone(), "normal".clone(), 16)
+            let face = load_face(lib, "IBM Plex Sans", "normal", "normal", 16)
             assert face.handle != 0
             let f = face
             let g = glyph_for(mut f, 65)
@@ -204,7 +204,7 @@ test "font: fontconfig resolves IBM Plex Sans, freetype rasterizes a glyph" {
                 }
             }
             assert any
-            assert text_width(mut f, "Hello".clone()) > 0
+            assert text_width(mut f, "Hello") > 0
             let euro: Vec<u8> = std.Vec.new()
             for b in [97u8, 226u8, 130u8, 172u8] {
                 euro.push(b)
@@ -213,7 +213,7 @@ test "font: fontconfig resolves IBM Plex Sans, freetype rasterizes a glyph" {
             free_face(mut f)
             Freetype.done(lib)
         }
-        let (missing, _) = match_family("sans".clone(), 80, 100)
+        let (missing, _) = match_family("sans", 80, 100)
         let _ = missing
     }
 }

@@ -47,7 +47,7 @@ pub struct State {
 
 pub fn default_state() -> State {
     State {
-        surrounding_text: "".clone(),
+        surrounding_text: "",
         surrounding_cursor: 0, surrounding_anchor: 0,
         text_change_cause: 0,
         content_hint: 0, content_purpose: 0,
@@ -84,7 +84,7 @@ pub struct TextInputEvent {
 fn make_event(kind: u32, surface_id: u64, serial: u32) -> TextInputEvent {
     TextInputEvent {
         kind, surface_id, serial,
-        text: "".clone(),
+        text: "",
         cursor_begin: 0, cursor_end: 0,
         before_length: 0, after_length: 0,
     }
@@ -276,7 +276,7 @@ pub fn send_delete_surrounding_text(mut ti: TextInput, before_length: u32, after
     if ti.destroyed {
         return
     }
-    ti.events.push(TextInputEvent { kind: EV_DELETE_SURROUNDING, surface_id: ti.focused_surface_id, serial: ti.current_serial, text: "".clone(), cursor_begin: 0, cursor_end: 0, before_length: before_length, after_length: after_length })
+    ti.events.push(TextInputEvent { kind: EV_DELETE_SURROUNDING, surface_id: ti.focused_surface_id, serial: ti.current_serial, text: "", cursor_begin: 0, cursor_end: 0, before_length: before_length, after_length: after_length })
 }
 
 /// wlr_text_input_v3_send_done: carries current_serial.
@@ -322,7 +322,7 @@ test "text input v3: enable/commit/disable lifecycle and enter/leave" {
     assert send_enter(mut ti, 55)
     assert !send_enter(mut ti, 56)
     enable(mut ti)
-    set_surrounding_text(mut ti, "héllo".clone(), 5, 5)
+    set_surrounding_text(mut ti, "héllo", 5, 5)
     set_content_type(mut ti, 1, 0)
     set_cursor_rectangle(mut ti, 10, 20, 30, 40)
     assert commit(mut ti) == EV_ENABLE
@@ -330,8 +330,8 @@ test "text input v3: enable/commit/disable lifecycle and enter/leave" {
     assert ti.active_features == (FEATURE_SURROUNDING_TEXT | FEATURE_CONTENT_TYPE | FEATURE_CURSOR_RECTANGLE)
     assert ti.current.surrounding_text == "héllo"
     assert ti.current_serial == 1
-    send_preedit_string(mut ti, "h".clone(), 0, 1)
-    send_commit_string(mut ti, "h".clone())
+    send_preedit_string(mut ti, "h", 0, 1)
+    send_commit_string(mut ti, "h")
     send_delete_surrounding_text(mut ti, 1, 2)
     send_done(mut ti)
     let n = ti.events.len()

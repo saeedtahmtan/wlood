@@ -336,13 +336,13 @@ test "session lock: lifecycle, ordering errors, configure/commit" {
     // unlock before locked, destroy while never finished
     assert unlock_and_destroy(mut mgr, lock) == ERR_INVALID_UNLOCK
     assert client_destroy(mut mgr, lock) == ERR_INVALID_DESTROY
-    let (s1, e1) = get_lock_surface(mut mgr, lock, 100, "HDMI-A-1".clone(), true, false, false)
+    let (s1, e1) = get_lock_surface(mut mgr, lock, 100, "HDMI-A-1", true, false, false)
     assert e1 == -1 && s1 == 0
     // duplicate output for same lock
-    let (_, e2) = get_lock_surface(mut mgr, lock, 101, "HDMI-A-1".clone(), true, false, false)
+    let (_, e2) = get_lock_surface(mut mgr, lock, 101, "HDMI-A-1", true, false, false)
     assert e2 == ERR_DUPLICATE_OUTPUT
     // surface with buffer at creation
-    let (_, e3) = get_lock_surface(mut mgr, lock, 102, "DP-1".clone(), true, true, false)
+    let (_, e3) = get_lock_surface(mut mgr, lock, 102, "DP-1", true, true, false)
     assert e3 == ERR_ALREADY_CONSTRUCTED
     let si = s1.to_u64()
     // null-buffer commit first (C order), then commit-before-ack
@@ -370,19 +370,19 @@ test "session lock: lifecycle, ordering errors, configure/commit" {
 test "session lock: compositor destroy sends finished; output removal drops only its surface" {
     let mgr = new_manager()
     let lock = create_lock(mut mgr)
-    let (a, _) = get_lock_surface(mut mgr, lock, 200, "HDMI-A-1".clone(), true, false, false)
-    let (b, _) = get_lock_surface(mut mgr, lock, 201, "DP-1".clone(), true, false, false)
-    output_removed(mut mgr, "HDMI-A-1".clone())
+    let (a, _) = get_lock_surface(mut mgr, lock, 200, "HDMI-A-1", true, false, false)
+    let (b, _) = get_lock_surface(mut mgr, lock, 201, "DP-1", true, false, false)
+    output_removed(mut mgr, "HDMI-A-1")
     assert mgr.locks[lock].surfaces[a.to_u64()].destroyed
     assert !mgr.locks[lock].surfaces[b.to_u64()].destroyed
     // duplicate check ignores destroyed surfaces: HDMI can re-lock
-    let (_, e) = get_lock_surface(mut mgr, lock, 202, "HDMI-A-1".clone(), true, false, false)
+    let (_, e) = get_lock_surface(mut mgr, lock, 202, "HDMI-A-1", true, false, false)
     assert e == -1
     // compositor-side destroy (deny lock): FINISHED, no UNLOCK
     assert destroy_lock(mut mgr, lock) == -1
     assert mgr.locks[lock].finished_sent && mgr.locks[lock].destroyed
     assert count_kind(mgr, EV_FINISHED) == 1 && count_kind(mgr, EV_UNLOCK) == 0
     // get_lock_surface on inert lock yields an inert record
-    let (s, e2) = get_lock_surface(mut mgr, lock, 203, "HDMI-A-1".clone(), true, false, false)
+    let (s, e2) = get_lock_surface(mut mgr, lock, 203, "HDMI-A-1", true, false, false)
     assert e2 == -1 && mgr.locks[lock].surfaces[s.to_u64()].inert
 }

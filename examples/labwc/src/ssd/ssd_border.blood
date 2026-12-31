@@ -62,17 +62,17 @@ pub fn ssd_border_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Wi
 
 pub fn ssd_border_destroy(mut b: BorderRects) {
     let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
-    b.left = zero.clone()
-    b.right = zero.clone()
-    b.bottom = zero.clone()
-    b.top = zero.clone()
+    b.left = zero
+    b.right = zero
+    b.bottom = zero
+    b.top = zero
     b.enabled = false
 }
 
 test "labwc ssd_border: rounded top shortened, squared full, maximized disabled" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 100, 60, 400, 300)
     let win = wm2.windows[0].clone()
     // corner width = max(8,5)=8; top width = 400-16=384 at x=99+1+8=108? win.x-bw+top_x=100-1+9=108
     let b = ssd_border_create(wm2.clone(), win.clone(), false)
@@ -88,6 +88,6 @@ test "labwc ssd_border: rounded top shortened, squared full, maximized disabled"
     // maximized: border tree disabled
     let win3 = win.clone()
     win3.maximized = true
-    let b3 = ssd_border_update(wm2.clone(), win3.clone(), false)
+    let b3 = ssd_border_update(wm2.clone(), win3, false)
     assert !b3.enabled
 }

@@ -74,7 +74,7 @@ pub fn handle_controller_destroy(mut state: TearingState, surface_id: u64) {
 test "labwc tearing: new object, set hint applies to view, destroy" {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 0, 0, 100, 100)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 0, 0, 100, 100)
     let state = new_state()
     handle_tearing_new_object(mut state, 55, 0)
     assert state.controllers.len() == 1 && state.controllers[0].hint == 0

@@ -278,10 +278,10 @@ pub fn filter_targets(atoms: Vec<u32>, atom_names: Vec<str>) -> (Vec<str>, Vec<u
     while i < atoms.len() {
         let a = atoms[i]
         if a == utf8 {
-            mimes.push("text/plain;charset=utf-8".clone())
+            mimes.push("text/plain;charset=utf-8")
             kept.push(a)
         } else if a == text {
-            mimes.push("text/plain".clone())
+            mimes.push("text/plain")
             kept.push(a)
         } else if a != targets && a != timestamp {
             if name_contains_slash(atom_names, i) {
@@ -412,35 +412,35 @@ test "incoming: incr drain, partial write, targets filter" {
     mgr.focus_present = true
     let idx = create_incoming(mut mgr, 0)
     assert mgr.clipboard.incoming[idx].incoming_window == 800
-    let (si, closed) = source_send(mut mgr, 0, ["text/plain".clone()], [47u32], "text/html".clone(), 33)
+    let (si, closed) = source_send(mut mgr, 0, ["text/plain"], [47u32], "text/html", 33)
     assert si == -1 && closed
-    let (si2, closed2) = source_send(mut mgr, 0, ["text/plain".clone()], [47u32], "text/plain".clone(), 34)
+    let (si2, closed2) = source_send(mut mgr, 0, ["text/plain"], [47u32], "text/plain", 34)
     assert si2 >= 0 && !closed2
     // non-incr data writes through and destroys
-    assert transfer_get_data(mut mgr, 0, idx, 31, [104, 105].clone(), true, 100)
+    assert transfer_get_data(mut mgr, 0, idx, 31, [104, 105], true, 100)
     assert mgr.clipboard.incoming[idx].destroyed
     // INCR: first reply switches mode, chunk partial write rechecks
     let idx2 = create_incoming(mut mgr, 0)
     mgr.clipboard.incoming[idx2].wl_fd = 44
-    assert transfer_get_data(mut mgr, 0, idx2, wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_INCR), [].clone(), true, 100)
+    assert transfer_get_data(mut mgr, 0, idx2, wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_INCR), [], true, 100)
     assert mgr.clipboard.incoming[idx2].incr && !mgr.clipboard.incoming[idx2].destroyed
-    assert get_incr_chunk(mut mgr, 0, idx2, [1, 2, 3, 4].clone(), true)
+    assert get_incr_chunk(mut mgr, 0, idx2, [1, 2, 3, 4], true)
     // budget-limited write via write_property: 4 bytes already
     // flushed fully by the big-budget call -> notify-ready
     assert !mgr.clipboard.incoming[idx2].has_property
     assert !mgr.clipboard.incoming[idx2].destroyed
     // next empty chunk ends the transfer
-    assert get_incr_chunk(mut mgr, 0, idx2, [].clone(), true)
+    assert get_incr_chunk(mut mgr, 0, idx2, [], true)
     assert mgr.clipboard.incoming[idx2].destroyed
     // duplicate chunk while reply held is rejected
     let idx3 = create_incoming(mut mgr, 0)
     mgr.clipboard.incoming[idx3].wl_fd = 45
     mgr.clipboard.incoming[idx3].has_property = true
-    assert !get_incr_chunk(mut mgr, 0, idx3, [9].clone(), true)
+    assert !get_incr_chunk(mut mgr, 0, idx3, [9], true)
     // targets filtering
     let utf8 = wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_UTF8_STRING)
     let targets = wlood.xwayland.selection.selection.atom_value(wlood.xwayland.selection.selection.ATOM_TARGETS)
-    let (mimes, kept) = filter_targets([targets, utf8, 9001, 9002].clone(), ["TARGETS".clone(), "".clone(), "text/html".clone(), "STRING".clone()])
+    let (mimes, kept) = filter_targets([targets, utf8, 9001, 9002], ["TARGETS", "", "text/html", "STRING"])
     assert mimes.len() == 2 && kept.len() == 2 && mimes[1] == "text/html"
 }
 
@@ -458,7 +458,7 @@ test "incoming: notify failures, focus denial, xfixes clearing" {
     assert handle_selection_notify(mut mgr, 0, win, 43, targets) == -3
     // xfixes: external owner -> conversion requested; owner none clears
     mgr.clipboard_source_present = true
-    mgr.clipboard_mimes.push("text/html".clone())
+    mgr.clipboard_mimes.push("text/html")
     assert handle_xfixes_notify(mut mgr, 0, 31337, 555)
     assert mgr.clipboard.owner == 31337 && mgr.convert_targets_requested
     assert handle_xfixes_notify(mut mgr, 0, 0, 556)

@@ -40,7 +40,7 @@ fn image_from_xcursor_image(im: wlood.xcursor.xcursor.Image, id: u64) -> Xcursor
 }
 
 fn cursor_from_images(images: wlood.xcursor.xcursor.Images) -> (bool, Xcursor) {
-    let empty = Xcursor { name: "".clone(), images: std.Vec.new(), total_delay: 0 }
+    let empty = Xcursor { name: "", images: std.Vec.new(), total_delay: 0 }
     if images.images.len() == 0 {
         return (false, empty)
     }
@@ -63,7 +63,7 @@ fn find_cursor(theme: XcursorTheme, name: str) -> (bool, Xcursor) {
             return (true, clone_cursor(c))
         }
     }
-    (false, Xcursor { name: "".clone(), images: std.Vec.new(), total_delay: 0 })
+    (false, Xcursor { name: "", images: std.Vec.new(), total_delay: 0 })
 }
 
 pub fn clone_theme(theme: XcursorTheme) -> XcursorTheme {
@@ -98,7 +98,7 @@ fn clone_buffer(b: wlood.types.buffer.buffer.Buffer) -> wlood.types.buffer.buffe
 
 /// load_default_theme: embedded fallback cursors (cursor_data).
 fn load_default_theme(mut theme: XcursorTheme) {
-    theme.name = "default".clone()
+    theme.name = "default"
     theme.cursors = std.Vec.new()
     let data = wlood.xcursor.cursor_data.cursor_data()
     let id = 100000u64
@@ -127,7 +127,7 @@ fn load_default_theme(mut theme: XcursorTheme) {
 
 /// wlr_xcursor_theme_load (name "" = default).
 pub fn theme_load(name: str, size: i64) -> XcursorTheme needs { std.sys.Fs, std.sys.Host } {
-    let theme_name = if name.len() == 0 { "default".clone() } else { name.clone() }
+    let theme_name = if name.len() == 0 { "default" } else { name.clone() }
     let theme = XcursorTheme { name: theme_name.clone(), size, cursors: std.Vec.new() }
     let all = wlood.xcursor.xcursor.load_theme(theme_name, size)
     for images in all.view_of() {
@@ -168,25 +168,25 @@ pub fn theme_get_cursor(theme: XcursorTheme, name: str) -> (bool, Xcursor) {
     if fallback.len() > 0 {
         return find_cursor(theme, fallback)
     }
-    (false, Xcursor { name: "".clone(), images: std.Vec.new(), total_delay: 0 })
+    (false, Xcursor { name: "", images: std.Vec.new(), total_delay: 0 })
 }
 
 fn fallback_name(name: str) -> str {
     match name {
-        "default" => "left_ptr".clone(),
-        "text" => "xterm".clone(),
-        "pointer" => "hand1".clone(),
-        "wait" => "watch".clone(),
-        "all-scroll" => "grabbing".clone(),
-        "sw-resize" => "bottom_left_corner".clone(),
-        "se-resize" => "bottom_right_corner".clone(),
-        "s-resize" => "bottom_side".clone(),
-        "w-resize" => "left_side".clone(),
-        "e-resize" => "right_side".clone(),
-        "nw-resize" => "top_left_corner".clone(),
-        "ne-resize" => "top_right_corner".clone(),
-        "n-resize" => "top_side".clone(),
-        _ => "".clone(),
+        "default" => "left_ptr",
+        "text" => "xterm",
+        "pointer" => "hand1",
+        "wait" => "watch",
+        "all-scroll" => "grabbing",
+        "sw-resize" => "bottom_left_corner",
+        "se-resize" => "bottom_right_corner",
+        "s-resize" => "bottom_side",
+        "w-resize" => "left_side",
+        "e-resize" => "right_side",
+        "nw-resize" => "top_left_corner",
+        "ne-resize" => "top_right_corner",
+        "n-resize" => "top_side",
+        _ => "",
     }
 }
 
@@ -218,33 +218,33 @@ pub fn frame(cursor: Xcursor, time: u64) -> i64 {
 pub fn get_resize_name(edges: i64) -> str {
     if (edges & 1) != 0 {
         if (edges & 8) != 0 {
-            return "ne-resize".clone()
+            return "ne-resize"
         }
         if (edges & 4) != 0 {
-            return "nw-resize".clone()
+            return "nw-resize"
         }
-        return "n-resize".clone()
+        return "n-resize"
     }
     if (edges & 2) != 0 {
         if (edges & 8) != 0 {
-            return "se-resize".clone()
+            return "se-resize"
         }
         if (edges & 4) != 0 {
-            return "sw-resize".clone()
+            return "sw-resize"
         }
-        return "s-resize".clone()
+        return "s-resize"
     }
     if (edges & 8) != 0 {
-        return "e-resize".clone()
+        return "e-resize"
     }
     if (edges & 4) != 0 {
-        return "w-resize".clone()
+        return "w-resize"
     }
-    "se-resize".clone()
+    "se-resize"
 }
 
 test "wlr_xcursor: default fallback theme, aliases, frame, resize names" {
-    let theme0 = XcursorTheme { name: "x".clone(), size: 24, cursors: std.Vec.new() }
+    let theme0 = XcursorTheme { name: "x", size: 24, cursors: std.Vec.new() }
     load_default_theme(mut theme0)
     assert theme0.name == "default"
     assert theme0.cursors.len() == 26
@@ -256,7 +256,7 @@ test "wlr_xcursor: default fallback theme, aliases, frame, resize names" {
     assert get_resize_name(1 | 8) == "ne-resize"
     assert get_resize_name(0) == "se-resize"
     let anim = Xcursor {
-        name: "anim".clone(), total_delay: 300,
+        name: "anim", total_delay: 300,
         images: std.Vec.new(),
     }
     let imgs: Vec<XcursorImage> = std.Vec.new()

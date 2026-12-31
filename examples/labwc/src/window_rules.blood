@@ -56,11 +56,11 @@ pub struct WindowQuery {
 
 pub fn new_query() -> WindowQuery {
     WindowQuery {
-        identifier: "".clone(), has_identifier: false,
-        title: "".clone(), has_title: false,
+        identifier: "", has_identifier: false,
+        title: "", has_title: false,
         window_type: LAB_WINDOW_TYPE_INVALID,
-        sandbox_engine: "".clone(), has_sandbox_engine: false,
-        sandbox_app_id: "".clone(), has_sandbox_app_id: false,
+        sandbox_engine: "", has_sandbox_engine: false,
+        sandbox_app_id: "", has_sandbox_app_id: false,
         maximized: VIEW_AXIS_INVALID,
         decoration: LAB_SSD_MODE_INVALID,
         shaded: LAB_STATE_UNSPECIFIED,
@@ -69,9 +69,9 @@ pub fn new_query() -> WindowQuery {
         omnipresent: LAB_STATE_UNSPECIFIED,
         fullscreen: LAB_STATE_UNSPECIFIED,
         tiled: 0,
-        tiled_region: "".clone(), has_tiled_region: false,
-        desktop: "".clone(), has_desktop: false,
-        monitor: "".clone(), has_monitor: false,
+        tiled_region: "", has_tiled_region: false,
+        desktop: "", has_desktop: false,
+        monitor: "", has_monitor: false,
     }
 }
 
@@ -100,11 +100,11 @@ pub struct WindowRule {
 
 pub fn new_rule() -> WindowRule {
     WindowRule {
-        identifier: "".clone(), has_identifier: false,
-        title: "".clone(), has_title: false,
+        identifier: "", has_identifier: false,
+        title: "", has_title: false,
         window_type: LAB_WINDOW_TYPE_INVALID,
-        sandbox_engine: "".clone(), has_sandbox_engine: false,
-        sandbox_app_id: "".clone(), has_sandbox_app_id: false,
+        sandbox_engine: "", has_sandbox_engine: false,
+        sandbox_app_id: "", has_sandbox_app_id: false,
         match_once: false,
         event: LAB_WINDOW_RULE_EVENT_ON_FIRST_MAP,
         actions: std.Vec.new(),
@@ -188,7 +188,7 @@ pub fn view_matches_query(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.W
         return false
     }
     if query.has_desktop {
-        let ws_name = "".clone()
+        let ws_name = ""
         if win.desktop >= 0 && win.desktop.to_u64() < wm.cfg.desktops.len() {
             ws_name = wm.cfg.desktops[win.desktop.to_u64()].clone()
         }
@@ -197,7 +197,7 @@ pub fn view_matches_query(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.W
         }
     }
     if query.has_monitor {
-        if !query_str_match(true, query.monitor.clone(), "".clone()) {
+        if !query_str_match(true, query.monitor.clone(), "") {
             return false
         }
     }
@@ -256,28 +256,28 @@ pub fn window_rules_apply(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.W
 }
 
 fn rule_property(rule: WindowRule, property: str) -> i64 {
-    if rule.server_decoration != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "serverDecoration".clone()) {
+    if rule.server_decoration != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "serverDecoration") {
         return rule.server_decoration
     }
-    if rule.skip_taskbar != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "skipTaskbar".clone()) {
+    if rule.skip_taskbar != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "skipTaskbar") {
         return rule.skip_taskbar
     }
-    if rule.skip_window_switcher != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "skipWindowSwitcher".clone()) {
+    if rule.skip_window_switcher != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "skipWindowSwitcher") {
         return rule.skip_window_switcher
     }
-    if rule.ignore_focus_request != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "ignoreFocusRequest".clone()) {
+    if rule.ignore_focus_request != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "ignoreFocusRequest") {
         return rule.ignore_focus_request
     }
-    if rule.ignore_configure_request != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "ignoreConfigureRequest".clone()) {
+    if rule.ignore_configure_request != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "ignoreConfigureRequest") {
         return rule.ignore_configure_request
     }
-    if rule.fixed_position != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "fixedPosition".clone()) {
+    if rule.fixed_position != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "fixedPosition") {
         return rule.fixed_position
     }
-    if rule.icon_prefer_client != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "iconPreferClient".clone()) {
+    if rule.icon_prefer_client != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "iconPreferClient") {
         return rule.icon_prefer_client
     }
-    if rule.allow_always_on_top != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "allowAlwaysOnTop".clone()) {
+    if rule.allow_always_on_top != LAB_PROP_UNSPECIFIED && wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(property.clone(), "allowAlwaysOnTop") {
         return rule.allow_always_on_top
     }
     LAB_PROP_UNSPECIFIED
@@ -303,10 +303,10 @@ pub fn window_rules_get_property(wm: wlood.compositor.wm.Wm, win: wlood.composit
 
 pub fn property_parse(s: str) -> i64 {
     // labwc rcxml property values: yes/no/default(unset)
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "yes".clone()) || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "true".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "yes") || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "true") {
         return LAB_PROP_TRUE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "no".clone()) || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "false".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "no") || wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(s.clone(), "false") {
         return LAB_PROP_FALSE
     }
     LAB_PROP_UNSET
@@ -316,25 +316,25 @@ test "labwc window_rules: glob match, matchOnce, reverse-priority property" {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
     let wm2 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm2, 1, "Doc - Editor".clone(), "code".clone(), 0, 0, 400, 300)
-    wlood.compositor.wm.add_window(mut wm2, 2, "Term".clone(), "foot".clone(), 500, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "Doc - Editor", "code", 0, 0, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 2, "Term", "foot", 500, 0, 400, 300)
     let win1 = wm2.windows[1].clone()
     // identifier glob
     let r1 = new_rule()
-    r1.identifier = "co*".clone()
+    r1.identifier = "co*"
     r1.has_identifier = true
     assert view_matches_rule(wm2.clone(), win1.clone(), r1.clone())
-    r1.identifier = "foot".clone()
+    r1.identifier = "foot"
     assert !view_matches_rule(wm2.clone(), win1.clone(), r1.clone())
     // title glob is case-insensitive (FNM_CASEFOLD in match port)
-    r1.identifier = "".clone()
+    r1.identifier = ""
     r1.has_identifier = false
-    r1.title = "*EDITOR".clone()
+    r1.title = "*EDITOR"
     r1.has_title = true
     assert view_matches_rule(wm2.clone(), win1.clone(), r1.clone())
     // match_once: identifier matches win2 as other instance when query widened
     let r2 = new_rule()
-    r2.identifier = "*o*".clone()
+    r2.identifier = "*o*"
     r2.has_identifier = true
     r2.match_once = true
     // win1 app_id "code" matches *o*; win2 "foot" also matches -> not once
@@ -343,17 +343,17 @@ test "labwc window_rules: glob match, matchOnce, reverse-priority property" {
     assert view_matches_rule(wm2.clone(), win1.clone(), r2.clone())
     // reverse priority: later rule wins for serverDecoration
     let ra = new_rule()
-    ra.identifier = "*".clone()
+    ra.identifier = "*"
     ra.has_identifier = true
     ra.server_decoration = LAB_PROP_FALSE
     let rb = new_rule()
-    rb.identifier = "code".clone()
+    rb.identifier = "code"
     rb.has_identifier = true
     rb.server_decoration = LAB_PROP_UNSET
     wm2.cfg.window_rules.push(ra.clone())
     wm2.cfg.window_rules.push(rb.clone())
-    assert window_rules_get_property(wm2.clone(), win1.clone(), "serverDecoration".clone()) == LAB_PROP_UNSET
-    assert property_parse("no".clone()) == LAB_PROP_FALSE
-    assert property_parse("yes".clone()) == LAB_PROP_TRUE
-    assert property_parse("default".clone()) == LAB_PROP_UNSET
+    assert window_rules_get_property(wm2.clone(), win1.clone(), "serverDecoration") == LAB_PROP_UNSET
+    assert property_parse("no") == LAB_PROP_FALSE
+    assert property_parse("yes") == LAB_PROP_TRUE
+    assert property_parse("default") == LAB_PROP_UNSET
 }

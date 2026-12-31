@@ -125,7 +125,7 @@ fn device_name(handle: u64) -> str needs { wlood.util.libinput.Libinput } {
     let buf = std.buf.filled(256, 0u8)
     let n = wlood.util.libinput.Libinput.device_get_name(handle, mut std.buf.view_of_mut(mut buf))
     if n <= 0 {
-        return "".clone()
+        return ""
     }
     let bv = std.buf.view_of(buf)
     let out: Vec<u8> = std.Vec.new()
@@ -134,7 +134,7 @@ fn device_name(handle: u64) -> str needs { wlood.util.libinput.Libinput } {
         std.Vec.push_byte(mut out, bv[i])
         i = i + 1
     }
-    try { std.text.from_utf8_slice(out.view_of())? } catch { _ => "".clone() }
+    try { std.text.from_utf8_slice(out.view_of())? } catch { _ => "" }
 }
 
 fn add_device(mut b: LibinputBackend, handle: u64) -> u64 needs { wlood.util.libinput.Libinput } {

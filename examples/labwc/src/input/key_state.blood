@@ -77,30 +77,30 @@ pub fn key_state_indicator_toggle(state_in: KeyState) -> KeyState {
 /// modifier_to_name equivalent (wlr modifier bits 0..7).
 pub fn modifier_to_name(modifier: u32) -> str {
     if modifier == 1 {
-        return "S".clone()
+        return "S"
     }
     if modifier == 2 {
-        return "caps".clone()
+        return "caps"
     }
     if modifier == 4 {
-        return "C".clone()
+        return "C"
     }
     if modifier == 8 {
-        return "A".clone()
+        return "A"
     }
     if modifier == 16 {
-        return "numlock".clone()
+        return "numlock"
     }
     if modifier == 32 {
-        return "H".clone()
+        return "H"
     }
     if modifier == 64 {
-        return "W".clone()
+        return "W"
     }
     if modifier == 128 {
-        return "M".clone()
+        return "M"
     }
-    "?".clone()
+    "?"
 }
 
 fn keycode_to_keyname(keycode: u32) -> str {
@@ -134,7 +134,7 @@ fn cat(a: str, b: str) -> str {
 fn set_line(label: str, set: wlood.examples.labwc.src.common.set.LabSet) -> str {
     let out = label.clone()
     for kc in set.values.view_of() {
-        out = cat(cat(cat(cat(out.clone(), keycode_to_keyname(kc)), " (".clone()), itoa(kc.to_i64())), "), ".clone())
+        out = cat(cat(cat(cat(out.clone(), keycode_to_keyname(kc)), " ("), itoa(kc.to_i64())), "), ")
     }
     out.clone()
 }
@@ -170,20 +170,20 @@ pub fn key_state_indicator_lines(state: KeyState, all_modifiers: u32) -> Vec<str
         return lines.clone()
     }
     let (computed, _sent) = key_state_pressed_sent_keycodes(state.clone())
-    lines.push(set_line("pressed=".clone(), computed.pressed.clone()))
-    lines.push(set_line("bound=".clone(), computed.bound.clone()))
-    lines.push(set_line("pressed_sent=".clone(), computed.pressed_sent.clone()))
-    let mods = "modifiers=".clone()
+    lines.push(set_line("pressed=", computed.pressed.clone()))
+    lines.push(set_line("bound=", computed.bound.clone()))
+    lines.push(set_line("pressed_sent=", computed.pressed_sent.clone()))
+    let mods = "modifiers="
     let bit = 0i64
     while bit <= 7 {
         let m = 1u32 << bit.to_u32()
         if (all_modifiers & m) != 0 {
-            mods = cat(cat(mods.clone(), modifier_to_name(m)), ", ".clone())
+            mods = cat(cat(mods.clone(), modifier_to_name(m)), ", ")
         }
         bit = bit + 1
     }
-    mods = cat(cat(mods.clone(), "(".clone()), itoa(all_modifiers.to_i64()))
-    mods = cat(mods.clone(), ")".clone())
+    mods = cat(cat(mods.clone(), "("), itoa(all_modifiers.to_i64()))
+    mods = cat(mods.clone(), ")")
     lines.push(mods)
     lines.clone()
 }
@@ -203,21 +203,21 @@ pub fn init_indicator() -> IndicatorState {
 pub fn update_key_indicator_callback(state: KeyState, all_modifiers: u32) -> Vec<str> {
     let shown = state.clone()
     shown.show_debug_indicator = true
-    key_state_indicator_lines(shown.clone(), all_modifiers)
+    key_state_indicator_lines(shown, all_modifiers)
 }
 
 /// report equivalent: "msg<code>,..." debug print form,
 /// empty when LABWC_DEBUG_KEY_STATE-style reporting is off.
 pub fn report(set: wlood.examples.labwc.src.common.set.LabSet, msg: str, enabled: bool) -> str {
     if !enabled {
-        return "".clone()
+        return ""
     }
     let out = msg.clone()
     for kc in set.values.view_of() {
         out = cat(out.clone(), itoa(kc.to_i64()))
-        out = cat(out.clone(), ",".clone())
+        out = cat(out.clone(), ",")
     }
-    out = cat(out.clone(), "\n".clone())
+    out = cat(out.clone(), "\n")
     out.clone()
 }
 

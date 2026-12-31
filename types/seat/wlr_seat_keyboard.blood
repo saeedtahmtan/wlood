@@ -184,7 +184,7 @@ pub fn enter(mut seat: wlood.types.seat.wlr_seat.Seat, surface_id: u64, move key
     if client_id != 0 && surface_id != 0 {
         let serial = wlood.types.seat.wlr_seat.next_serial(mut seat, client_id)
         let ev = wlood.types.seat.wlr_seat.new_event(wlood.types.seat.wlr_seat.EventKind.KeyboardEnter, client_id, surface_id, serial)
-        ev.keycodes = keycodes.clone()
+        ev.keycodes = keycodes
         events.push(move ev)
         seat.keyboard_state.focused_client_id = client_id
     } else {

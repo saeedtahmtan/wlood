@@ -170,7 +170,7 @@ fn empty_layout(win: wlood.compositor.wm.Window) -> TitlebarLayout {
     let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
     let _ = win
     TitlebarLayout {
-        bar: zero.clone(), corner_left: zero.clone(), corner_right: zero.clone(),
+        bar: zero, corner_left: zero, corner_right: zero,
         corners_enabled: false, buttons: std.Vec.new(),
         offset_left: 0, offset_right: 0, squared: false, visible: false,
         geometry_width: -1,
@@ -259,9 +259,9 @@ pub fn ssd_titlebar_update(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.
 
 pub fn ssd_titlebar_destroy(mut layout: TitlebarLayout) -> TitlebarLayout {
     let zero = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
-    layout.bar = zero.clone()
-    layout.corner_left = zero.clone()
-    layout.corner_right = zero.clone()
+    layout.bar = zero
+    layout.corner_left = zero
+    layout.corner_right = zero
     layout.buttons = std.Vec.new()
     layout.visible = false
     layout.geometry_width = -1
@@ -369,13 +369,13 @@ pub fn ssd_update_hovered_button(layout_in: TitlebarLayout, hovered_index: i64, 
 test "labwc ssd_titlebar: layout parse, buttons from right, visible-count shrink, squared" {
     let wm = wlood.compositor.wm.create_wm(wlood.compositor.config.default_config(), 1920, 1080)
     let wm2 = wm.clone()
-    wlood.compositor.wm.add_window(mut wm2, 1, "One".clone(), "one".clone(), 100, 60, 400, 300)
+    wlood.compositor.wm.add_window(mut wm2, 1, "One", "one", 100, 60, 400, 300)
     let win = wm2.windows[0].clone()
-    let (left, right) = fill_title_layout("icon:iconify,max,close".clone())
+    let (left, right) = fill_title_layout("icon:iconify,max,close")
     assert left.len() == 1 && right.len() == 3
-    let bad = fill_title_layout("nocolon".clone())
+    let bad = fill_title_layout("nocolon")
     assert bad.0.len() == 0 && bad.1.len() == 0
-    let dup = fill_title_layout("close:close".clone())
+    let dup = fill_title_layout("close:close")
     assert dup.0.len() == 1 && dup.1.len() == 0
     let lay = ssd_titlebar_create(wm2.clone(), win.clone())
     assert lay.visible && !lay.squared
@@ -393,12 +393,12 @@ test "labwc ssd_titlebar: layout parse, buttons from right, visible-count shrink
     // tiny window: buttons dropped by update_visible_buttons
     let tiny = win.clone()
     tiny.w = 40
-    let (vl, vr) = update_visible_buttons(wm2.clone(), tiny.clone(), 1, 3)
+    let (vl, vr) = update_visible_buttons(wm2.clone(), tiny, 1, 3)
     assert vl + vr == 1
     // squared via narrow width (< 2*corner_width=16) -> full-width bar
     let tiny2 = win.clone()
     tiny2.w = 10
-    let lay2 = ssd_titlebar_create(wm2.clone(), tiny2.clone())
+    let lay2 = ssd_titlebar_create(wm2.clone(), tiny2)
     assert lay2.squared && !lay2.corners_enabled && lay2.bar.w == 10
     // title offsets with all buttons visible: left 26, right 78
     let (ol, orr) = get_title_offsets(wm2.cfg.clone(), 1, 3)

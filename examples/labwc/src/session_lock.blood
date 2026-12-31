@@ -73,7 +73,7 @@ pub fn update_focus(state_in: SessionLockManager, uid: u64) -> SessionLockManage
 pub fn focus_surface(state_in: SessionLockManager, uid: u64) -> SessionLockManager {
     let state = state_in.clone()
     state.focused_uid = uid
-    state.clone()
+    state
 }
 
 /// refocus_output equivalent: if the destroyed surface was
@@ -123,7 +123,7 @@ pub fn session_lock_destroy(state_in: SessionLockManager) -> SessionLockManager 
     state.has_lock = false
     state.lock_obj = 0
     state.focused_uid = 0
-    state.clone()
+    state
 }
 
 /// handle_lock_unlock equivalent: returns (state, restore
@@ -227,11 +227,11 @@ test "labwc session_lock: accept/reject/replace, unlock restores, destroy stays 
     // abandoned (locked, no lock object) -> replace
     let abandoned = st.clone()
     abandoned.locked = true
-    assert handle_new_session_lock_decision(abandoned.clone()) == 2
+    assert handle_new_session_lock_decision(abandoned) == 2
     // focus first mapped, refocus on destroy of focused
     let st = handle_surface_map(st.clone(), 5)
     assert st.focused_uid == 5
-    let st = handle_surface_destroy(st.clone(), 5, [6u64].clone())
+    let st = handle_surface_destroy(st.clone(), 5, [6u64])
     assert st.focused_uid == 6 && st.surfaces.len() == 1
     let st = handle_surface_destroy(st.clone(), 6, std.Vec.new())
     assert st.focused_uid == 0

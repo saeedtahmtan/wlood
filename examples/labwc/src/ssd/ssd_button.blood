@@ -25,12 +25,12 @@ fn empty_icon_buffer() -> wlood.examples.labwc.src.scaled_buffer.scaled_icon_buf
     wlood.examples.labwc.src.scaled_buffer.scaled_icon_buffer.ScaledIconBuffer {
         scaled_buffer: wlood.examples.labwc.src.scaled_buffer.scaled_buffer.ScaledBuffer {
             scene_node: 0, cache: std.Vec.new(), active_scale: 0.0,
-            width: 0, height: 0, drop_buffer: true, kind: "icon".clone(),
-            img: wlood.examples.labwc.src.img.img.lab_img_copy(wlood.examples.labwc.src.img.img.lab_img_load(0, "".clone())),
+            width: 0, height: 0, drop_buffer: true, kind: "icon",
+            img: wlood.examples.labwc.src.img.img.lab_img_copy(wlood.examples.labwc.src.img.img.lab_img_load(0, "")),
             img_w: 0, img_h: 0,
         },
-        width: 0, height: 0, icon_name: "".clone(), fallback_icon: "".clone(),
-        view_id: 0, view_app_id: "".clone(), view_icon_name: "".clone(),
+        width: 0, height: 0, icon_name: "", fallback_icon: "",
+        view_id: 0, view_app_id: "", view_icon_name: "",
         view_icon_buffers: std.Vec.new(), view_icon_prefer_client: false,
         on_view_gone: false,
     }
@@ -106,16 +106,16 @@ test "labwc ssd_button: attach close button + window icon button" {
         let parts: Vec<SsdButton> = std.Vec.new()
         let reg = wlood.examples.labwc.src.node.new_registry()
         let ddirs: Vec<str> = std.Vec.new()
-        ddirs.push("/usr/share".clone())
+        ddirs.push("/usr/share")
         let tbases: Vec<str> = std.Vec.new()
-        tbases.push("/usr/share/icons".clone())
-        let sfdo = wlood.examples.labwc.src.desktop_entry.desktop_entry_init(ddirs.clone(), tbases.clone(), "hicolor".clone())
+        tbases.push("/usr/share/icons")
+        let sfdo = wlood.examples.labwc.src.desktop_entry.desktop_entry_init(ddirs.clone(), tbases.clone(), "hicolor")
         let noimgs: Vec<(bool, wlood.examples.labwc.src.img.img.LabImg)> = std.Vec.new()
-        let btn = attach_ssd_button(mut s, mut parts, mut reg, s.root, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE, noimgs.clone(), 100, 0, 7, "kitty".clone(), "".clone(), std.Vec.new(), false, sfdo.clone(), 26, 26, "application-x-executable".clone())
+        let btn = attach_ssd_button(mut s, mut parts, mut reg, s.root, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE, noimgs.clone(), 100, 0, 7, "kitty", "", std.Vec.new(), false, sfdo.clone(), 26, 26, "application-x-executable")
         assert btn.node_type == wlood.examples.labwc.src.common.node_type.NODE_BUTTON_CLOSE
         assert parts.len() == 1
         assert wlood.examples.labwc.src.node.node_view_from_node(reg.clone(), btn.node) == 7
-        let icon_btn = attach_ssd_button(mut s, mut parts, mut reg, s.root, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_WINDOW_ICON, noimgs.clone(), 0, 0, 7, "kitty".clone(), "".clone(), std.Vec.new(), false, sfdo.clone(), 26, 26, "application-x-executable".clone())
+        let icon_btn = attach_ssd_button(mut s, mut parts, mut reg, s.root, wlood.examples.labwc.src.common.node_type.NODE_BUTTON_WINDOW_ICON, noimgs.clone(), 0, 0, 7, "kitty", "", std.Vec.new(), false, sfdo.clone(), 26, 26, "application-x-executable")
         assert icon_btn.has_window_icon
         ssd_button_free(mut s, mut parts, mut btn)
         assert parts.len() == 1

@@ -179,12 +179,12 @@ pub fn buf_as_str(s: Buf) -> str {
 
 test "labwc buf: tilde/hex/add/clear" {
     let b = new_buf()
-    buf_add(mut b, "cd ~/".clone())
-    buf_expand_tilde(mut b, "/home/gus".clone())
+    buf_add(mut b, "cd ~/")
+    buf_expand_tilde(mut b, "/home/gus")
     assert buf_as_str(b.clone()) == "cd /home/gus/"
     let b2 = new_buf()
-    buf_add(mut b2, "a~b".clone())
-    buf_expand_tilde(mut b2, "/home/gus".clone())
+    buf_add(mut b2, "a~b")
+    buf_expand_tilde(mut b2, "/home/gus")
     assert buf_as_str(b2.clone()) == "a~b"
     let b4 = new_buf()
     buf_add_hex_color(mut b4, (0.5, 0.25, 0.0, 0.5))
@@ -199,13 +199,13 @@ test "labwc buf: tilde/hex/add/clear" {
 
 test "labwc buf: shell variable expansion" {
     let env: Vec<(str, str)> = std.Vec.new()
-    env.push(("HOME".clone(), "/home/gus".clone()))
+    env.push(("HOME", "/home/gus"))
     let b3in = new_buf()
-    buf_add(mut b3in, "x=".clone())
+    buf_add(mut b3in, "x=")
     buf_add_char(mut b3in, 36)
-    buf_add(mut b3in, "{HOME}/y ".clone())
+    buf_add(mut b3in, "{HOME}/y ")
     buf_add_char(mut b3in, 36)
-    buf_add(mut b3in, "HOME z".clone())
+    buf_add(mut b3in, "HOME z")
     buf_expand_shell_variables(mut b3in, env.clone())
     assert buf_as_str(b3in.clone()) == "x=/home/gus/y /home/gus z"
 }

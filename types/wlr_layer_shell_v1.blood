@@ -588,9 +588,9 @@ pub fn destroy_manager(mut mgr: LayerShell) {
 
 test "layer shell: setters, validation, ack queue, commit lifecycle" {
     let mgr = new_layer_shell()
-    let (idx, err) = create_surface(mut mgr, 1, "HDMI-A-1", LAYER_TOP, "panel".clone(), false)
+    let (idx, err) = create_surface(mut mgr, 1, "HDMI-A-1", LAYER_TOP, "panel", false)
     assert err == -1 && idx == 0
-    let (_, bad) = create_surface(mut mgr, 2, "HDMI-A-1", 9, "x".clone(), false)
+    let (_, bad) = create_surface(mut mgr, 2, "HDMI-A-1", 9, "x", false)
     assert bad == ERR_INVALID_LAYER
     let i = idx.to_u64()
     assert set_anchor(mut mgr, i, ANCHOR_TOP | ANCHOR_LEFT | ANCHOR_RIGHT) == -1
@@ -621,9 +621,9 @@ test "layer shell: arrange anchors, exclusive zones, occupied space" {
     // top panel stretching full width, exclusive 44+margin, then a
     // left dock that must land below the panel (exclusive pass).
     let mgr = new_layer_shell()
-    let (p, _) = create_surface(mut mgr, 1, "DP-1", LAYER_TOP, "panel".clone(), false)
-    let (d, _) = create_surface(mut mgr, 2, "DP-1", LAYER_TOP, "dock".clone(), false)
-    let (c, _) = create_surface(mut mgr, 3, "DP-1", LAYER_TOP, "clock".clone(), false)
+    let (p, _) = create_surface(mut mgr, 1, "DP-1", LAYER_TOP, "panel", false)
+    let (d, _) = create_surface(mut mgr, 2, "DP-1", LAYER_TOP, "dock", false)
+    let (c, _) = create_surface(mut mgr, 3, "DP-1", LAYER_TOP, "clock", false)
     let pi = p.to_u64()
     let di = d.to_u64()
     let ci = c.to_u64()

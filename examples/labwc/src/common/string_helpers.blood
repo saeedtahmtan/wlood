@@ -55,8 +55,8 @@ pub fn string_truncate_at_pattern(s: str, pattern: str) -> str {
 /// str_join(parts, fmt="%s", sep=" "): join formatted parts.
 /// Blood port: parts are already formatted strings.
 pub fn str_join(parts: Vec<str>, sep: str) -> str {
-    let separator = if sep == "" { " ".clone() } else { sep.clone() }
-    let out = "".clone()
+    let separator = if sep == "" { " " } else { sep.clone() }
+    let out = ""
     let first = true
     for part in parts.view_of() {
         if !first {
@@ -131,22 +131,22 @@ pub fn str_space_only(s: str) -> bool {
 }
 
 test "labwc string_helpers: strip/join/endswith/startswith" {
-    assert string_null_or_empty("".clone())
-    assert !string_null_or_empty("x".clone())
-    assert string_strip("  hi there \t".clone()) == "hi there"
-    assert string_strip("".clone()) == ""
-    assert string_truncate_at_pattern("abc.def".clone(), ".".clone()) == "abc"
-    assert string_truncate_at_pattern("abc".clone(), "x".clone()) == "abc"
+    assert string_null_or_empty("")
+    assert !string_null_or_empty("x")
+    assert string_strip("  hi there \t") == "hi there"
+    assert string_strip("") == ""
+    assert string_truncate_at_pattern("abc.def", ".") == "abc"
+    assert string_truncate_at_pattern("abc", "x") == "abc"
     let parts: Vec<str> = std.Vec.new()
-    parts.push("a".clone())
-    parts.push("b".clone())
-    parts.push("c".clone())
-    assert str_join(parts.clone(), ", ".clone()) == "a, b, c"
-    assert str_endswith("hello".clone(), "lo".clone())
-    assert !str_endswith("hello".clone(), "ol".clone())
-    assert str_endswith_ignore_case("hello".clone(), "LO".clone())
-    assert str_starts_with("  #x".clone(), 35, " ".clone())
-    assert !str_starts_with("  #x".clone(), 36, " ".clone())
-    assert str_equal("a".clone(), "a".clone()) && !str_equal("a".clone(), "b".clone())
-    assert str_space_only(" \t ".clone()) && !str_space_only(" a".clone())
+    parts.push("a")
+    parts.push("b")
+    parts.push("c")
+    assert str_join(parts.clone(), ", ") == "a, b, c"
+    assert str_endswith("hello", "lo")
+    assert !str_endswith("hello", "ol")
+    assert str_endswith_ignore_case("hello", "LO")
+    assert str_starts_with("  #x", 35, " ")
+    assert !str_starts_with("  #x", 36, " ")
+    assert str_equal("a", "a") && !str_equal("a", "b")
+    assert str_space_only(" \t ") && !str_space_only(" a")
 }

@@ -88,7 +88,7 @@ pub fn clone_touch(t: Touch) -> Touch {
 pub fn init_touch(id: u64, impl_id: u64, name: str) -> Touch {
     Touch {
         base: wlood.types.wlr_input_device.init_device(id, wlood.types.wlr_input_device.DeviceKind.Touch, name.clone()),
-        impl_id, output_name: "".clone(), width_mm: 0.0, height_mm: 0.0,
+        impl_id, output_name: "", width_mm: 0.0, height_mm: 0.0,
         points: std.Vec.new(), data_id: 0,
     }
 }
@@ -191,7 +191,7 @@ pub fn finish(mut t: Touch) -> Vec<i32> {
         ids.push(pt.touch_id)
     }
     t.points = std.Vec.new()
-    t.output_name = "".clone()
+    t.output_name = ""
     let _done = wlood.types.wlr_input_device.finish(mut t.base)
     ids
 }

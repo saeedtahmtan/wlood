@@ -31,7 +31,7 @@ fn pool_path() -> str needs { std.sys.Host, std.sys.Signals } {
     let runtime = std.sys.Env.var("XDG_RUNTIME_DIR")
     let dir = match runtime {
         .Some(d) => d.clone(),
-        .None => "/tmp".clone(),
+        .None => "/tmp",
     }
     "${dir}/wlood-wl-pool"
 }

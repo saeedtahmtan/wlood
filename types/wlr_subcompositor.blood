@@ -334,7 +334,7 @@ test "subcompositor: place ordering, sync cache, map gating" {
         let surfaces: Vec<wlood.types.wlr_compositor.Surface> = std.Vec.new()
         for id in [1u64, 2, 3] {
             let s = wlood.types.wlr_compositor.new_surface(id)
-            s.role_name = "".clone()
+            s.role_name = ""
             surfaces.push(s)
         }
         let (ok1, a) = get_subsurface(mut sc, surfaces.view_of(), 2, 1)

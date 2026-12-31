@@ -43,73 +43,73 @@ pub const NODE_REGION_DROP_INDICATOR: i64 = 33
 pub const NODE_SSD_ROOT: i64 = 34
 
 pub fn node_type_parse(context: str) -> i64 {
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Close".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Close") {
         return NODE_BUTTON_CLOSE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Maximize".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Maximize") {
         return NODE_BUTTON_MAXIMIZE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Iconify".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Iconify") {
         return NODE_BUTTON_ICONIFY
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "WindowMenu".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "WindowMenu") {
         return NODE_BUTTON_WINDOW_MENU
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Icon".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Icon") {
         return NODE_BUTTON_WINDOW_ICON
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Shade".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Shade") {
         return NODE_BUTTON_SHADE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "AllDesktops".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "AllDesktops") {
         return NODE_BUTTON_OMNIPRESENT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Titlebar".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Titlebar") {
         return NODE_TITLEBAR
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Title".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Title") {
         return NODE_TITLE
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "TLCorner".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "TLCorner") {
         return NODE_CORNER_TOP_LEFT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "TRCorner".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "TRCorner") {
         return NODE_CORNER_TOP_RIGHT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "BRCorner".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "BRCorner") {
         return NODE_CORNER_BOTTOM_RIGHT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "BLCorner".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "BLCorner") {
         return NODE_CORNER_BOTTOM_LEFT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Border".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Border") {
         return NODE_BORDER
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Top".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Top") {
         return NODE_BORDER_TOP
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Right".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Right") {
         return NODE_BORDER_RIGHT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Bottom".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Bottom") {
         return NODE_BORDER_BOTTOM
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Left".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Left") {
         return NODE_BORDER_LEFT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Frame".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Frame") {
         return NODE_FRAME
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Client".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Client") {
         return NODE_CLIENT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Desktop".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Desktop") {
         return NODE_ROOT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Root".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "Root") {
         return NODE_ROOT
     }
-    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "All".clone()) {
+    if wlood.examples.labwc.src.common.buf.buf_eq_ignore_case(context.clone(), "All") {
         return NODE_ALL
     }
     // unknown mouse context (C logs an error)
@@ -180,10 +180,10 @@ pub fn node_type_to_edges(node_type: i64) -> i64 {
 }
 
 test "labwc node_type: parse/contains/edges ranges" {
-    assert node_type_parse("Close".clone()) == NODE_BUTTON_CLOSE
-    assert node_type_parse("titlebar".clone()) == NODE_TITLEBAR
-    assert node_type_parse("Desktop".clone()) == NODE_ROOT
-    assert node_type_parse("bogus".clone()) == NODE_NONE
+    assert node_type_parse("Close") == NODE_BUTTON_CLOSE
+    assert node_type_parse("titlebar") == NODE_TITLEBAR
+    assert node_type_parse("Desktop") == NODE_ROOT
+    assert node_type_parse("bogus") == NODE_NONE
     assert node_type_contains(NODE_BUTTON, NODE_BUTTON_SHADE)
     assert node_type_contains(NODE_TITLEBAR, NODE_BUTTON_CLOSE)
     assert node_type_contains(NODE_TITLE, NODE_TITLEBAR)

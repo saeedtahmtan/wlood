@@ -85,7 +85,7 @@ fn str_bytes(s: str) -> Vec<u8> {
 pub fn move_text(x: i64, y: i64) -> str {
     // "x , y" with labwc spacing (snprintf "%d , %d")
     let bytes = decimal_bytes(x)
-    let bytes = extend_bytes(mut bytes, str_bytes(" , ".clone()))
+    let bytes = extend_bytes(mut bytes, str_bytes(" , "))
     let bytes = extend_bytes(mut bytes, decimal_bytes(y))
     str.from_utf8_lossy(bytes.clone())
 }
@@ -130,7 +130,7 @@ pub fn resize_text(view_w: i64, view_h: i64, base_w: i64, base_h: i64, width_inc
     let wi = if width_inc > 1 { width_inc } else { 1 }
     let hi = if height_inc > 1 { height_inc } else { 1 }
     let bytes = decimal_bytes(dw / wi)
-    let bytes = extend_bytes(mut bytes, str_bytes(" x ".clone()))
+    let bytes = extend_bytes(mut bytes, str_bytes(" x "))
     let bytes = extend_bytes(mut bytes, decimal_bytes(dh / hi))
     str.from_utf8_lossy(bytes.clone())
 }

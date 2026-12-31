@@ -50,7 +50,7 @@ pub fn load(mut mgr: XcursorManager, scale: f64) -> bool needs { std.sys.Fs, std
 pub fn get_xcursor(mgr: XcursorManager, name: str, scale: f64) -> (bool, wlood.xcursor.wlr_xcursor.Xcursor) {
     let idx = find_theme(mgr, scale)
     if idx < 0 {
-        return (false, wlood.xcursor.wlr_xcursor.Xcursor { name: "".clone(), images: std.Vec.new(), total_delay: 0 })
+        return (false, wlood.xcursor.wlr_xcursor.Xcursor { name: "", images: std.Vec.new(), total_delay: 0 })
     }
     wlood.xcursor.wlr_xcursor.theme_get_cursor(wlood.xcursor.wlr_xcursor.clone_theme(mgr.scaled_themes[idx.to_u64()].theme), name.clone())
 }

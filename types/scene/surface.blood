@@ -35,7 +35,7 @@ pub fn preferred_buffer_scale(outputs: [wlood.types.wlr_compositor.SurfaceOutput
 /// get_surface_frame_pacing_output: highest-refresh
 /// non-suspended output name ("" when none).
 pub fn frame_pacing_output(outputs: [wlood.types.wlr_compositor.SurfaceOutput]) -> str {
-    let best = "".clone()
+    let best = ""
     let best_refresh = 0i64
     for o in outputs {
         if !o.suspended && (best.len() == 0 || o.refresh_mhz > best_refresh) {

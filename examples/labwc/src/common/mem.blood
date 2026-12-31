@@ -48,5 +48,5 @@ test "labwc mem: xzalloc/xstrdup semantics" {
     assert xzalloc(0).len() == 0
     let z = xzalloc(4)
     assert z.len() == 4 && z[0] == 0 && z[3] == 0
-    assert xstrdup("abc".clone()) == "abc"
+    assert xstrdup("abc") == "abc"
 }

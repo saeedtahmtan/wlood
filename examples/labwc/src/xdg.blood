@@ -69,7 +69,7 @@ pub fn set_initial_position(wm: wlood.compositor.wm.Wm, id: u64, win_w: i64, win
             let total_w = w + ml + mr
             let total_h = h + mt + mb
             let usable = wlood.compositor.wm.Rect { x: wm.area_x, y: wm.area_y, w: wm.area_w, h: wm.area_h }
-            let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(total_w, total_h, pref.clone(), usable.clone())
+            let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(total_w, total_h, pref, usable)
             return (cx + ml, cy + mt)
         }
     }
@@ -89,7 +89,7 @@ pub fn center_fullscreen_if_needed(wm: wlood.compositor.wm.Wm, win: wlood.compos
         return (win.x, win.y, false)
     }
     let out_box = wlood.compositor.wm.Rect { x: 0, y: 0, w: wm.area_w + 2 * wm.cfg.gap, h: wm.area_h + 2 * wm.cfg.gap }
-    let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(win.w, win.h, out_box.clone(), out_box.clone())
+    let (cx, cy) = wlood.examples.labwc.src.common.box.box_center(win.w, win.h, out_box, out_box)
     let need_bg = !(win.w >= out_box.w && win.w >= out_box.h)
     (cx, cy, need_bg)
 }
@@ -264,7 +264,7 @@ pub fn handle_request_show_window_menu(mut wm: wlood.compositor.wm.Wm, id: u64) 
     if window_index_of(wm.clone(), id) < 0 {
         return false
     }
-    wm.menu_requests.push("window-menu".clone())
+    wm.menu_requests.push("window-menu")
     true
 }
 
@@ -465,8 +465,8 @@ pub fn token_data_create(token: str, created_by_compositor: bool) -> TokenData {
 pub fn handle_xdg_activation_token_destroy(td_in: TokenData) -> TokenData {
     let td = td_in.clone()
     td.destroyed = true
-    td.token = "".clone()
-    td.clone()
+    td.token = ""
+    td
 }
 
 pub fn handle_xdg_activation_new_token() -> bool {
@@ -530,8 +530,8 @@ test "labwc xdg: constrain size, initial pos centered on parent, fullscreen cent
     assert get_root(links.clone(), 1) == 1
     let kids = append_children(links.clone(), 1)
     assert kids.len() == 3
-    assert is_modal_dialog(links.clone(), [3u64].clone(), 3)
-    assert !is_modal_dialog(links.clone(), [3u64].clone(), 2)
+    assert is_modal_dialog(links.clone(), [3u64], 3)
+    assert !is_modal_dialog(links.clone(), [3u64], 2)
     assert set_fullscreen_from_request(false, true, true)
     assert !set_fullscreen_from_request(true, false, true)
     assert xdg_contains_window_type(fwin.clone(), wlood.examples.labwc.src.window_rules.LAB_WINDOW_TYPE_NORMAL)
@@ -545,7 +545,7 @@ test "labwc xdg: constrain size, initial pos centered on parent, fullscreen cent
 fn make_xdg_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "Parent".clone(), "parent".clone(), 100, 100, 400, 300)
-    wlood.compositor.wm.add_window(mut wm, 2, "Child".clone(), "child".clone(), 0, 0, 200, 150)
+    wlood.compositor.wm.add_window(mut wm, 1, "Parent", "parent", 100, 100, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 2, "Child", "child", 0, 0, 200, 150)
     wm.clone()
 }

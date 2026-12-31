@@ -22,33 +22,33 @@ pub const LAYER_OVERLAY: i64 = 3
 pub fn get_node_type(kind: i64, is_root: bool, is_surface: bool) -> str {
     if kind == NODE_TREE {
         if is_root {
-            return "root".clone()
+            return "root"
         }
-        return "tree".clone()
+        return "tree"
     }
     if kind == NODE_RECT {
-        return "rect".clone()
+        return "rect"
     }
     if kind == NODE_BUFFER {
         if is_surface {
-            return "surface".clone()
+            return "surface"
         }
-        return "buffer".clone()
+        return "buffer"
     }
-    "error".clone()
+    "error"
 }
 
 pub fn get_layer_name(layer: i64) -> str {
     if layer == LAYER_BACKGROUND {
-        return "output->layer-background".clone()
+        return "output->layer-background"
     }
     if layer == LAYER_BOTTOM {
-        return "output->layer-bottom".clone()
+        return "output->layer-bottom"
     }
     if layer == LAYER_TOP {
-        return "output->layer-top".clone()
+        return "output->layer-top"
     }
-    "output->layer-overlay".clone()
+    "output->layer-overlay"
 }
 
 /// get_view_part equivalent for our window geometry:
@@ -58,12 +58,12 @@ pub fn get_view_part(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window
     let _ = wm
     if part == "root" {
         if win.app_id.len() == 0 {
-            return "view".clone()
+            return "view"
         }
-        return cat(cat("view (".clone(), win.app_id.clone()), ")".clone())
+        return cat(cat("view (", win.app_id.clone()), ")")
     }
     if part == "content" {
-        return "view->content_tree".clone()
+        return "view->content_tree"
     }
     part.clone()
 }
@@ -73,16 +73,16 @@ pub fn get_workspace_from_node(wm: wlood.compositor.wm.Wm, win: wlood.compositor
     if win.desktop >= 0 && win.desktop.to_u64() < wm.cfg.desktops.len() {
         return wm.cfg.desktops[win.desktop.to_u64()].clone()
     }
-    "".clone()
+    ""
 }
 
 /// get_special equivalent for a window node.
 pub fn get_special(wm: wlood.compositor.wm.Wm, win: wlood.compositor.wm.Window) -> str {
     let _ = wm
     if win.app_id.len() == 0 {
-        return "view".clone()
+        return "view"
     }
-    cat(cat("view (".clone(), win.app_id.clone()), ")".clone())
+    cat(cat("view (", win.app_id.clone()), ")")
 }
 
 pub struct Pad {
@@ -163,21 +163,21 @@ fn num4(v: i64) -> str {
 pub fn dump_tree(wm: wlood.compositor.wm.Wm) -> Vec<str> {
     let lines: Vec<str> = std.Vec.new()
     // header (pos == 0 branch in C)
-    let node_pad = get_center_padding("Node".clone(), 16)
+    let node_pad = get_center_padding("Node", 16)
     let node_left = node_pad.left
     let header = repeat_char(32, LEFT_COL_SPACE + 4)
-    header = cat(header.clone(), "   X     Y".clone())
+    header = cat(header.clone(), "   X     Y")
     let _ = node_left
     lines.push(header)
     let header2 = repeat_char(32, LEFT_COL_SPACE + 4)
-    header2 = cat(cat(cat(cat(header2.clone(), " ".clone()), HEADER_CHARS.clone()), "  ".clone()), HEADER_CHARS.clone())
-    header2 = cat(cat(header2.clone(), "  ".clone()), HEADER_CHARS.clone())
+    header2 = cat(cat(cat(cat(header2.clone(), " "), HEADER_CHARS.clone()), "  "), HEADER_CHARS.clone())
+    header2 = cat(cat(header2.clone(), "  "), HEADER_CHARS.clone())
     lines.push(header2)
-    lines.push(" root".clone())
+    lines.push(" root")
     let pos = INDENT_SIZE
     for win in wm.windows.view_of() {
         let ty = get_special(wm.clone(), win.clone())
-        let line = cat(repeat_char(32, pos), "+-- ".clone())
+        let line = cat(repeat_char(32, pos), "+-- ")
         let max_width = LEFT_COL_SPACE - pos
         let shown = ty.clone()
         if shown.len().to_i64() > max_width - 1 {
@@ -185,14 +185,14 @@ pub fn dump_tree(wm: wlood.compositor.wm.Wm) -> Vec<str> {
             shown = str.from_utf8_lossy(b[0 .. (max_width - 1).to_u64()])
         }
         line = cat(line.clone(), pad_to(shown.clone(), max_width - 1))
-        line = cat(cat(cat(cat(line.clone(), " ".clone()), num4(win.x)), "  ".clone()), num4(win.y))
-        line = cat(cat(cat(line.clone(), " [view ".clone()), win.app_id.clone()), "]".clone())
+        line = cat(cat(cat(cat(line.clone(), " "), num4(win.x)), "  "), num4(win.y))
+        line = cat(cat(cat(line.clone(), " [view "), win.app_id.clone()), "]")
         lines.push(line)
         // content child (indented one more level)
         let cpos = pos + INDENT_SIZE
-        let cline = cat(repeat_char(32, cpos), "+-- ".clone())
-        cline = cat(cline.clone(), "view->content_tree".clone())
-        cline = cat(cat(cat(cat(cline.clone(), " ".clone()), num4(win.x)), "  ".clone()), num4(win.y))
+        let cline = cat(repeat_char(32, cpos), "+-- ")
+        cline = cat(cline.clone(), "view->content_tree")
+        cline = cat(cat(cat(cat(cline.clone(), " "), num4(win.x)), "  "), num4(win.y))
         lines.push(cline)
     }
     lines.clone()
@@ -201,11 +201,11 @@ pub fn dump_tree(wm: wlood.compositor.wm.Wm) -> Vec<str> {
 /// debug_dump_scene equivalent (string form; caller prints).
 pub fn debug_dump_scene(wm: wlood.compositor.wm.Wm) -> str {
     let out = "
-".clone()
+"
     for line in dump_tree(wm.clone()).view_of() {
-        out = cat(cat(out.clone(), line.clone()), "\n".clone())
+        out = cat(cat(out.clone(), line.clone()), "\n")
     }
-    out = cat(out.clone(), "\n".clone())
+    out = cat(out.clone(), "\n")
     out.clone()
 }
 
@@ -221,7 +221,7 @@ test "labwc debug: layer names, node types, center padding, dump header+windows"
     assert get_node_type(NODE_BUFFER, false, true) == "surface"
     assert get_node_type(NODE_BUFFER, false, false) == "buffer"
     assert get_node_type(99, false, false) == "error"
-    let pad = get_center_padding("Node".clone(), 16)
+    let pad = get_center_padding("Node", 16)
     assert (pad.left - 6.5).abs() < 0.001 && (pad.right - 5.5).abs() < 0.001
     let wm = make_wm()
     let dump = debug_dump_scene(wm.clone())
@@ -229,13 +229,13 @@ test "labwc debug: layer names, node types, center padding, dump header+windows"
     assert dump.contains("view (one)")
     assert dump.contains("view->content_tree")
     let win = wm.windows[0].clone()
-    assert get_view_part(wm.clone(), win.clone(), "content".clone()) == "view->content_tree"
+    assert get_view_part(wm.clone(), win.clone(), "content") == "view->content_tree"
     assert get_workspace_from_node(wm.clone(), win.clone()) == "1"
 }
 
 fn make_wm() -> wlood.compositor.wm.Wm {
     let cfg = wlood.compositor.config.default_config()
     let wm = wlood.compositor.wm.create_wm(cfg, 1920, 1080)
-    wlood.compositor.wm.add_window(mut wm, 1, "One".clone(), "one".clone(), 10, 20, 400, 300)
+    wlood.compositor.wm.add_window(mut wm, 1, "One", "one", 10, 20, 400, 300)
     wm.clone()
 }
