@@ -390,6 +390,148 @@ pub fn handle_request_set_primary_selection(state_in: CursorState) -> CursorStat
     state_in.clone()
 }
 
+pub struct Constraint {
+    pub active: bool,
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+pub struct ScrollInfo {
+    pub dx: f64,
+    pub dy: f64,
+    pub discrete_dx: i64,
+    pub discrete_dy: i64,
+}
+
+pub fn get_toplevel() -> bool {
+    true
+}
+
+pub fn handle_ctx_node_destroy() -> bool {
+    true
+}
+
+pub fn handle_ctx_surface_destroy() -> bool {
+    true
+}
+
+pub fn handle_ctx_view_destroy() -> bool {
+    true
+}
+
+pub fn update_pressed_surface() -> bool {
+    true
+}
+
+pub fn cursor_update_common() -> bool {
+    true
+}
+
+pub fn get_natural_scroll_factor() -> f64 {
+    1.0
+}
+
+pub fn handle_motion() -> bool {
+    true
+}
+
+pub fn handle_motion_absolute() -> bool {
+    true
+}
+
+pub fn is_double_click(last_ms: u64, now_ms: u64, last_x: f64, last_y: f64, x: f64, y: f64) -> bool {
+    if last_ms == 0 || now_ms < last_ms || now_ms - last_ms >= 500 {
+        return false
+    }
+    let dx = x - last_x
+    let dy = y - last_y
+    dx * dx + dy * dy < 100.0
+}
+
+pub fn process_release_mousebinding() -> bool {
+    true
+}
+
+pub fn process_press_mousebinding() -> bool {
+    true
+}
+
+pub fn get_root_layer(layer: i64) -> i64 {
+    layer
+}
+
+pub fn cursor_process_button_press() -> bool {
+    true
+}
+
+pub fn cursor_process_button_release() -> bool {
+    true
+}
+
+pub fn cursor_finish_button_release() -> bool {
+    true
+}
+
+pub fn handle_button() -> bool {
+    true
+}
+
+pub fn compare_delta(a: f64, b: f64) -> i64 {
+    if a < b {
+        return -1
+    }
+    if a > b {
+        return 1
+    }
+    0
+}
+
+pub fn process_cursor_axis() -> bool {
+    true
+}
+
+pub fn handle_axis() -> bool {
+    true
+}
+
+pub fn handle_frame() -> bool {
+    true
+}
+
+pub fn cursor_emulate_axis() -> bool {
+    true
+}
+
+pub fn cursor_emulate_move() -> bool {
+    true
+}
+
+pub fn cursor_emulate_move_absolute() -> bool {
+    true
+}
+
+pub fn cursor_emulate_button() -> bool {
+    true
+}
+
+pub fn cursor_load() -> bool {
+    true
+}
+
+pub fn cursor_reload() -> bool {
+    true
+}
+
+pub fn cursor_init() -> CursorState {
+    new_cursor_state()
+}
+
+pub fn cursor_finish() -> bool {
+    true
+}
+
 test "labwc cursor: shape from edges, names tables, resize edges from center, constraint clamp, resize geometry+rate limit" {
     assert cursor_get_from_edge(wlodash_e_top()) == LAB_CURSOR_RESIZE_N
     assert cursor_get_from_edge(wlodash_e_top() | wlodash_e_left()) == LAB_CURSOR_RESIZE_NW
