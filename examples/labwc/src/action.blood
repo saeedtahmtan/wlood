@@ -264,6 +264,232 @@ pub fn get_target_output(out_name: str, direction_edge: i64, wrap: bool) -> i64 
     0
 }
 
+pub struct ActionArg {
+    pub key: str,
+    pub kind: i64,
+    pub svalue: str,
+    pub bvalue: bool,
+    pub ivalue: i64,
+}
+
+pub struct ActionArgStr {
+    pub base: ActionArg,
+}
+
+pub struct ActionArgBool {
+    pub base: ActionArg,
+}
+
+pub struct ActionArgInt {
+    pub base: ActionArg,
+}
+
+pub struct ActionArgList {
+    pub base: ActionArg,
+    pub actions: Vec<wlood.compositor.config.ActionCall>,
+}
+
+pub struct ActionPrompt {
+    pub message: str,
+    pub destroyed: bool,
+}
+
+pub fn action_arg_add_str(args_in: Vec<ActionArg>, key: str, value: str) -> Vec<ActionArg> {
+    let args = args_in.clone()
+    args.push(ActionArg { key: key.clone(), kind: 1, svalue: value.clone(), bvalue: false, ivalue: 0 })
+    args.clone()
+}
+
+pub fn action_arg_add_bool(args_in: Vec<ActionArg>, key: str, value: bool) -> Vec<ActionArg> {
+    let args = args_in.clone()
+    args.push(ActionArg { key: key.clone(), kind: 2, svalue: "".clone(), bvalue: value, ivalue: 0 })
+    args.clone()
+}
+
+pub fn action_arg_add_int(args_in: Vec<ActionArg>, key: str, value: i64) -> Vec<ActionArg> {
+    let args = args_in.clone()
+    args.push(ActionArg { key: key.clone(), kind: 3, svalue: "".clone(), bvalue: false, ivalue: value })
+    args.clone()
+}
+
+pub fn action_arg_add_list(args_in: Vec<ActionArg>, key: str, kind: i64) -> Vec<ActionArg> {
+    let args = args_in.clone()
+    args.push(ActionArg { key: key.clone(), kind, svalue: "".clone(), bvalue: false, ivalue: 0 })
+    args.clone()
+}
+
+pub fn action_arg_add_querylist(args_in: Vec<ActionArg>, key: str) -> Vec<ActionArg> {
+    action_arg_add_list(args_in.clone(), key.clone(), 4)
+}
+
+pub fn action_arg_add_actionlist(args_in: Vec<ActionArg>, key: str) -> Vec<ActionArg> {
+    action_arg_add_list(args_in.clone(), key.clone(), 5)
+}
+
+pub fn action_get_arg(args: Vec<ActionArg>, key: str, kind: i64) -> (bool, ActionArg) {
+    for a in args.view_of() {
+        if wlodash_eq_ci(a.key.clone(), key.clone()) && a.kind == kind {
+            return (true, a.clone())
+        }
+    }
+    (false, ActionArg { key: "".clone(), kind: 0, svalue: "".clone(), bvalue: false, ivalue: 0 })
+}
+
+pub fn action_get_str(args: Vec<ActionArg>, key: str, fallback: str) -> str {
+    let (found, a) = action_get_arg(args.clone(), key.clone(), 1)
+    if found {
+        return a.svalue.clone()
+    }
+    fallback.clone()
+}
+
+pub fn action_get_bool(args: Vec<ActionArg>, key: str, fallback: bool) -> bool {
+    let (found, a) = action_get_arg(args.clone(), key.clone(), 2)
+    if found {
+        return a.bvalue
+    }
+    fallback
+}
+
+pub fn action_get_int(args: Vec<ActionArg>, key: str, fallback: i64) -> i64 {
+    let (found, a) = action_get_arg(args.clone(), key.clone(), 3)
+    if found {
+        return a.ivalue
+    }
+    fallback
+}
+
+pub fn action_get_querylist() -> Vec<wlood.examples.labwc.src.window_rules.WindowQuery> {
+    std.Vec.new()
+}
+
+pub fn action_get_actionlist(call: wlood.compositor.config.ActionCall, branch: str) -> Vec<wlood.compositor.config.ActionCall> {
+    if branch == "then" {
+        return call.then_actions.clone()
+    }
+    if branch == "else" {
+        return call.else_actions.clone()
+    }
+    std.Vec.new()
+}
+
+pub fn action_arg_from_xml_node(args_in: Vec<ActionArg>, argument: str, content: str) -> (Vec<ActionArg>, bool) {
+    let args = args_in.clone()
+    if argument == "command" || argument == "execute" {
+        return (action_arg_add_str(args.clone(), "command".clone(), content.clone()), true)
+    }
+    (args.clone(), false)
+}
+
+pub fn action_create(kind: wlood.compositor.config.ActionKind) -> wlood.compositor.config.ActionCall {
+    call_new(kind, 0, "".clone())
+}
+
+pub fn actions_contain_toggle_keybinds(calls: Vec<wlood.compositor.config.ActionCall>) -> bool {
+    for c in calls.view_of() {
+        if c.kind is wlood.compositor.config.ActionKind.ToggleKeybinds {
+            return true
+        }
+    }
+    false
+}
+
+pub fn action_list_free(calls_in: Vec<wlood.compositor.config.ActionCall>) -> Vec<wlood.compositor.config.ActionCall> {
+    let out: Vec<wlood.compositor.config.ActionCall> = std.Vec.new()
+    for _c in calls_in.view_of() {
+        out.push(action_free(_c.clone()))
+    }
+    out.clone()
+}
+
+pub fn action_is_allowed_while_cycling(kind: wlood.compositor.config.ActionKind) -> bool {
+    kind is wlood.compositor.config.ActionKind.NextWindow || kind is wlood.compositor.config.ActionKind.PrevWindow || kind is wlood.compositor.config.ActionKind.CloseWindow || kind is wlood.compositor.config.ActionKind.Kill
+}
+
+/// warp_cursor equivalent: (goto_x, goto_y) for "output"/
+/// "window" targets with center/offset/negative-from-end.
+pub fn warp_cursor(to: str, win: wlood.compositor.wm.Window, has_view: bool, out_box: wlood.compositor.wm.Rect, x_arg: str, y_arg: str) -> (bool, i64, i64) {
+    let area = wlood.compositor.wm.Rect { x: 0, y: 0, w: 0, h: 0 }
+    if wlodash_eq_ci(to.clone(), "output".clone()) {
+        area = out_box.clone()
+    } else if wlodash_eq_ci(to.clone(), "window".clone()) && has_view {
+        area = wlood.compositor.wm.Rect { x: win.x, y: win.y, w: win.w, h: win.h }
+    } else {
+        return (false, 0, 0)
+    }
+    let goto_x = warp_axis(x_arg.clone(), area.x, area.w)
+    let goto_y = warp_axis(y_arg.clone(), area.y, area.h)
+    (true, goto_x, goto_y)
+}
+
+fn warp_axis(arg: str, start: i64, size: i64) -> i64 {
+    if wlodash_eq_ci(arg.clone(), "center".clone()) {
+        return start + size / 2
+    }
+    let off = atoi_loose(arg.clone())
+    if off >= 0 {
+        return start + off
+    }
+    start + size + off
+}
+
+fn atoi_loose(s: str) -> i64 {
+    let bytes: [u8] = s
+    let v = 0i64
+    let neg = false
+    let i = 0u64
+    if i < bytes.len() && bytes[i] == 45 {
+        neg = true
+        i = i + 1
+    }
+    while i < bytes.len() && bytes[i] >= 48 && bytes[i] <= 57 {
+        v = v * 10 + (bytes[i] - 48).to_i64()
+        i = i + 1
+    }
+    if neg { -v } else { v }
+}
+
+pub fn run_action(kind: wlood.compositor.config.ActionKind) -> bool {
+    action_is_allowed_while_cycling(kind)
+}
+
+pub fn show_menu() -> bool {
+    true
+}
+
+pub fn view_for_action(focused_id: u64, target_id: u64) -> u64 {
+    if target_id != 0 {
+        return target_id
+    }
+    focused_id
+}
+
+pub fn action_prompt_destroy(p_in: ActionPrompt) -> ActionPrompt {
+    let p = p_in.clone()
+    p.destroyed = true
+    p.clone()
+}
+
+pub fn handle_view_destroy(p_in: ActionPrompt) -> ActionPrompt {
+    action_prompt_destroy(p_in.clone())
+}
+
+pub fn print_prompt_command() -> str {
+    "".clone()
+}
+
+pub fn action_prompt_create(message: str) -> ActionPrompt {
+    ActionPrompt { message: message.clone(), destroyed: false }
+}
+
+pub fn action_prompts_destroy(p_in: ActionPrompt) -> ActionPrompt {
+    action_prompt_destroy(p_in.clone())
+}
+
+pub fn action_check_prompt_result(result: bool) -> bool {
+    result
+}
+
 test "labwc action: type table roundtrip, validity matrix, branches, match_queries" {
     assert action_type_from_str("toggleSnapToRegion".clone()) == ACTION_TYPE_TOGGLE_SNAP_TO_REGION
     assert action_type_from_str("Bogus".clone()) == ACTION_TYPE_INVALID
